@@ -9,6 +9,7 @@ import { postSystemMessage } from './messages.js';
 import { getOrCreateDirect } from './chats.js';
 import { pushToUsers } from './push.js';
 import { profilesFor } from '../lib/privacy.js';
+import { featureDisabled, featureSwitchedOn, requireFeature } from '../lib/features.js';
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
@@ -211,6 +212,7 @@ export default async function businessRoutes(app: FastifyInstance) {
       req.body,
     );
     const me = req.auth!.sub;
+    if (!(await one(`SELECT 1 FROM business_profiles WHERE user_id=$1`, [me]))) await requireFeature('business', me);
     await tx(async (c) => {
       await c.query(
         `INSERT INTO business_profiles (user_id, name, category, description, address, latitude, longitude, hours, website, email, greeting, away, quick_replies)
@@ -307,6 +309,7 @@ export default async function businessRoutes(app: FastifyInstance) {
   app.post('/business/:id/orders', { config: { summary: 'Place an order (cart checkout)' } }, async (req) => {
     const { id: businessId } = parse(z.object({ id: z.string().uuid() }), req.params);
     if (businessId === req.auth!.sub) throw badRequest('own_business', 'Du kannst nicht bei deinem eigenen Unternehmen bestellen.');
+    if (!(await featureSwitchedOn('business'))) throw featureDisabled('business');
     const body = parse(
       z.object({
         items: z.array(z.object({ productId: z.string().uuid(), qty: z.number().int().min(1).max(999), variant: z.record(z.string(), z.string()).optional() })).min(1).max(100),

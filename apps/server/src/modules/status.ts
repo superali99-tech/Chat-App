@@ -12,6 +12,7 @@ import { profilesFor } from '../lib/privacy.js';
 import { rateLimited } from '../lib/redis.js';
 import { toUser } from '../realtime/io.js';
 import { deleteMedia, mediaIdFromUrl, readUpload, storePublicFile, storePublicImage } from './media.js';
+import { requireFeature } from '../lib/features.js';
 
 /** Users who may see `posterId`'s status according to the audience snapshot. */
 async function audienceOf(posterId: string, audience: { mode: string; list: string[] }): Promise<string[]> {
@@ -91,6 +92,7 @@ export default async function statusRoutes(app: FastifyInstance) {
 
   app.post('/status', { config: { summary: 'Post a text/media status (multipart for media)' } }, async (req) => {
     const me = req.auth!.sub;
+    await requireFeature('status', me);
     if (await rateLimited(`status:${me}`, 60, 86400)) throw tooMany();
     let mediaUrl: string | null = null;
     let mediaMime: string | null = null;

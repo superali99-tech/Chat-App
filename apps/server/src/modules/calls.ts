@@ -18,6 +18,7 @@ import { safe, socketHandlers, AppSocket } from '../realtime/gateway.js';
 import { activeMemberIds, membership, postSystemMessage } from './messages.js';
 import { getOrCreateDirect } from './chats.js';
 import { pushToUsers } from './push.js';
+import { featureSwitchedOn, featureDisabled, requireFeature } from '../lib/features.js';
 
 export function iceServers(userId: string, relayOnly = false) {
   const servers: { urls: string[]; username?: string; credential?: string }[] = [];
@@ -294,6 +295,7 @@ export default async function callRoutes(app: FastifyInstance) {
       isGroup = invitees.length > 1;
       if (invitees.length === 1) chatId = await getOrCreateDirect(me, invitees[0]);
     } else throw badRequest('no_recipients');
+    if (isGroup) await requireFeature('group_calls', me);
     const { allowed, silenced } = await filterCallees(me, invitees);
     const c = await one(`INSERT INTO calls (chat_id, initiator_id, media, is_group) VALUES ($1,$2,$3,$4) RETURNING *`, [chatId, me, body.media, isGroup]);
     await q(`INSERT INTO call_participants (call_id, user_id, status) VALUES ($1,$2,'joined')`, [c.id, me]);
@@ -307,6 +309,7 @@ export default async function callRoutes(app: FastifyInstance) {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     const body = parse(z.object({ userIds: z.array(z.string().uuid()).min(1).max(31) }), req.body);
     const me = req.auth!.sub;
+    await requireFeature('group_calls', me);
     if (await rateLimited(`call-invite:${me}`, 60, 600)) throw tooMany();
     let c = await callRow(id);
     if (!c || ['ended', 'missed', 'declined'].includes(c.status)) throw badRequest('call_ended', 'Der Anruf ist bereits beendet.');
@@ -330,6 +333,7 @@ export default async function callRoutes(app: FastifyInstance) {
   app.post('/calls/:id/link', { preHandler: requireAuth, config: { summary: 'Create (or get) a guest link for a running call' } }, async (req) => {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     const me = req.auth!.sub;
+    await requireFeature('call_links', me);
     const mine = await one(`SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=$2`, [id, me]);
     if (!mine) throw forbidden('not_in_call');
     let c = await callRow(id);
@@ -340,6 +344,7 @@ export default async function callRoutes(app: FastifyInstance) {
   });
 
   app.post('/calls/link', { preHandler: requireAuth, config: { summary: 'Create a call link (guests can join without an account)' } }, async (req) => {
+    await requireFeature('call_links', req.auth!.sub);
     const body = parse(z.object({ media: z.enum(['audio', 'video']).default('video'), chatId: z.string().uuid().optional(), expiresInHours: z.number().int().min(1).max(24 * 30).default(24 * 7) }), req.body ?? {});
     if (body.chatId) {
       const m = await membership(body.chatId, req.auth!.sub);
@@ -366,6 +371,7 @@ export default async function callRoutes(app: FastifyInstance) {
   app.post('/calls/link/:code/guest', { config: { summary: 'Guest token for joining a call link without an account' } }, async (req) => {
     const { code } = req.params as { code: string };
     const body = parse(z.object({ name: z.string().trim().min(1).max(40) }), req.body);
+    if (!(await featureSwitchedOn('call_links'))) throw featureDisabled('call_links');
     if (await rateLimited(`guest:${req.ip}`, 20, 3600)) throw tooMany();
     const c = await one(`SELECT * FROM calls WHERE link_code=$1 AND (link_expires_at IS NULL OR link_expires_at > now())`, [code]);
     if (!c) throw notFound('link_invalid');

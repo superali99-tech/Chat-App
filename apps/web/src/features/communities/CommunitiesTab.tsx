@@ -7,6 +7,7 @@ import { listTime } from '../../lib/format';
 import { toast, useChats } from '../../lib/store';
 import { Avatar, EmptyState, Modal, Spinner, Toggle } from '../../components/ui';
 import { useT } from '../../i18n';
+import { useFeature } from '../../lib/features';
 
 export interface CommunityGroup {
   chatId: string;
@@ -139,6 +140,7 @@ export default function CommunitiesTab() {
   const [params, setParams] = useSearchParams();
   const [list, setList] = useState<Community[] | null>(null);
   const [create, setCreate] = useState(false);
+  const canCreate = useFeature('communities');
 
   const load = useCallback(async () => {
     try {
@@ -164,9 +166,11 @@ export default function CommunitiesTab() {
     <>
       <div className="pane-header">
         <h1>{t('Communitys')}</h1>
-        <button className="icon-btn" onClick={() => setCreate(true)} title="Neue Community" aria-label="Neue Community">
-          <Plus size={21} />
-        </button>
+        {canCreate && (
+          <button className="icon-btn" onClick={() => setCreate(true)} title="Neue Community" aria-label="Neue Community">
+            <Plus size={21} />
+          </button>
+        )}
       </div>
       <div className="pane-body scroll">
         <button className="list-item" onClick={() => setCreate(true)}>

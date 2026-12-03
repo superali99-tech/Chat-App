@@ -107,7 +107,7 @@ export default function BusinessApp() {
     </div>
   );
 
-  if (features?.business === false && !state.data?.profile) return wrap(<EmptyState icon={<Briefcase size={36} />} title="Nicht verfügbar" text="Business-Funktionen sind auf diesem Server derzeit deaktiviert." />);
+  if (features?.business === false && state.data && !state.data.profile && !state.data.staffOf.length) return wrap(<EmptyState icon={<Briefcase size={36} />} title="Nicht verfügbar" text="Business-Funktionen sind auf diesem Server derzeit deaktiviert." />);
   if (!state.data) return wrap(state.error ? <LoadError error={state.error} retry={state.reload} /> : <Loading />);
   if (!profile && !state.data.staffOf.length) return wrap(<Onboarding onCreated={(p) => (setProfile(p), nav('/business/profile'))} />);
 

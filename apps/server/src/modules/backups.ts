@@ -13,10 +13,10 @@ import { requireAuth } from '../lib/auth.js';
 import { rateLimited } from '../lib/redis.js';
 import { storage } from '../lib/storage.js';
 import { deleteMedia, readUpload } from './media.js';
+import { requireFeature } from '../lib/features.js';
 
-async function backupsEnabled() {
-  const f = await one(`SELECT enabled FROM feature_flags WHERE key='backups'`);
-  if (f && !f.enabled) throw unavailable('feature_disabled', 'Cloud-Backups sind vorübergehend deaktiviert.');
+async function backupsEnabled(userId: string) {
+  await requireFeature('backups', userId);
 }
 
 export default async function backupRoutes(app: FastifyInstance) {
@@ -28,7 +28,7 @@ export default async function backupRoutes(app: FastifyInstance) {
   });
 
   app.put('/backups', { config: { summary: 'Upload an encrypted backup (multipart field "file", optional "hint")' } }, async (req) => {
-    await backupsEnabled();
+    await backupsEnabled(req.auth!.sub);
     const me = req.auth!.sub;
     if (await rateLimited(`backup:${me}`, 12, 86400)) throw tooMany();
     const file = await readUpload(req);

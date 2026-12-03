@@ -10,6 +10,7 @@ import type { PublicProfile } from '../../lib/types';
 import { Avatar, EmptyState, Menu, Modal, QR, Spinner, confirmDialog, useMenu } from '../../components/ui';
 import { PeoplePicker } from '../chats/NewChat';
 import { useT } from '../../i18n';
+import { useFeature } from '../../lib/features';
 
 interface HistoryEntry extends CallInfo {
   createdAt: string;
@@ -114,6 +115,7 @@ export default function CallsTab() {
   const [params, setParams] = useSearchParams();
   const [list, setList] = useState<HistoryEntry[] | null>(null);
   const [filter, setFilter] = useState<'all' | 'missed'>('all');
+  const callLinks = useFeature('call_links');
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState<null | 'new' | { link: string }>(null);
   const phase = useCall((s) => s.phase);
@@ -214,15 +216,17 @@ export default function CallsTab() {
         </button>
       </div>
       <div className="pane-body scroll">
-        <button className="list-item" onClick={() => void createLink()}>
-          <div className="avatar center" style={{ width: 46, height: 46, background: 'var(--brand)', color: '#fff', borderRadius: '50%' }}>
-            <Link2 size={22} />
-          </div>
-          <div className="body">
-            <div className="name">Anruflink erstellen</div>
-            <div className="preview">Teile einen Link für deinen Verda-Anruf – auch für Gäste ohne Konto</div>
-          </div>
-        </button>
+        {callLinks && (
+          <button className="list-item" onClick={() => void createLink()}>
+            <div className="avatar center" style={{ width: 46, height: 46, background: 'var(--brand)', color: '#fff', borderRadius: '50%' }}>
+              <Link2 size={22} />
+            </div>
+            <div className="body">
+              <div className="name">Anruflink erstellen</div>
+              <div className="preview">Teile einen Link für deinen Verda-Anruf – auch für Gäste ohne Konto</div>
+            </div>
+          </button>
+        )}
 
         {running.length > 0 && <div className="section-title">Laufende Anrufe</div>}
         {running.map((e) => (

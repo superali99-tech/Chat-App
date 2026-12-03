@@ -83,5 +83,5 @@ export async function aiAssist(
 
 /** AI helpers inside chats are shown only if the server has a provider, the account is not restricted and the user did not hide them. */
 export function aiInChatsAllowed(st: { config: { integrations: { ai: boolean } } | null; me: { settings: Record<string, any>; restrictions: { aiDisabled: boolean } | null } | null } = useApp.getState()) {
-  return !!st.config?.integrations.ai && !st.me?.restrictions?.aiDisabled && st.me?.settings?.aiInChats !== false;
+  return !!st.config?.integrations.ai && (st.config as { features?: Record<string, boolean> }).features?.ai !== false && !st.me?.restrictions?.aiDisabled && st.me?.settings?.aiInChats !== false;
 }

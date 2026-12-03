@@ -260,7 +260,7 @@ export function Flags() {
   return (
     <div className="admin-page">
       <p className="small muted" style={{ margin: 0 }}>
-        Schaltet Funktionen für alle Apps ein oder aus. Änderungen werden sofort an verbundene Geräte übertragen.
+        Schaltet Funktionen für alle Apps ein oder aus. Mit einem Rollout unter 100 % bekommt nur dieser Anteil der Nutzer die Funktion – immer dieselben Personen. Der Server setzt die Einstellung durch; verbundene Geräte aktualisieren sich innerhalb weniger Sekunden.
       </p>
       {list.error && <LoadError error={list.error} retry={list.reload} />}
       {!list.data && !list.error && <Loading />}

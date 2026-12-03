@@ -134,6 +134,9 @@ beforeAll(async () => {
   await redis.flushdb();
   const { migrate } = await import('../src/migrate.js');
   await migrate(() => {});
+  // the admin test account has a fixed number and lives on between runs: start it from a clean state
+  const { q } = await import('../src/db.js');
+  await q(`UPDATE users SET status='active', status_reason=NULL, restricted_until=NULL WHERE phone='+99900100000001'`);
   const { buildApp } = await import('../src/app.js');
   const { createGateway } = await import('../src/realtime/gateway.js');
   app = await buildApp();
@@ -372,6 +375,24 @@ describe('backups, AI, safety and admin', () => {
     const user = await api(A.token, 'GET', `/admin/users/${B.userId}`);
     expect(user.devices.length).toBe(1);
     expect(JSON.stringify(user)).not.toContain('Hallo');
+  });
+
+  it('switches features off and rolls them out to a stable share of users', async () => {
+    const statusFor = async (c: Client) => (await api(c.token, 'GET', '/config')).features.status;
+    try {
+      await api(A.token, 'PUT', '/admin/flags/status', { enabled: false });
+      expect(await statusFor(B)).toBe(false);
+      await expect(api(B.token, 'POST', '/status', { type: 'text', text: 'Hallo' })).rejects.toMatchObject({ status: 503, body: { error: 'feature_disabled' } });
+      await api(A.token, 'PUT', '/admin/flags/status', { enabled: true, rollout: 0 });
+      expect(await statusFor(B)).toBe(false);
+      await api(A.token, 'PUT', '/admin/flags/status', { enabled: true, rollout: 50 });
+      const first = await statusFor(B);
+      for (let i = 0; i < 3; i++) expect(await statusFor(B)).toBe(first);
+      await expect(api(B.token, 'PUT', '/admin/flags/status', { enabled: true })).rejects.toMatchObject({ status: 403 });
+    } finally {
+      await api(A.token, 'PUT', '/admin/flags/status', { enabled: true, rollout: 100 });
+    }
+    expect(await statusFor(B)).toBe(true);
   });
 
   it('lets users report abuse and moderators act on it', async () => {

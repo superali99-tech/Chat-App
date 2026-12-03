@@ -9,6 +9,8 @@ import ChatView from '../features/chats/ChatView';
 import { CallLayer } from '../features/calls/CallLayer';
 import { updateAppBadge } from '../lib/notify';
 import { APP_VERSION } from '../lib/config';
+import { featureOn } from '../lib/features';
+import { AnnouncementBanner } from './Announcements';
 
 function newerVersion(a: string, b: string) {
   const pa = a.split('.').map((x) => parseInt(x, 10) || 0);
@@ -93,10 +95,10 @@ export default function Shell() {
 
   const tabs: { key: string; path: string; label: string; icon: ReactNode; badge?: number }[] = [
     { key: 'chats', path: '/', label: t('Chats'), icon: <MessageCircle size={22} />, badge: unreadChats },
-    { key: 'status', path: '/status', label: t('Aktuelles'), icon: <CircleDashed size={22} /> },
-    { key: 'communities', path: '/communities', label: t('Communitys'), icon: <Users size={22} /> },
+    ...(featureOn('status', config) || featureOn('channels', config) ? [{ key: 'status', path: '/status', label: t('Aktuelles'), icon: <CircleDashed size={22} /> }] : []),
+    ...(featureOn('communities', config) ? [{ key: 'communities', path: '/communities', label: t('Communitys'), icon: <Users size={22} /> }] : []),
     { key: 'calls', path: '/calls', label: t('Anrufe'), icon: <Phone size={22} /> },
-    { key: 'ai', path: '/ai', label: t('KI-Assistent'), icon: <Sparkles size={22} /> },
+    ...(featureOn('ai', config) ? [{ key: 'ai', path: '/ai', label: t('KI-Assistent'), icon: <Sparkles size={22} /> }] : []),
   ];
   const isStaff = me && STAFF.includes(me.role);
 
@@ -131,6 +133,7 @@ export default function Shell() {
             <RefreshCw size={16} /> Neue Version {config!.latestVersion} verfügbar – tippen zum Aktualisieren
           </button>
         )}
+        <AnnouncementBanner skipUpdates={updateAvailable} />
         {maintenance && (
           <div className="banner">
             <Wrench size={16} /> {maintenance.message || 'Wartungsarbeiten – einige Funktionen sind vorübergehend nicht verfügbar.'}

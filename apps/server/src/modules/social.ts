@@ -211,16 +211,21 @@ export default async function socialRoutes(app: FastifyInstance) {
   });
 }
 
-/** Spam protection: many reports from distinct users within 24 h → temporary restriction pending review. */
+/**
+ * Spam protection: many reports from distinct users within 24 h → temporary restriction pending review.
+ * Reports that moderators rejected do not count, and staff accounts are only reviewed manually (otherwise
+ * a group could silence moderators by mass-reporting them).
+ */
 export async function maybeAutoRestrict(userId: string) {
   const r = await one<{ n: number }>(
-    `SELECT count(DISTINCT reporter_id)::int AS n FROM reports WHERE target_type='user' AND target_id=$1 AND created_at > now() - interval '24 hours'`,
+    `SELECT count(DISTINCT reporter_id)::int AS n FROM reports
+      WHERE target_type='user' AND target_id=$1 AND status IN ('open','in_review') AND created_at > now() - interval '24 hours'`,
     [userId],
   );
   if ((r?.n ?? 0) >= config.limits.reportsToAutoRestrict) {
     await q(
       `UPDATE users SET status='restricted', status_reason='Automatisch eingeschränkt wegen mehrfacher Meldungen', restricted_until=now() + interval '72 hours'
-        WHERE id=$1 AND status='active'`,
+        WHERE id=$1 AND status='active' AND role='user'`,
       [userId],
     );
   }

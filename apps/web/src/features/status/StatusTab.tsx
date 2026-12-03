@@ -36,6 +36,7 @@ import { sendContent } from '../../lib/messaging';
 import { Avatar, EmptyState, Menu, Modal, Spinner, Toggle, confirmDialog, useMenu } from '../../components/ui';
 import { VoiceRecorder, type VoiceResult } from '../chats/VoiceRecorder';
 import { useT } from '../../i18n';
+import { useFeature } from '../../lib/features';
 
 /* ───────────── types ───────────── */
 
@@ -660,7 +661,9 @@ export default function StatusTab() {
   const nav = useNavigate();
   const me = useApp((s) => s.me);
   const myId = useApp((s) => s.userId);
-  const channelsDisabled = useApp((s) => !!s.me?.restrictions?.channelsDisabled);
+  const channelsFlag = useFeature('channels');
+  const statusOn = useFeature('status');
+  const channelsDisabled = useApp((s) => !!s.me?.restrictions?.channelsDisabled) || !channelsFlag;
   const [groups, setGroups] = useState<StatusGroup[] | null>(null);
   const [channels, setChannels] = useState<Channel[] | null>(null);
   const [viewer, setViewer] = useState<{ userId: string; list: StatusGroup[] } | null>(null);
@@ -739,6 +742,8 @@ export default function StatusTab() {
       <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ''))} />
       <div className="pane-body scroll">
         <div className="section-title">Status</div>
+        {!statusOn && <p className="small muted" style={{ padding: '4px 16px' }}>Status-Updates sind derzeit nicht verfügbar.</p>}
+        {statusOn && (
         <div className="list-item" role="button" tabIndex={0} onClick={() => (mine ? open(myId!, [mine]) : fileRef.current?.click())}>
           <div style={{ position: 'relative' }}>
             <Avatar name={me?.displayName ?? 'Ich'} url={me?.avatarThumbUrl} id={myId ?? undefined} ring={mine ? 'seen' : undefined} />
@@ -764,6 +769,7 @@ export default function StatusTab() {
             <Mic size={19} />
           </button>
         </div>
+        )}
         {!groups && (
           <div className="center" style={{ padding: 20 }}>
             <Spinner />

@@ -47,6 +47,7 @@ import { AddContactModal } from './NewChat';
 import { startCall } from '../calls/CallLayer';
 import type { ChatSummary, LocalMessage } from '../../lib/types';
 import { CatalogModal } from '../business/shop';
+import { useFeature } from '../../lib/features';
 
 function upsertSorted(list: LocalMessage[], m: LocalMessage) {
   const rest = list.filter((x) => x.id !== m.id);
@@ -146,6 +147,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
   const [pinIdx, setPinIdx] = useState(0);
   const [addContact, setAddContact] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const groupCalls = useFeature('group_calls');
   const scroller = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const msgsRef = useRef<LocalMessage[]>([]);
@@ -613,7 +615,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
                 <Timer size={12} /> {disappearingLabel(chat.disappearingSeconds)}
               </span>
             )}
-            {chat.type !== 'self' && !chat.me.left && !(chat.type === 'direct' && (chat.peer?.blocked || chat.peer?.deleted)) && (
+            {chat.type !== 'self' && !chat.me.left && !(chat.type === 'direct' && (chat.peer?.blocked || chat.peer?.deleted)) && (chat.type !== 'group' || groupCalls) && (
               <>
                 <button className="icon-btn" title="Videoanruf" onClick={() => void startCall({ chatId }, 'video')}>
                   <Video size={21} />

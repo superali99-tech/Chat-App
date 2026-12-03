@@ -28,6 +28,7 @@ import adminRoutes from './modules/admin.js';
 import supportRoutes from './modules/support.js';
 import utilRoutes from './modules/util.js';
 import backupRoutes from './modules/backups.js';
+import { flagsFor } from './lib/features.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -78,8 +79,8 @@ export async function buildApp() {
   });
 
   /** Public client configuration: feature flags, maintenance, announcements, push keys. */
-  app.get('/config', { preHandler: optionalAuth }, async () => {
-    const flags = Object.fromEntries((await q(`SELECT key, enabled FROM feature_flags`)).map((f) => [f.key, f.enabled]));
+  app.get('/config', { preHandler: optionalAuth }, async (req) => {
+    const flags = await flagsFor(req.auth?.sub);
     const announcements = await q(
       `SELECT id, kind, title, body, version, url, created_at AS "createdAt" FROM announcements WHERE active AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at DESC LIMIT 5`,
     );

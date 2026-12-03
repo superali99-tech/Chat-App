@@ -18,6 +18,7 @@ import { one, q } from '../db.js';
 import { badRequest, notFound, parse, tooMany, unavailable } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
 import { rateLimited, redis } from '../lib/redis.js';
+import { requireFeature } from '../lib/features.js';
 
 /* ───────────── SSRF protection ───────────── */
 
@@ -152,8 +153,7 @@ export default async function utilRoutes(app: FastifyInstance) {
 
     authed.post('/util/link-preview', { config: { summary: 'Fetch title/description/thumbnail of a link (SSRF-protected, not logged)' } }, async (req) => {
       const { url } = parse(z.object({ url: z.string().url().max(2000) }), req.body);
-      const flag = await one(`SELECT enabled FROM feature_flags WHERE key='link_previews'`);
-      if (flag && !flag.enabled) throw unavailable('feature_disabled');
+      await requireFeature('link_previews', req.auth!.sub);
       if (await rateLimited(`lp:${req.auth!.sub}`, 120, 3600)) throw tooMany();
       const host = new URL(url).hostname.toLowerCase();
       const blocked = await one(`SELECT reason FROM blocked_domains WHERE $1 = domain OR $1 LIKE '%.' || domain LIMIT 1`, [host]);
@@ -204,12 +204,14 @@ export default async function utilRoutes(app: FastifyInstance) {
     };
 
     authed.get('/util/gifs/trending', async (req) => {
+      await requireFeature('gifs', req.auth!.sub);
       const { lang } = parse(z.object({ lang: z.string().max(5).default('de') }), req.query);
       return giphy('trending', { limit: '30', lang });
     });
 
     authed.get('/util/gifs/search', async (req) => {
       const { q: term, lang, offset } = parse(z.object({ q: z.string().trim().min(1).max(80), lang: z.string().max(5).default('de'), offset: z.coerce.number().int().min(0).max(500).default(0) }), req.query);
+      await requireFeature('gifs', req.auth!.sub);
       if (await rateLimited(`gif:${req.auth!.sub}`, 120, 3600)) throw tooMany();
       return giphy('search', { q: term, limit: '30', offset: String(offset), lang });
     });

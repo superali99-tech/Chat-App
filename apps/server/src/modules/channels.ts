@@ -12,6 +12,7 @@ import { rateLimited } from '../lib/redis.js';
 import { toUser } from '../realtime/io.js';
 import { readUpload, storePublicFile, storePublicImage, deleteMedia, mediaIdFromUrl } from './media.js';
 import { pushToUsers } from './push.js';
+import { requireFeature } from '../lib/features.js';
 
 async function channelRole(channelId: string, userId: string) {
   return (await one(`SELECT role FROM channel_admins WHERE channel_id=$1 AND user_id=$2`, [channelId, userId]))?.role as string | undefined;
@@ -112,6 +113,7 @@ export default async function channelRoutes(app: FastifyInstance) {
   });
 
   app.post('/channels', { config: { summary: 'Create a channel' } }, async (req) => {
+    await requireFeature('channels', req.auth!.sub);
     const body = parse(
       z.object({
         name: z.string().trim().min(1).max(100),
@@ -198,6 +200,7 @@ export default async function channelRoutes(app: FastifyInstance) {
   app.post('/channels/:id/follow', async (req) => {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     if (await channelsRestricted(req.auth!.sub)) throw forbidden('restricted', 'Elternkontrolle: Kanäle deaktiviert');
+    await requireFeature('channels', req.auth!.sub);
     const c = await one(`SELECT id, suspended FROM channels WHERE id=$1`, [id]);
     if (!c || c.suspended) throw notFound();
     const r = await one(`INSERT INTO channel_followers (channel_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING RETURNING channel_id`, [id, req.auth!.sub]);

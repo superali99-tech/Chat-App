@@ -34,6 +34,7 @@ import { playSentTone } from '../../lib/sound';
 import { VoiceRecorder, type VoiceResult } from './VoiceRecorder';
 import { CameraModal, ContactPickModal, EventModal, GifModal, LocationModal, MediaSendModal, PollModal, StickerModal, VideoNoteModal } from './attachments';
 import type { ChatSummary, Content, LinkPreview, LocalMessage } from '../../lib/types';
+import { featureOn } from '../../lib/features';
 
 type Modal = null | 'camera' | 'videonote' | 'contact' | 'location' | 'poll' | 'event' | 'gif' | 'sticker';
 
@@ -150,7 +151,7 @@ export default function Composer({
   /* link preview (fetched by the sender, embedded encrypted into the message) */
   useEffect(() => {
     const url = firstUrl(text);
-    if (!url || url === dismissed || me?.settings?.linkPreviews === false || editing) {
+    if (!url || url === dismissed || me?.settings?.linkPreviews === false || !featureOn('link_previews', config) || editing) {
       if (!url) setPreview(null);
       return;
     }
@@ -325,7 +326,7 @@ export default function Composer({
     { label: 'Standort', icon: <MapPin size={20} color="#e5484d" />, onClick: () => setModal('location') },
     { label: 'Umfrage', icon: <BarChart3 size={20} color="#ffbc38" />, onClick: () => setModal('poll') },
     { label: 'Veranstaltung', icon: <CalendarDays size={20} color="#ff6f4e" />, onClick: () => setModal('event') },
-    { label: 'GIF', icon: <Video size={20} color="#0f8f5f" />, onClick: () => setModal('gif'), hidden: !config?.integrations.gifs },
+    { label: 'GIF', icon: <Video size={20} color="#0f8f5f" />, onClick: () => setModal('gif'), hidden: !config?.integrations.gifs || !featureOn('gifs', config) },
     { label: 'Sticker', icon: <Sticker size={20} color="#22b77b" />, onClick: () => setModal('sticker') },
   ];
 

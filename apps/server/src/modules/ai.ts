@@ -19,6 +19,7 @@ import { badRequest, forbidden, HttpError, notFound, parse, tooMany, unavailable
 import { requireAuth } from '../lib/auth.js';
 import { rateLimited } from '../lib/redis.js';
 import { storePublicImage } from './media.js';
+import { requireFeature } from '../lib/features.js';
 
 export const AI_PRIVACY_VERSION = '2026-12';
 export const aiAvailable = () => config.ai.apiKeyConfigured;
@@ -94,8 +95,7 @@ function sourcesOf(content: any[]) {
 
 async function aiGate(userId: string, opts: { needConsent?: boolean } = {}) {
   if (!aiAvailable()) throw unavailable('ai_not_configured', 'Der KI-Assistent ist auf diesem Server nicht eingerichtet (ANTHROPIC_API_KEY fehlt).');
-  const flag = await one(`SELECT enabled FROM feature_flags WHERE key='ai'`);
-  if (flag && !flag.enabled) throw unavailable('feature_disabled', 'Der KI-Assistent ist vorübergehend deaktiviert.');
+  await requireFeature('ai', userId);
   const u = await one(
     `SELECT u.birth_year, u.locale, s.data->'aiConsent' AS consent,
             (SELECT bool_or(coalesce((g.restrictions->>'aiDisabled')::boolean, true)) FROM guardian_links g WHERE g.child_id=u.id AND g.status='active') AS guardian_blocks,

@@ -16,6 +16,7 @@ import { toUser } from '../realtime/io.js';
 import { activeMemberIds, postSystemMessage } from './messages.js';
 import { chatSummary } from './chats.js';
 import { deleteMedia, mediaIdFromUrl, readUpload, storePublicImage } from './media.js';
+import { requireFeature } from '../lib/features.js';
 
 const MAX_GROUPS = 100;
 const ANNOUNCEMENT_SETTINGS = { onlyAdminsSend: true, onlyAdminsEditInfo: true, approveNewMembers: false, mentionAll: 'admins', membersCanInvite: false };
@@ -128,6 +129,7 @@ export default async function communityRoutes(app: FastifyInstance) {
 
   app.post('/communities', { config: { summary: 'Create a community (creates the announcement group)' } }, async (req) => {
     const me = req.auth!.sub;
+    await requireFeature('communities', me);
     const body = parse(
       z.object({
         name: z.string().trim().min(1).max(100),

@@ -14,6 +14,7 @@ import { audit } from '../lib/audit.js';
 import { redis } from '../lib/redis.js';
 import { broadcast, getIO, onlineUserCount, toUser } from '../realtime/io.js';
 import { pushToUsers } from './push.js';
+import { invalidateFlags } from '../lib/features.js';
 
 const id = z.object({ id: z.string().uuid() });
 const page = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) });
@@ -466,7 +467,9 @@ export default async function adminRoutes(app: FastifyInstance) {
        RETURNING key, enabled, description, rollout`,
       [key, body.enabled, body.description ?? null, body.rollout ?? null],
     );
-    broadcast('config:update', { flags: { [key]: body.enabled } });
+    invalidateFlags();
+    // values can differ per user (rollout), so clients reload /config instead of trusting the event
+    broadcast('config:update', { flags: [key] });
     await audit(req, 'admin.flag.update', { type: 'flag', id: key }, body);
     return f;
   });
