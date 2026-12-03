@@ -1,6 +1,6 @@
 import { api } from './api';
 import { confirmDialog } from '../components/ui';
-import { toast } from './store';
+import { toast, useApp } from './store';
 
 export interface AiStatus {
   available: boolean;
@@ -79,4 +79,9 @@ export async function aiAssist(
     if (!ok) return null;
   }
   return api('/ai/assist', { body: { task, ...input, consentConfirmed: true } });
+}
+
+/** AI helpers inside chats are shown only if the server has a provider, the account is not restricted and the user did not hide them. */
+export function aiInChatsAllowed(st: { config: { integrations: { ai: boolean } } | null; me: { settings: Record<string, any>; restrictions: { aiDisabled: boolean } | null } | null } = useApp.getState()) {
+  return !!st.config?.integrations.ai && !st.me?.restrictions?.aiDisabled && st.me?.settings?.aiInChats !== false;
 }

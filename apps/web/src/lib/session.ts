@@ -8,7 +8,9 @@ import { emit, on } from './bus';
 import { useApp, useChats, useLive, toast, type ServerConfig } from './store';
 import { wireMessaging, loadPreviews, refreshPreview, invalidateDevices, flushOutbox } from './messaging';
 import { enablePush } from './push';
-import { updateAppBadge } from './notify';
+import { notifyReaction, notifyStatusLike, updateAppBadge } from './notify';
+import { initLiveShares } from './live';
+import { maybeAutoBackup, receiveLinkTransfer } from './history';
 import type { ChatSummary, Me } from './types';
 
 let unwire: (() => void)[] = [];
@@ -128,6 +130,10 @@ export async function startSession(userId: string, opts: { steal?: boolean } = {
   void replenishPreKeys().catch(() => {});
   void maybeRotateSignedPreKey().catch(() => {});
   if ('Notification' in window && Notification.permission === 'granted') void enablePush(false);
+  void initLiveShares().catch(() => {});
+  void receiveLinkTransfer().catch(() => {});
+  const backupTimer = setTimeout(() => void maybeAutoBackup(), 90_000);
+  unwire.push(() => clearTimeout(backupTimer));
 }
 
 function wire(userId: string) {
@@ -204,6 +210,8 @@ function wire(userId: string) {
     on('ws:connect', () => {
       void refreshChats().catch(() => {});
     }),
+    on('reaction', notifyReaction),
+    on('ws:status:liked', notifyStatusLike),
   );
   const sweep = setInterval(() => useLive.getState().sweep(), 3000);
   unwire.push(() => clearInterval(sweep));

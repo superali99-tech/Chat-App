@@ -157,6 +157,8 @@ interface UiState {
   fontScale: number;
   lang: 'de' | 'en';
   enterToSend: boolean;
+  contrast: boolean;
+  reduceMotion: boolean;
   toast: { id: number; text: string; kind?: 'info' | 'error' | 'success' } | null;
   set: (p: Partial<Omit<UiState, 'set' | 'showToast'>>) => void;
   showToast: (text: string, kind?: 'info' | 'error' | 'success') => void;
@@ -175,11 +177,13 @@ export const useUi = create<UiState>((set, get) => ({
   fontScale: savedUi.fontScale ?? 1,
   lang: savedUi.lang ?? (navigator.language?.startsWith('de') ? 'de' : navigator.language ? 'en' : 'de'),
   enterToSend: savedUi.enterToSend ?? true,
+  contrast: savedUi.contrast ?? false,
+  reduceMotion: savedUi.reduceMotion ?? window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
   toast: null,
   set: (p) => {
     set(p);
-    const { theme, fontScale, lang, enterToSend } = get();
-    localStorage.setItem('verda.ui', JSON.stringify({ theme, fontScale, lang, enterToSend }));
+    const { theme, fontScale, lang, enterToSend, contrast, reduceMotion } = get();
+    localStorage.setItem('verda.ui', JSON.stringify({ theme, fontScale, lang, enterToSend, contrast, reduceMotion }));
   },
   showToast: (text, kind = 'info') => set({ toast: { id: Date.now(), text, kind } }),
 }));

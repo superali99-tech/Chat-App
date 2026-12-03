@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { CircleDashed, MessageCircle, Phone, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
+import { CircleDashed, MessageCircle, Phone, RefreshCw, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
 import { useApp, useChats } from '../lib/store';
 import { Avatar, Spinner } from './ui';
 import { useT } from '../i18n';
@@ -8,6 +8,23 @@ import ChatList from '../features/chats/ChatList';
 import ChatView from '../features/chats/ChatView';
 import { CallLayer } from '../features/calls/CallLayer';
 import { updateAppBadge } from '../lib/notify';
+import { APP_VERSION } from '../lib/config';
+
+function newerVersion(a: string, b: string) {
+  const pa = a.split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = b.split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+  }
+  return false;
+}
+
+async function reloadForUpdate() {
+  const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+  await reg?.update().catch(() => {});
+  if (reg?.waiting) reg.waiting.postMessage('skip-waiting');
+  setTimeout(() => location.reload(), 300);
+}
 
 const StatusList = lazy(() => import('../features/status/StatusTab'));
 const ChannelView = lazy(() => import('../features/channels/ChannelView'));
@@ -83,8 +100,7 @@ export default function Shell() {
   ];
   const isStaff = me && STAFF.includes(me.role);
 
-  const update = config && config.latestVersion && config.latestVersion !== config.version ? null : null;
-  void update;
+  const updateAvailable = !!config?.latestVersion && newerVersion(config.latestVersion, APP_VERSION);
 
   return (
     <div className={`shell${hasMain ? ' has-main' : ''}`}>
@@ -110,6 +126,11 @@ export default function Shell() {
       </nav>
 
       <section className="list-pane" aria-label="Liste">
+        {updateAvailable && (
+          <button className="banner info" style={{ width: '100%', border: 0, cursor: 'pointer' }} onClick={() => void reloadForUpdate()}>
+            <RefreshCw size={16} /> Neue Version {config!.latestVersion} verfügbar – tippen zum Aktualisieren
+          </button>
+        )}
         {maintenance && (
           <div className="banner">
             <Wrench size={16} /> {maintenance.message || 'Wartungsarbeiten – einige Funktionen sind vorübergehend nicht verfügbar.'}
@@ -168,11 +189,11 @@ export default function Shell() {
       </main>
 
       <nav className="bottom-nav" aria-label="Navigation">
-        {[...tabs.slice(0, 4), { key: 'settings', path: '/settings', label: t('Einstellungen'), icon: <Settings size={22} /> }].map((x) => (
-          <button key={x.key} className={tab === x.key ? 'active' : ''} onClick={() => nav(x.path)}>
+        {[...tabs, { key: 'settings', path: '/settings', label: t('Einstellungen'), icon: <Settings size={22} />, badge: undefined }].map((x) => (
+          <button key={x.key} className={tab === x.key ? 'active' : ''} onClick={() => nav(x.path)} aria-label={x.label} aria-current={tab === x.key ? 'page' : undefined}>
             {x.icon}
-            <span>{x.label}</span>
-            {!!(x as any).badge && <span className="badge">{(x as any).badge}</span>}
+            <span>{x.key === 'ai' ? t('KI') : x.label}</span>
+            {!!x.badge && <span className="badge">{x.badge}</span>}
           </button>
         ))}
       </nav>

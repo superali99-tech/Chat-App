@@ -1,5 +1,5 @@
 import type { LocalMessage } from './types';
-import { useApp, useChats } from './store';
+import { toast, useApp, useChats } from './store';
 import { playMessageTone, type ToneName } from './sound';
 import { previewText, senderName } from './format';
 import { emit } from './bus';
@@ -83,4 +83,43 @@ export function updateAppBadge() {
   const nav = navigator as any;
   if (nav.setAppBadge) (total ? nav.setAppBadge(total) : nav.clearAppBadge?.())?.catch?.(() => {});
   document.title = total ? `(${total}) Verda` : 'Verda';
+}
+
+/** Someone reacted to one of my messages. */
+export function notifyReaction(d: { chatId: string; messageId: string; userId: string; emoji: string }) {
+  const s = notificationSettings();
+  if (!s.reactions || isMutedChat(d.chatId)) return;
+  const chat = useChats.getState().chats[d.chatId];
+  const text = `${senderName(d.userId)} hat mit ${d.emoji} reagiert`;
+  const visible = document.visibilityState === 'visible' && document.hasFocus();
+  if (visible) {
+    if (useChats.getState().activeChatId !== d.chatId) toast(text);
+    return;
+  }
+  void systemNotify(chat?.type === 'group' ? (chat.name ?? 'Gruppe') : senderName(d.userId), text, `reaction-${d.messageId}`, `/chats/${d.chatId}?m=${d.messageId}`);
+}
+
+/** Someone liked my status. */
+export function notifyStatusLike(d: { userId: string }) {
+  if (!notificationSettings().status) return;
+  const text = `${senderName(d.userId)} gefällt dein Status`;
+  if (document.visibilityState === 'visible') toast(text);
+  else void systemNotify('Status', text, `status-like-${d.userId}`, '/status');
+}
+
+function isMutedChat(chatId: string) {
+  const chat = useChats.getState().chats[chatId];
+  return !!(chat?.me.mutedUntil && Date.parse(chat.me.mutedUntil) > Date.now());
+}
+
+async function systemNotify(title: string, body: string, tag: string, url: string) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const opts: NotificationOptions = { body, tag, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', data: { url } };
+    if (reg) await reg.showNotification(title, opts);
+    else new Notification(title, opts);
+  } catch {
+    /* ignore */
+  }
 }

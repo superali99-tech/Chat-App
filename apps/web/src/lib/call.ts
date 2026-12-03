@@ -9,6 +9,7 @@ import { request as wsRequest } from './socket';
 import { on } from './bus';
 import { api, errorText } from './api';
 import { playHangupTone, startRinging, stopRinging } from './sound';
+import { notificationSettings } from './notify';
 import { toast, useApp, useChats } from './store';
 import { socketEndpoint } from './config';
 import { chatTitle, profileName } from './format';
@@ -554,7 +555,7 @@ export async function startCall(target: { chatId?: string; userIds?: string[] },
     const names = target.userIds?.map((u) => profileName(useChats.getState().profiles[u])).join(', ') ?? 'Anruf';
     const d = describeTarget(r.call.chatId, names);
     transport = appTransport;
-    useCall.setState({ phase: 'outgoing', call: r.call, ...d, ended: null, minimized: false, startedAt: null, guest: false });
+    useCall.setState({ phase: 'outgoing', call: r.call, ...d, ended: null, minimized: false, startedAt: null, guest: false, lowData: !!useApp.getState().me?.settings?.callLowData });
     bind();
     await join(r.call.id);
     if (r.ringing === 0 && !r.call.isGroup) toast(r.silenced ? 'Die Person hat Anrufe von Unbekannten stummgeschaltet.' : 'Die Person ist gerade nicht erreichbar.');
@@ -576,7 +577,7 @@ export async function joinExisting(call: CallInfo, opts: { video: boolean; t?: T
   }
   transport = opts.t ?? appTransport;
   const d = opts.title ? { title: opts.title, avatar: null } : describeTarget(call.chatId, 'Gruppenanruf');
-  useCall.setState({ phase: 'connecting', call, ...d, ended: null, minimized: false, startedAt: null, guest: !!opts.guest });
+  useCall.setState({ phase: 'connecting', call, ...d, ended: null, minimized: false, startedAt: null, guest: !!opts.guest, lowData: !opts.guest && !!useApp.getState().me?.settings?.callLowData });
   bind();
   try {
     await join(call.id);
@@ -736,8 +737,9 @@ export function wireCalls() {
       if (S().incoming.some((i) => i.call.id === inc.call.id) || S().call?.id === inc.call.id) return;
       useCall.setState({ incoming: [...S().incoming, inc] });
       if (inc.caller.id) useChats.getState().setProfiles([{ id: inc.caller.id, displayName: inc.caller.displayName ?? null, avatarUrl: inc.caller.avatarUrl ?? null } as any]);
-      if (S().phase === 'idle') startRinging(false);
-      else navigator.vibrate?.([200, 100, 200]);
+      const ring = notificationSettings().calls;
+      if (S().phase === 'idle' && ring) startRinging(false);
+      else if (ring) navigator.vibrate?.([200, 100, 200]);
       if (document.visibilityState !== 'visible' && 'Notification' in window && Notification.permission === 'granted')
         void navigator.serviceWorker?.getRegistration().then((reg) =>
           reg?.showNotification(inc.chat?.type === 'group' ? (inc.chat.name ?? 'Gruppenanruf') : (inc.caller.displayName ?? 'Anruf'), {

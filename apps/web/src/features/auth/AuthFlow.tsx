@@ -392,7 +392,7 @@ function LinkAsNewDevice() {
     <>
       <h1>Gerät verknüpfen</h1>
       <p className="lead">
-        Öffne Verda auf deinem Telefon → <b>Einstellungen → Verknüpfte Geräte → Gerät hinzufügen</b> und scanne diesen Code.
+        Öffne Verda auf deinem Telefon → <b>Einstellungen → Verknüpfte Geräte → Gerät verknüpfen</b> und scanne diesen Code.
       </p>
       {error && <div className="notice error">{error}</div>}
       {expired ? (
@@ -403,7 +403,13 @@ function LinkAsNewDevice() {
           </button>
         </div>
       ) : qr ? (
-        <QR value={qr.qr} />
+        <div className="col" style={{ alignItems: 'center' }}>
+          <QR value={qr.qr} />
+          <details className="tiny muted">
+            <summary>Kamera nicht verfügbar?</summary>
+            <code style={{ userSelect: 'all', wordBreak: 'break-all' }}>{qr.qr}</code>
+          </details>
+        </div>
       ) : (
         <div className="center pad">
           <Spinner />

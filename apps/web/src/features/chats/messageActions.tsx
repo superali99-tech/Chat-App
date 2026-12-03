@@ -37,7 +37,7 @@ import { chatTitle, mentionText, previewText, profileName, senderName, timeShort
 import { useApp, useChats, toast } from '../../lib/store';
 import { getMedia, putMedia } from '../../lib/db';
 import { saveBlob, extFor, uploadEncrypted, downloadMedia } from '../../lib/media';
-import { aiAssist } from '../../lib/ai';
+import { aiAssist, aiInChatsAllowed } from '../../lib/ai';
 import { report } from '../../lib/chatActions';
 import type { ChatSummary, LocalMessage } from '../../lib/types';
 
@@ -161,7 +161,7 @@ export function messageMenu(m: LocalMessage, ctx: MessageMenuContext): (MenuItem
           toast(errorText(e), 'error');
         }
       },
-      hidden: special || !text || !useApp.getState().config?.integrations.ai,
+      hidden: special || !text || !aiInChatsAllowed(),
     },
     {
       label: 'Speichern',

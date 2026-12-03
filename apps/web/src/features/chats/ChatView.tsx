@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowLeft,
@@ -35,7 +35,7 @@ import { request } from '../../lib/socket';
 import { useApp, useChats, useLive, toast } from '../../lib/store';
 import { chatTitle, dayLabel, disappearingLabel, lastSeenText, previewText, senderName, systemText } from '../../lib/format';
 import { blockUser, clearChat, deleteChat, exportChat, leaveGroup, markChatRead, muteDialog, report, setChatState } from '../../lib/chatActions';
-import { aiAssist } from '../../lib/ai';
+import { aiAssist, aiInChatsAllowed } from '../../lib/ai';
 import { api, errorText } from '../../lib/api';
 import { MessageBubble, type BubbleHandlers } from './MessageBubble';
 import Composer from './Composer';
@@ -109,7 +109,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
   const nav = useNavigate();
   const myId = useApp((s) => s.userId)!;
   const me = useApp((s) => s.me);
-  const aiOn = useApp((s) => !!s.config?.integrations.ai);
+  const aiOn = useApp((s) => aiInChatsAllowed(s));
   const typingMap = useLive((s) => s.typing[chatId]);
   const presence = useLive((s) => (chat.peer ? s.presence[chat.peer.id] : undefined));
   const details = useChats((s) => s.details[chatId]);
@@ -298,6 +298,18 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
     },
     [chatId],
   );
+
+  // deep link to a message (search results, starred messages): /chats/:id?m=<messageId>
+  const [params, setParams] = useSearchParams();
+  const focusId = params.get('m');
+  useEffect(() => {
+    if (!focusId || loading) return;
+    const t = setTimeout(() => {
+      void jumpTo(focusId);
+      setParams({}, { replace: true });
+    }, 120);
+    return () => clearTimeout(t);
+  }, [focusId, loading, jumpTo, setParams]);
 
   /* ── search inside the chat ── */
   useEffect(() => {

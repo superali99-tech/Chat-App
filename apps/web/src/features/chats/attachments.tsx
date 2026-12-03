@@ -7,7 +7,7 @@ import { sendContent } from '../../lib/messaging';
 import { useApp, useChats, toast } from '../../lib/store';
 import { useContacts } from '../../lib/contacts';
 import { kv } from '../../lib/db';
-import { ensureAiConsent } from '../../lib/ai';
+import { aiInChatsAllowed, ensureAiConsent } from '../../lib/ai';
 import { currentPosition, startLiveShare } from '../../lib/live';
 import { duration, fileSize } from '../../lib/format';
 import { ImageEditor } from '../media/ImageEditor';
@@ -50,7 +50,7 @@ export function MediaSendModal({
     files.map((f, i) => ({ id: `${Date.now()}-${i}`, blob: f, name: f.name, url: URL.createObjectURL(f), kind: forceDocument ? 'file' : kindOf(f), caption: '' })),
   );
   const [idx, setIdx] = useState(0);
-  const [hd, setHd] = useState(false);
+  const [hd, setHd] = useState(() => useApp.getState().me?.settings?.mediaQuality === 'hd');
   const [viewOnce, setViewOnce] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -507,7 +507,7 @@ export function StickerModal({ chatId, onClose }: { chatId: string; onClose: () 
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const aiOn = useApp((s) => s.config?.integrations.ai);
+  const aiOn = useApp((s) => aiInChatsAllowed(s));
   useEffect(() => {
     void kv.get<SavedSticker[]>('stickers').then((l) => setList(l ?? []));
   }, []);

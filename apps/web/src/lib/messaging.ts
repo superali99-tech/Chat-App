@@ -73,6 +73,7 @@ export function invalidateDevices() {
 }
 
 async function securityNotice(userId: string, chatId?: string) {
+  if (useApp.getState().me?.settings?.securityNotifications === false) return;
   const chats = Object.values(useChats.getState().chats).filter((c) => c.type === 'direct' && c.peer?.id === userId);
   const ids = chatId ? [chatId] : chats.map((c) => c.id);
   for (const id of ids) {

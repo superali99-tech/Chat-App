@@ -130,12 +130,12 @@ export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise
 export function upload<T = any>(
   path: string,
   form: FormData,
-  opts: { onProgress?: (p: number) => void; signal?: AbortSignal; query?: ApiOptions['query'] } = {},
+  opts: { onProgress?: (p: number) => void; signal?: AbortSignal; query?: ApiOptions['query']; method?: 'POST' | 'PUT' } = {},
 ): Promise<T> {
   return new Promise(async (resolve, reject) => {
     const tok = await accessToken();
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', buildUrl(baseFor(), path, opts.query));
+    xhr.open(opts.method ?? 'POST', buildUrl(baseFor(), path, opts.query));
     if (tok) xhr.setRequestHeader('Authorization', `Bearer ${tok}`);
     xhr.upload.onprogress = (e) => e.lengthComputable && opts.onProgress?.(e.loaded / e.total);
     xhr.onload = () => {

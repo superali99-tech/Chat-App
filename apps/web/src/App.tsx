@@ -29,6 +29,14 @@ function useThemeEffect() {
   useEffect(() => {
     document.documentElement.style.setProperty('--scale', String(fontScale));
   }, [fontScale]);
+  const contrast = useUi((s) => s.contrast);
+  const reduceMotion = useUi((s) => s.reduceMotion);
+  const lang = useUi((s) => s.lang);
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-contrast', contrast);
+    document.documentElement.toggleAttribute('data-reduce-motion', reduceMotion);
+    document.documentElement.lang = lang;
+  }, [contrast, reduceMotion, lang]);
 }
 
 export default function App() {

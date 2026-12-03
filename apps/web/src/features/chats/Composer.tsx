@@ -28,7 +28,7 @@ import { send as socketSend } from '../../lib/socket';
 import { adb } from '../../lib/db';
 import { useApp, useChats, useUi, toast } from '../../lib/store';
 import { firstUrl, mentionName, previewText, profileName, senderName, MENTION_RE } from '../../lib/format';
-import { aiAssist, type AssistTask } from '../../lib/ai';
+import { aiAssist, aiInChatsAllowed, type AssistTask } from '../../lib/ai';
 import { playSentTone } from '../../lib/sound';
 import { VoiceRecorder, type VoiceResult } from './VoiceRecorder';
 import { CameraModal, ContactPickModal, EventModal, GifModal, LocationModal, MediaSendModal, PollModal, StickerModal, VideoNoteModal } from './attachments';
@@ -419,7 +419,7 @@ export default function Composer({
                 }
               }}
             />
-            {hasText && config?.integrations.ai && !me?.restrictions?.aiDisabled && (
+            {hasText && aiInChatsAllowed({ config, me }) && (
               <button className="icon-btn" title="Schreibhilfe (KI)" onClick={(e) => setAiMenu({ x: e.clientX, y: e.clientY - 280 })}>
                 <Sparkles size={20} />
               </button>
