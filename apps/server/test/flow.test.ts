@@ -383,3 +383,63 @@ describe('backups, AI, safety and admin', () => {
     expect(audit.length).toBeGreaterThan(0);
   });
 });
+
+describe('business', () => {
+  it('runs a shop: profile, catalog, orders, team and closing down', async () => {
+    const Biz = await signup(phoneNo(`3${String(Date.now()).slice(-7)}`), 'Bäckerei Test');
+    try {
+      // opening hours are validated
+      await expect(api(Biz.token, 'PUT', '/business/me', { name: 'Bäckerei', hours: { mon: [['18:00', '09:00']] } })).rejects.toMatchObject({ status: 400 });
+      await expect(api(Biz.token, 'PUT', '/business/me', { name: 'Bäckerei', hours: { timezone: 'Mars/Olympus', mon: [['09:00', '18:00']] } })).rejects.toMatchObject({ status: 400 });
+      const profile = await api(Biz.token, 'PUT', '/business/me', { name: 'Bäckerei', category: 'Lebensmittel', hours: { timezone: 'Europe/Berlin', mon: [['06:00', '24:00']] } });
+      expect(profile).toMatchObject({ userId: Biz.userId, name: 'Bäckerei', hours: { mon: [['06:00', '24:00']] } });
+      expect((await api(A.token, 'GET', `/business/${Biz.userId}/profile`)).openNow).toBeTypeOf('boolean');
+
+      const bread = await api(Biz.token, 'POST', '/business/products', {
+        name: 'Brot',
+        priceCents: 250,
+        variants: [{ name: 'Größe', options: [{ label: 'S', priceDeltaCents: 0 }, { label: 'L', priceDeltaCents: 100 }] }],
+      });
+      await api(Biz.token, 'POST', '/business/products', { name: 'Geheimrezept', priceCents: 100, hidden: true });
+      expect((await api(A.token, 'GET', `/business/${Biz.userId}/catalog`)).map((p: any) => p.name)).toEqual(['Brot']);
+      expect(await api(Biz.token, 'GET', `/business/${Biz.userId}/catalog`)).toHaveLength(2);
+
+      // ordering: the variant must be chosen, the price comes from the server
+      await expect(api(A.token, 'POST', `/business/${Biz.userId}/orders`, { items: [{ productId: bread.id, qty: 2 }] })).rejects.toMatchObject({ status: 400 });
+      await expect(api(Biz.token, 'POST', `/business/${Biz.userId}/orders`, { items: [{ productId: bread.id, qty: 1, variant: { Größe: 'S' } }] })).rejects.toMatchObject({ status: 400 });
+      const update = waitFor(A.socket, 'order:update');
+      const placed = await api(A.token, 'POST', `/business/${Biz.userId}/orders`, { items: [{ productId: bread.id, qty: 2, variant: { Größe: 'L' } }], note: 'Bitte geschnitten' });
+      expect(placed.order).toMatchObject({ totalCents: 700, currency: 'EUR', status: 'pending', paymentStatus: 'unpaid' });
+      await update;
+
+      // team: an agent sees orders but cannot edit the catalog, and can leave
+      await expect(api(Biz.token, 'POST', '/business/staff', { userId: Biz.userId, role: 'agent' })).rejects.toMatchObject({ status: 400 });
+      await api(Biz.token, 'POST', '/business/staff', { userId: B.userId, role: 'agent' });
+      expect((await api(B.token, 'GET', '/business/me')).staffOf).toEqual([{ businessId: Biz.userId, role: 'agent', name: 'Bäckerei' }]);
+      expect((await api(B.token, 'GET', '/business/orders')).map((o: any) => o.id)).toEqual([placed.order.id]);
+      await expect(api(B.token, 'POST', '/business/products', { name: 'X', priceCents: 1 })).rejects.toMatchObject({ status: 403 });
+      const accepted = await api(B.token, 'PATCH', `/business/orders/${placed.order.id}`, { status: 'accepted' });
+      expect(accepted.status).toBe('accepted');
+      await api(B.token, 'DELETE', `/business/staff/${B.userId}`);
+      await expect(api(B.token, 'GET', '/business/orders')).rejects.toMatchObject({ status: 403 });
+
+      // payment is tracked separately; the customer sees the state
+      await api(Biz.token, 'PATCH', `/business/orders/${placed.order.id}`, { paymentStatus: 'paid' });
+      const mine = (await api(A.token, 'GET', '/orders')).find((o: any) => o.id === placed.order.id);
+      expect(mine).toMatchObject({ status: 'accepted', paymentStatus: 'paid', businessName: 'Bäckerei' });
+
+      // cancelled orders do not count as revenue
+      expect((await api(Biz.token, 'GET', '/business/stats')).days.reduce((a: number, d: any) => a + Number(d.revenueCents), 0)).toBe(700);
+      await expect(api(Biz.token, 'DELETE', '/business/me')).rejects.toMatchObject({ status: 400 });
+      await api(Biz.token, 'PATCH', `/business/orders/${placed.order.id}`, { status: 'cancelled' });
+      expect((await api(Biz.token, 'GET', '/business/stats')).days.reduce((a: number, d: any) => a + Number(d.revenueCents), 0)).toBe(0);
+
+      // closing down removes the profile
+      await api(Biz.token, 'DELETE', '/business/me');
+      await expect(api(A.token, 'GET', `/business/${Biz.userId}/profile`)).rejects.toMatchObject({ status: 404 });
+      expect((await api(Biz.token, 'GET', '/me')).isBusiness).toBe(false);
+    } finally {
+      Biz.socket.close();
+    }
+  });
+});
