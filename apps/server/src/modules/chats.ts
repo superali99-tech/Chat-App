@@ -9,7 +9,7 @@ import { canAddToGroup, directKey, profilesFor } from '../lib/privacy.js';
 import { rateLimited } from '../lib/redis.js';
 import { toUser } from '../realtime/io.js';
 import { activeDevices } from './keys.js';
-import { activeMemberIds, deleteForEveryone, membership, messageReceipts, postSystemMessage, requireActiveMember } from './messages.js';
+import { activeMemberIds, batchReceipts, deleteForEveryone, membership, messageReceipts, postSystemMessage, requireActiveMember } from './messages.js';
 import { deleteMedia, mediaIdFromUrl, readUpload, storePublicImage } from './media.js';
 
 const id = z.object({ id: z.string().uuid() });
@@ -530,6 +530,12 @@ export default async function chatRoutes(app: FastifyInstance) {
     const info = await messageReceipts(req.auth!.sub, chatId, messageId);
     const profiles = await profilesFor(req.auth!.sub, info.recipients.map((r: any) => r.userId));
     return { ...info, recipients: info.recipients.map((r: any) => ({ ...r, profile: profiles.get(r.userId) })) };
+  });
+
+  app.post('/chats/:id/receipts', { config: { summary: 'Delivery/read/played state of own messages (batch)' } }, async (req) => {
+    const { id: chatId } = parse(id, req.params);
+    const { messageIds } = parse(z.object({ messageIds: z.array(z.string().uuid()).min(1).max(500) }), req.body);
+    return batchReceipts(req.auth!.sub, chatId, messageIds);
   });
 
   app.post('/chats/:id/messages/:messageId/revoke', { config: { summary: 'Delete for everyone (server part)' } }, async (req) => {

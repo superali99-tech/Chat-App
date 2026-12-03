@@ -1,0 +1,32 @@
+{
+  "name": "Verda Messenger",
+  "short_name": "Verda",
+  "description": "Sicherer Messenger mit Ende-zu-Ende-Verschlüsselung, Anrufen, Status, Kanälen und Communitys.",
+  "lang": "de",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "id": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#0b1411",
+  "theme_color": "#0f8f5f",
+  "categories": ["social", "communication"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Neuer Chat", "url": "/?new=chat", "icons": [{ "src": "/icons/icon-96.png", "sizes": "96x96" }] },
+    { "name": "Anrufe", "url": "/calls", "icons": [{ "src": "/icons/icon-96.png", "sizes": "96x96" }] },
+    { "name": "KI-Assistent", "url": "/ai", "icons": [{ "src": "/icons/icon-96.png", "sizes": "96x96" }] }
+  ],
+  "share_target": {
+    "action": "/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": { "title": "title", "text": "text", "url": "url", "files": [{ "name": "files", "accept": ["image/*", "video/*", "audio/*", "application/pdf", "*/*"] }] }
+  }
+}

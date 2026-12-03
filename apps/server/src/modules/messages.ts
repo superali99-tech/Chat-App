@@ -24,6 +24,8 @@ export const sendSchema = z.object({
   mentions: z.array(z.string().uuid()).max(1100).optional(),
   /** content hint for notifications: never contains message text */
   notify: z.enum(['message', 'media', 'call', 'none']).default('message'),
+  /** pairwise control messages (retry requests, sender-key requests, resends) may address only some devices */
+  targeted: z.boolean().default(false),
 });
 export type SendInput = z.infer<typeof sendSchema>;
 
@@ -120,7 +122,9 @@ export async function sendMessage(sender: { userId: string; deviceId: string }, 
   const provided = new Set(input.kind === 'pairwise' ? input.envelopes.map((e) => e.deviceId) : input.devices ?? []);
   if (input.kind === 'group' && !input.payload) return { ok: false, error: 'payload_required' };
   if (input.kind === 'group' && m.type !== 'group') return { ok: false, error: 'kind_invalid' };
-  const missing = expected.filter((d) => !provided.has(d.deviceId));
+  const targeted = input.targeted && input.kind === 'pairwise' && input.class === 'control';
+  if (input.targeted && !targeted) return { ok: false, error: 'targeted_control_only' };
+  const missing = targeted ? [] : expected.filter((d) => !provided.has(d.deviceId));
   const extra = [...provided].filter((id) => !expectedIds.has(id));
   if (missing.length || extra.length) return { ok: false, error: 'device_mismatch', missing, extra };
 
@@ -135,7 +139,8 @@ export async function sendMessage(sender: { userId: string; deviceId: string }, 
     }
   }
   const envByDevice = new Map(input.envelopes.map((e) => [e.deviceId, e]));
-  const targets = expected.filter((d) => !excludedUsers.has(d.userId));
+  const targets = expected.filter((d) => !excludedUsers.has(d.userId) && (!targeted || provided.has(d.deviceId)));
+  if (targeted && !targets.length) return { ok: true, seq: 0, ts: new Date().toISOString() };
   const mentions = (input.mentions ?? []).filter((u) => memberIds.includes(u));
 
   const row = await tx(async (c) => {
@@ -287,8 +292,8 @@ export async function markRead(userId: string, chatId: string, seq: number) {
   const prev = await one<{ last_read_seq: number }>(`SELECT last_read_seq FROM chat_members WHERE chat_id=$1 AND user_id=$2`, [chatId, userId]);
   await q(`UPDATE chat_members SET last_read_seq = greatest(last_read_seq, $3), marked_unread=false WHERE chat_id=$1 AND user_id=$2`, [chatId, userId, seq]);
   toUser(userId, 'chat:read', { chatId, seq });
-  const privacy = await one(`SELECT read_receipts FROM user_privacy WHERE user_id=$1`, [userId]);
-  const sendReceipts = m.type === 'group' || privacy?.read_receipts !== false;
+  // direct chats: read receipts are reciprocal (both participants must have them enabled)
+  const sendReceipts = m.type === 'group' || (await receiptsEnabled(chatId));
   const rows = await q(
     `WITH target AS (
         SELECT id, sender_id, chat_id FROM messages
@@ -305,6 +310,15 @@ export async function markRead(userId: string, chatId: string, seq: number) {
   if (sendReceipts) emitReceipts(rows, userId, 'read');
 }
 
+export async function receiptsEnabled(chatId: string): Promise<boolean> {
+  const rows = await q(
+    `SELECT coalesce(p.read_receipts, true) AS on FROM chat_members cm LEFT JOIN user_privacy p ON p.user_id = cm.user_id
+      WHERE cm.chat_id=$1 AND cm.left_at IS NULL`,
+    [chatId],
+  );
+  return rows.every((r) => r.on);
+}
+
 export async function markPlayed(userId: string, messageId: string) {
   const r = await one(
     `WITH up AS (UPDATE message_receipts SET played_at = coalesce(played_at, now()), read_at = coalesce(read_at, now())
@@ -312,7 +326,10 @@ export async function markPlayed(userId: string, messageId: string) {
      SELECT m.id AS message_id, m.sender_id, m.chat_id FROM messages m JOIN up ON up.message_id=m.id`,
     [messageId, userId],
   );
-  if (r) emitReceipts([r], userId, 'played');
+  if (!r) return;
+  const chat = await one(`SELECT type FROM chats WHERE id=$1`, [r.chat_id]);
+  if (chat?.type === 'direct' && !(await receiptsEnabled(r.chat_id))) return;
+  emitReceipts([r], userId, 'played');
 }
 
 /** Server side of "delete for everyone": stop delivering the original ciphertext. */
@@ -328,6 +345,28 @@ export async function deleteForEveryone(userId: string, chatId: string, messageI
   return { ok: true };
 }
 
+/** Batch receipt state of own messages (clients refresh ticks after being offline). */
+export async function batchReceipts(userId: string, chatId: string, messageIds: string[]) {
+  const m = await membership(chatId, userId);
+  if (!m) throw forbidden('not_member');
+  const rows = await q(
+    `SELECT r.message_id, r.user_id, r.delivered_at, r.read_at, r.played_at
+       FROM message_receipts r JOIN messages msg ON msg.id = r.message_id
+      WHERE r.message_id = ANY($1::uuid[]) AND msg.chat_id=$2 AND msg.sender_id=$3`,
+    [messageIds, chatId, userId],
+  );
+  const hideRead = m.type === 'direct' && !(await receiptsEnabled(chatId));
+  const out = new Map<string, { id: string; delivered: string[]; read: string[]; played: string[] }>();
+  for (const r of rows) {
+    const e = out.get(r.message_id) ?? { id: r.message_id as string, delivered: [] as string[], read: [] as string[], played: [] as string[] };
+    if (r.delivered_at) e.delivered.push(r.user_id);
+    if (r.read_at && !hideRead) e.read.push(r.user_id);
+    if (r.played_at && !hideRead) e.played.push(r.user_id);
+    out.set(r.message_id, e);
+  }
+  return [...out.values()];
+}
+
 export async function messageReceipts(userId: string, chatId: string, messageId: string) {
   await requireActiveMember(chatId, userId);
   const msg = await one(`SELECT sender_id, created_at FROM messages WHERE id=$1 AND chat_id=$2`, [messageId, chatId]);
@@ -340,10 +379,11 @@ export async function messageReceipts(userId: string, chatId: string, messageId:
     [messageId],
   );
   const chat = await one(`SELECT type FROM chats WHERE id=$1`, [chatId]);
-  // in direct chats, hide read times if the recipient disabled read receipts
+  // in direct chats, read times are only visible when both participants have read receipts enabled
+  const hideRead = chat.type === 'direct' && !(await receiptsEnabled(chatId));
   return {
     sentAt: msg.created_at,
-    recipients: rows.map((r) => (chat.type === 'direct' && !r.receiptsOn ? { ...r, readAt: null, playedAt: null } : r)),
+    recipients: rows.map((r) => (hideRead ? { ...r, readAt: null, playedAt: null } : r)),
     memberCount: (await activeMemberIds(chatId)).length - 1,
   };
 }
