@@ -1,0 +1,51 @@
+{
+  "name": "@verda/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
+    "start": "node --env-file-if-exists=.env dist/index.js",
+    "build": "tsup src/index.ts src/migrate.ts --format esm --target node20 --out-dir dist --clean --sourcemap && cp -r src/migrations dist/",
+    "migrate": "tsx --env-file-if-exists=.env src/migrate.ts",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/lib-storage": "^3.1184.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.0",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/swagger": "^9.9.5",
+    "@fastify/swagger-ui": "^6.1.5",
+    "@node-rs/argon2": "^2.2.2",
+    "@simplewebauthn/server": "^14.1.0",
+    "@socket.io/redis-adapter": "^8.3.0",
+    "fastify": "^5.12.8",
+    "ioredis": "^6.1.1",
+    "jose": "^6.2.19",
+    "libphonenumber-js": "^1.13.17",
+    "nodemailer": "^10.6.3",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6",
+    "socket.io": "^4.8.4",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "@types/web-push": "^3.6.4",
+    "@verda/crypto": "workspace:*",
+    "socket.io-client": "^4.8.4",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

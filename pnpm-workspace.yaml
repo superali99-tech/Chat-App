@@ -1,0 +1,8 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+onlyBuiltDependencies:
+  - sharp
+  - electron
+  - esbuild
+  - "@node-rs/argon2"
