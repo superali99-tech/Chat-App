@@ -29,6 +29,7 @@ import { adb } from '../../lib/db';
 import { useApp, useChats, useUi, toast } from '../../lib/store';
 import { firstUrl, mentionName, previewText, profileName, senderName, MENTION_RE } from '../../lib/format';
 import { aiAssist, aiInChatsAllowed, type AssistTask } from '../../lib/ai';
+import { quickReplies, type QuickReply } from '../../lib/quickReplies';
 import { playSentTone } from '../../lib/sound';
 import { VoiceRecorder, type VoiceResult } from './VoiceRecorder';
 import { CameraModal, ContactPickModal, EventModal, GifModal, LocationModal, MediaSendModal, PollModal, StickerModal, VideoNoteModal } from './attachments';
@@ -76,6 +77,9 @@ export default function Composer({
   const [mentionQ, setMentionQ] = useState<string | null>(null);
   const [mentionIdx, setMentionIdx] = useState(0);
   const mentionMap = useRef(new Map<string, string>());
+  const [slashQ, setSlashQ] = useState<string | null>(null);
+  const [slashIdx, setSlashIdx] = useState(0);
+  const [replies, setReplies] = useState<QuickReply[]>([]);
   const ta = useRef<HTMLTextAreaElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const docInput = useRef<HTMLInputElement>(null);
@@ -182,6 +186,29 @@ export default function Composer({
     setMentionQ(m ? m[1] : null);
     setMentionIdx(0);
   };
+  /* business quick replies: "/shortcut" at the start of an empty message */
+  const quickCandidates = useMemo(() => {
+    if (slashQ === null) return [];
+    const q = slashQ.toLowerCase();
+    return replies.filter((r) => r.shortcut.toLowerCase().startsWith(q)).slice(0, 8);
+  }, [slashQ, replies]);
+  const detectSlash = (value: string) => {
+    const m = value.match(/^\/([a-z0-9_-]{0,25})$/i);
+    setSlashQ(m ? m[1] : null);
+    setSlashIdx(0);
+    if (m) void quickReplies().then(setReplies);
+  };
+  const insertQuick = (r: QuickReply) => {
+    const el = ta.current!;
+    setText(r.text);
+    saveDraft(r.text);
+    setSlashQ(null);
+    setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(r.text.length, r.text.length);
+    });
+  };
+
   const insertMention = (c: { id: string; name: string }) => {
     const el = ta.current!;
     const caret = el.selectionStart ?? text.length;
@@ -308,6 +335,18 @@ export default function Composer({
   const hasText = !!text.trim();
   return (
     <>
+      {quickCandidates.length > 0 && (
+        <div className="mention-list card" role="listbox" aria-label="Schnellantworten">
+          {quickCandidates.map((r, i) => (
+            <button key={r.shortcut} role="option" aria-selected={i === slashIdx} className={`list-item${i === slashIdx ? ' active' : ''}`} onMouseDown={(e) => (e.preventDefault(), insertQuick(r))}>
+              <div className="body">
+                <div className="name">/{r.shortcut}</div>
+                <div className="tiny muted ellipsis">{r.text}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
       {mentionCandidates.length > 0 && (
         <div className="mention-list card">
           {mentionCandidates.map((c, i) => (
@@ -392,6 +431,7 @@ export default function Composer({
                 setText(e.target.value);
                 saveDraft(e.target.value);
                 detectMention(e.target.value, e.target.selectionStart ?? e.target.value.length);
+                detectSlash(e.target.value);
                 if (e.target.value) typing();
               }}
               onFocus={() => setEmoji(false)}
@@ -403,6 +443,12 @@ export default function Composer({
                 }
               }}
               onKeyDown={(e) => {
+                if (quickCandidates.length) {
+                  if (e.key === 'ArrowDown') return (e.preventDefault(), setSlashIdx((i) => (i + 1) % quickCandidates.length));
+                  if (e.key === 'ArrowUp') return (e.preventDefault(), setSlashIdx((i) => (i - 1 + quickCandidates.length) % quickCandidates.length));
+                  if (e.key === 'Enter' || e.key === 'Tab') return (e.preventDefault(), insertQuick(quickCandidates[slashIdx]));
+                  if (e.key === 'Escape') return setSlashQ(null);
+                }
                 if (mentionCandidates.length) {
                   if (e.key === 'ArrowDown') return (e.preventDefault(), setMentionIdx((i) => (i + 1) % mentionCandidates.length));
                   if (e.key === 'ArrowUp') return (e.preventDefault(), setMentionIdx((i) => (i - 1 + mentionCandidates.length) % mentionCandidates.length));

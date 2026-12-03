@@ -411,16 +411,28 @@ describe('business', () => {
       const placed = await api(A.token, 'POST', `/business/${Biz.userId}/orders`, { items: [{ productId: bread.id, qty: 2, variant: { Größe: 'L' } }], note: 'Bitte geschnitten' });
       expect(placed.order).toMatchObject({ totalCents: 700, currency: 'EUR', status: 'pending', paymentStatus: 'unpaid' });
       await update;
+      expect((await api(A.token, 'GET', `/orders/${placed.order.id}`)).viewer).toBe('customer');
+      expect((await api(Biz.token, 'GET', `/orders/${placed.order.id}`)).viewer).toBe('business');
+      await expect(api(B.token, 'GET', `/orders/${placed.order.id}`)).rejects.toMatchObject({ status: 404 });
+
+      // customers can withdraw an order until the business accepts it
+      const second = await api(A.token, 'POST', `/business/${Biz.userId}/orders`, { items: [{ productId: bread.id, qty: 1, variant: { Größe: 'S' } }] });
+      expect((await api(A.token, 'POST', `/orders/${second.order.id}/cancel`)).status).toBe('cancelled');
+      await expect(api(A.token, 'POST', `/orders/${second.order.id}/cancel`)).rejects.toMatchObject({ status: 400 });
 
       // team: an agent sees orders but cannot edit the catalog, and can leave
       await expect(api(Biz.token, 'POST', '/business/staff', { userId: Biz.userId, role: 'agent' })).rejects.toMatchObject({ status: 400 });
       await api(Biz.token, 'POST', '/business/staff', { userId: B.userId, role: 'agent' });
       expect((await api(B.token, 'GET', '/business/me')).staffOf).toEqual([{ businessId: Biz.userId, role: 'agent', name: 'Bäckerei' }]);
-      expect((await api(B.token, 'GET', '/business/orders')).map((o: any) => o.id)).toEqual([placed.order.id]);
+      expect((await api(B.token, 'GET', '/business/orders')).map((o: any) => o.id)).toEqual([second.order.id, placed.order.id]);
       await expect(api(B.token, 'POST', '/business/products', { name: 'X', priceCents: 1 })).rejects.toMatchObject({ status: 403 });
       const accepted = await api(B.token, 'PATCH', `/business/orders/${placed.order.id}`, { status: 'accepted' });
       expect(accepted.status).toBe('accepted');
+      await expect(api(A.token, 'POST', `/orders/${placed.order.id}/cancel`)).rejects.toMatchObject({ status: 400 });
+      await api(Biz.token, 'PUT', '/business/me', { ...profile, website: null, email: null, quickReplies: [{ shortcut: 'danke', text: 'Vielen Dank!' }] });
+      expect((await api(B.token, 'GET', '/business/quick-replies')).quickReplies).toEqual([{ shortcut: 'danke', text: 'Vielen Dank!' }]);
       await api(B.token, 'DELETE', `/business/staff/${B.userId}`);
+      await expect(api(B.token, 'GET', '/business/quick-replies')).rejects.toMatchObject({ status: 403 });
       await expect(api(B.token, 'GET', '/business/orders')).rejects.toMatchObject({ status: 403 });
 
       // payment is tracked separately; the customer sees the state

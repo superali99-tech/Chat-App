@@ -26,6 +26,7 @@ import { isConnected, request, SocketTimeout } from './socket';
 import { useApp, useChats } from './store';
 import type { ChatSummary, Content, Control, Delivery, DeviceKeyInfo, LocalMessage, MsgStatus, WireMessage } from './types';
 import { notifyIncoming } from './notify';
+import { orderSummary } from './format';
 
 const recvQueue = new Mutex();
 const deviceCache = new Map<string, { at: number; devices: DeviceKeyInfo[] }>();
@@ -494,14 +495,16 @@ async function storeIncoming(d: Delivery, content: Content, extra: Partial<Local
 async function handleSystem(d: Delivery) {
   const existing = await getMessage(d.id);
   if (existing) return;
+  const isOrder = d.system?.type === 'order' || d.system?.type === 'order_status';
   const msg: LocalMessage = {
     id: d.id,
     chatId: d.chatId,
     seq: d.seq,
     senderId: d.senderId ?? '',
     ts: Date.parse(d.ts),
-    type: d.kind === 'business' ? 'text' : 'system',
-    text: d.kind === 'business' ? String(d.system?.text ?? '') : undefined,
+    // business messages: automatic greeting/away texts and order cards (server-generated, not end-to-end encrypted)
+    type: d.kind === 'business' ? (isOrder ? 'order' : 'text') : 'system',
+    text: d.kind === 'business' ? (isOrder ? orderSummary(d.system) : String(d.system?.text ?? '')) : undefined,
     system: d.system,
   };
   await putMessage(msg);

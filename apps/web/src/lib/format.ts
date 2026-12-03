@@ -185,6 +185,13 @@ export function mentionText(text: string | undefined | null): string {
   return text.replace(MENTION_RE, (_, id: string) => `@${mentionName(id)}`);
 }
 
+/** one-line text for an order message (chat list preview, search, copy) */
+export function orderSummary(sys: { type?: string; number?: number; totalCents?: number; currency?: string; text?: string } | undefined): string {
+  if (!sys) return 'Bestellung';
+  if (sys.type === 'order') return `Bestellung #${sys.number ?? ''} · ${fmtMoney(sys.totalCents ?? 0, sys.currency ?? 'EUR')}`;
+  return `${sys.text ?? 'Bestellung aktualisiert'} · #${sys.number ?? ''}`;
+}
+
 export function previewText(m: LocalMessage | undefined): string {
   if (!m) return '';
   if (m.deletedForEveryone || m.type === 'deleted') return m.senderId === useApp.getState().userId ? t('Du hast diese Nachricht gelöscht.') : t('Diese Nachricht wurde gelöscht.');
@@ -218,6 +225,8 @@ export function previewText(m: LocalMessage | undefined): string {
       return `📊 ${m.poll?.question ?? t('Umfrage')}`;
     case 'event':
       return `📅 ${m.event?.title ?? t('Veranstaltung')}`;
+    case 'order':
+      return `🛍️ ${orderSummary(m.system)}`;
     default:
       return mentionText(m.text);
   }

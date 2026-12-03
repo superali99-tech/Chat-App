@@ -39,6 +39,7 @@ import { updateMessage } from '../../lib/db';
 import { isSharing, stopLiveShare } from '../../lib/live';
 import { AddContactModal } from './NewChat';
 import { toast } from '../../lib/store';
+import { OrderBlock } from '../business/shop';
 
 /* ───────────── rich text (formatting, links, mentions) ───────────── */
 
@@ -829,9 +830,14 @@ function Body({ m, chat, mine, h }: { m: LocalMessage; chat: ChatSummary; mine: 
       return m.poll ? <PollBlock m={m} onShowVotes={h.onShowVotes} /> : null;
     case 'event':
       return m.event ? <EventBlock m={m} mine={mine} /> : null;
+    case 'order':
+      return <OrderBlock m={m} />;
     default:
       return (
         <>
+          {m.system?.type === 'business_auto' && (
+            <div className="auto-label tiny muted">{m.system.variant === 'away' ? 'Automatische Abwesenheitsnachricht' : 'Automatische Nachricht'}</div>
+          )}
           {m.linkPreview && !m.linkPreview.url.startsWith('javascript') && (
             <a
               className="link-card"

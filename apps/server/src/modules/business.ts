@@ -169,6 +169,11 @@ const ORDER_STATUS_TEXT: Record<string, string> = {
   cancelled: 'Bestellung storniert',
 };
 
+/** statistics count revenue without cancelled orders, booked on the day the order was placed */
+async function adjustRevenue(businessId: string, placedAt: Date | string, deltaCents: number) {
+  await q(`UPDATE business_stats SET revenue_cents = greatest(0, revenue_cents + $3) WHERE business_id=$1 AND day=$2::timestamptz::date`, [businessId, placedAt, deltaCents]);
+}
+
 /** live update for the order lists of the owner, the team and the customer */
 async function notifyOrder(businessId: string, customerId: string | null, orderId: string) {
   const staff = await q(`SELECT user_id FROM business_staff WHERE business_id=$1`, [businessId]);
@@ -365,6 +370,46 @@ export default async function businessRoutes(app: FastifyInstance) {
     return rows.map((r) => ({ ...orderOut(r), businessName: r.business_name }));
   });
 
+  /** one order, for its customer or the business (owner and team) */
+  app.get('/orders/:oid', async (req) => {
+    const me = req.auth!.sub;
+    const { oid } = parse(z.object({ oid: z.string().uuid() }), req.params);
+    const o = await one(
+      `SELECT o.*, b.name AS business_name FROM orders o JOIN business_profiles b ON b.user_id=o.business_id
+        WHERE o.id=$1 AND (o.customer_id=$2 OR o.business_id=$2 OR EXISTS (SELECT 1 FROM business_staff s WHERE s.business_id=o.business_id AND s.user_id=$2))`,
+      [oid, me],
+    );
+    if (!o) throw notFound('order_not_found', 'Bestellung nicht gefunden');
+    const isCustomer = o.customer_id === me;
+    const customer = !isCustomer && o.customer_id ? (await profilesFor(me, [o.customer_id])).get(o.customer_id) ?? null : null;
+    return { ...orderOut(o), businessName: o.business_name, customer, viewer: isCustomer ? 'customer' : 'business' };
+  });
+
+  /** customers may withdraw an order as long as the business has not accepted it */
+  app.post('/orders/:oid/cancel', async (req) => {
+    const me = req.auth!.sub;
+    const { oid } = parse(z.object({ oid: z.string().uuid() }), req.params);
+    const o = await one(`UPDATE orders SET status='cancelled', updated_at=now() WHERE id=$1 AND customer_id=$2 AND status='pending' RETURNING *`, [oid, me]);
+    if (!o) {
+      const exists = await one(`SELECT status FROM orders WHERE id=$1 AND customer_id=$2`, [oid, me]);
+      if (!exists) throw notFound('order_not_found', 'Bestellung nicht gefunden');
+      throw badRequest('not_cancellable', 'Das Unternehmen bearbeitet die Bestellung bereits. Bitte schreib ihm im Chat.');
+    }
+    await adjustRevenue(o.business_id, o.created_at, -o.total_cents);
+    const chatId = await getOrCreateDirect(me, o.business_id);
+    await postSystemMessage(chatId, me, { type: 'order_status', orderId: o.id, number: Number(o.number), status: 'cancelled', text: 'Bestellung vom Kunden storniert' }, 'business');
+    await notifyOrder(o.business_id, me, o.id);
+    void pushToUsers([o.business_id], { type: 'order', title: 'Bestellung storniert', body: `Bestellung #${o.number}`, url: '/business/orders' });
+    return orderOut(o);
+  });
+
+  /** quick replies for the composer: the own business or the one the user works for */
+  app.get('/business/quick-replies', async (req) => {
+    const biz = await requireBusiness(req.auth!.sub);
+    const b = await one(`SELECT name, quick_replies FROM business_profiles WHERE user_id=$1`, [biz]);
+    return { businessName: b?.name ?? '', quickReplies: b?.quick_replies ?? [] };
+  });
+
   app.patch('/business/orders/:oid', { config: { summary: 'Update order status (customer is notified)' } }, async (req) => {
     const biz = await requireBusiness(req.auth!.sub);
     const { oid } = parse(z.object({ oid: z.string().uuid() }), req.params);
@@ -379,14 +424,8 @@ export default async function businessRoutes(app: FastifyInstance) {
     );
     const before = await one(`SELECT status, total_cents, created_at FROM orders WHERE id=$1 AND business_id=$2`, [oid, biz]);
     if (!before) throw notFound();
-    // statistics count revenue without cancelled orders (booked on the day the order was placed)
     const cancelDelta = status && status !== before.status ? (status === 'cancelled' ? -1 : before.status === 'cancelled' ? 1 : 0) : 0;
-    if (cancelDelta)
-      await q(`UPDATE business_stats SET revenue_cents = greatest(0, revenue_cents + $3) WHERE business_id=$1 AND day=$2::timestamptz::date`, [
-        biz,
-        before.created_at,
-        cancelDelta * before.total_cents,
-      ]);
+    if (cancelDelta) await adjustRevenue(biz, before.created_at, cancelDelta * before.total_cents);
     const o = await one(`UPDATE orders SET status=coalesce($3,status), payment_status=coalesce($4,payment_status), updated_at=now() WHERE id=$1 AND business_id=$2 RETURNING *`, [
       oid,
       biz,

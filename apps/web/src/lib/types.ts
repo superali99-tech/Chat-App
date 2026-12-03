@@ -216,7 +216,9 @@ export type MessageType =
   | 'system'
   | 'deleted'
   | 'undecryptable'
-  | 'notice';
+  | 'notice'
+  /** order card posted by the server for Verda Business orders (data in `system`) */
+  | 'order';
 
 export interface Content {
   type: MessageType;

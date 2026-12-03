@@ -48,6 +48,7 @@ import { useMediaUrl } from '../../components/useMedia';
 import { PeoplePicker } from './NewChat';
 import { startCall } from '../calls/CallLayer';
 import type { ChatDetails, ChatSummary, DeviceKeyInfo, LocalMessage, PublicProfile } from '../../lib/types';
+import { BusinessInfo, CatalogModal } from '../business/shop';
 
 /* ───────────── shared dialogs ───────────── */
 
@@ -558,7 +559,7 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
   const me = useApp((s) => s.me);
   const details = useChats((s) => s.details[chat.id]);
   const profiles = useChats((s) => s.profiles);
-  const [modal, setModal] = useState<null | 'media' | 'starred' | 'invite' | 'requests' | 'add' | 'settings' | 'wallpaper' | 'safety'>(section === 'media' ? 'media' : section === 'safety' && chat.type === 'direct' ? 'safety' : null);
+  const [modal, setModal] = useState<null | 'media' | 'starred' | 'invite' | 'requests' | 'add' | 'settings' | 'wallpaper' | 'safety' | 'catalog'>(section === 'media' ? 'media' : section === 'safety' && chat.type === 'direct' ? 'safety' : null);
   const [memberMenu, setMemberMenu] = useState<{ x: number; y: number; userId: string } | null>(null);
   const [safetyFor, setSafetyFor] = useState<string | null>(null);
   const [profileOf, setProfileOf] = useState<string | null>(null);
@@ -712,6 +713,8 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
           </Section>
         ) : null}
 
+        {chat.type === 'direct' && peer?.isBusiness && !peer.deleted && <BusinessInfo businessId={peer.id} onCatalog={() => setModal('catalog')} />}
+
         <Section>
           <SettingRow icon={<ImageIcon size={20} />} title="Medien, Links und Dokumente" onClick={() => setModal('media')} right={<ChevronRight size={18} />} />
           {mediaPreview.length > 0 && (
@@ -837,6 +840,7 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
       )}
       {modal === 'safety' && peer && <SafetyNumberModal peerId={peer.id} onClose={() => (setModal(null), void identityInfo(peer.id).then((r) => setVer(!!r?.verified)))} />}
       {safetyFor && <SafetyNumberModal peerId={safetyFor} onClose={() => setSafetyFor(null)} />}
+      {modal === 'catalog' && peer && <CatalogModal businessId={peer.id} onClose={() => setModal(null)} />}
       {profileOf && <UserProfileModal userId={profileOf} onClose={() => setProfileOf(null)} />}
     </aside>
   );

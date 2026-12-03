@@ -11,6 +11,7 @@ import SecuritySection from './sections/Security';
 import { AccessibilitySection, AiSection, ChatsSection, NotificationsSection, StorageSection } from './sections/General';
 import { BroadcastsSection, ContactsSection, StarredSection } from './sections/Lists';
 import { FamilySection, HelpSection, InboxSection } from './sections/Help';
+import { MyOrders as OrdersSection } from '../business/shop';
 
 const DevicesSection = lazy(() => import('./sections/Devices'));
 const BackupsSection = lazy(() => import('./sections/Backups'));
@@ -27,6 +28,7 @@ const PAGES: Record<string, ComponentType> = {
   backups: BackupsSection,
   devices: DevicesSection,
   accessibility: AccessibilitySection,
+  orders: OrdersSection,
   starred: StarredSection,
   broadcasts: BroadcastsSection,
   contacts: ContactsSection,

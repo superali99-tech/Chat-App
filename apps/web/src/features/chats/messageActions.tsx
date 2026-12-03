@@ -44,6 +44,7 @@ import type { ChatSummary, LocalMessage } from '../../lib/types';
 export function canEdit(m: LocalMessage, me: string | null) {
   return (
     m.senderId === me &&
+    !m.system &&
     !m.deletedForEveryone &&
     !m.forwarded &&
     !m.viewOnce &&
@@ -121,7 +122,7 @@ export function messageMenu(m: LocalMessage, ctx: MessageMenuContext): (MenuItem
   return [
     { label: 'Antworten', icon: <Reply size={18} />, onClick: () => ctx.onReply(m), hidden: special || ctx.chat.me.left },
     { label: 'Kopieren', icon: <Copy size={18} />, onClick: () => void navigator.clipboard.writeText(text).then(() => toast('Kopiert')), hidden: special || !text },
-    { label: 'Weiterleiten', icon: <Forward size={18} />, onClick: () => ctx.onForward([m]), hidden: special || !!m.viewOnce },
+    { label: 'Weiterleiten', icon: <Forward size={18} />, onClick: () => ctx.onForward([m]), hidden: special || !!m.viewOnce || m.type === 'order' },
     {
       label: m.starred ? 'Markierung entfernen' : 'Markieren',
       icon: m.starred ? <StarOff size={18} /> : <Star size={18} />,

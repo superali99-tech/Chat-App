@@ -23,6 +23,7 @@ import {
   Ban,
   Flag,
   UserPlus,
+  ShoppingBag,
 } from 'lucide-react';
 import { Avatar, EmptyState, Menu, Modal, Spinner, choiceDialog, confirmDialog, type MenuItem } from '../../components/ui';
 import { QUICK_REACTIONS, EmojiPicker } from '../../components/EmojiPicker';
@@ -45,6 +46,7 @@ import ChatInfo, { UserProfileModal, disappearingDialog } from './ChatInfo';
 import { AddContactModal } from './NewChat';
 import { startCall } from '../calls/CallLayer';
 import type { ChatSummary, LocalMessage } from '../../lib/types';
+import { CatalogModal } from '../business/shop';
 
 function upsertSorted(list: LocalMessage[], m: LocalMessage) {
   const rest = list.filter((x) => x.id !== m.id);
@@ -143,6 +145,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
   const [pinned, setPinned] = useState<LocalMessage[]>([]);
   const [pinIdx, setPinIdx] = useState(0);
   const [addContact, setAddContact] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const atBottomRef = useRef(true);
   const msgsRef = useRef<LocalMessage[]>([]);
@@ -620,6 +623,11 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
                 </button>
               </>
             )}
+            {chat.type === 'direct' && chat.peer?.isBusiness && !chat.peer.deleted && (
+              <button className="icon-btn" title="Katalog" aria-label="Katalog" onClick={() => setCatalogOpen(true)}>
+                <ShoppingBag size={20} />
+              </button>
+            )}
             <button className="icon-btn" title="Suchen" onClick={() => setSearchOpen(!searchOpen)}>
               <Search size={20} />
             </button>
@@ -810,6 +818,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
           <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>{summary}</div>
         </Modal>
       )}
+      {catalogOpen && chat.peer && <CatalogModal businessId={chat.peer.id} onClose={() => setCatalogOpen(false)} />}
       {addContact && chat.peer?.phone && <AddContactModal initialPhone={chat.peer.phone} initialName={chat.peer.displayName ?? ''} onClose={() => setAddContact(false)} />}
     </div>
   );
