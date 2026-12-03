@@ -10,7 +10,7 @@ async function main() {
   const app = await buildApp();
   if (process.env.AUTO_MIGRATE !== 'false') await migrate((m) => app.log.info(m));
   if (config.sms.provider === 'console') app.log.warn('SMS_PROVIDER=console: verification codes are only written to the server log (development mode).');
-  createGateway(app.server, app.log);
+  createGateway(app);
   const stopJobs = startJobs(app.log);
   await app.listen({ port: config.port, host: config.host });
   app.log.info(`${config.appName} API listening on ${config.apiUrl} (docs: ${config.apiUrl}/docs)`);

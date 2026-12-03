@@ -1,4 +1,4 @@
-import type { Server as HttpServer } from 'node:http';
+import type { FastifyInstance } from 'fastify';
 import { Server, Socket } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { z } from 'zod';
@@ -44,8 +44,33 @@ export function safe(handler: (data: any, ack: Ack) => Promise<unknown>) {
   };
 }
 
-export function createGateway(httpServer: HttpServer, log: { info: (...a: any[]) => void; error: (...a: any[]) => void }) {
-  const io = new Server(httpServer, {
+type GatewayLog = { info: (...a: any[]) => void; error: (...a: any[]) => void };
+let gatewayLog: GatewayLog = console;
+
+/** Cleanup started by socket disconnects (presence, calls). Closing the app waits for it, so it still finds the database open. */
+const pendingCleanup = new Set<Promise<void>>();
+
+/**
+ * Runs async cleanup when a socket disconnects. A failure is logged: rejected from a plain listener it
+ * would be an unhandled rejection, which ends the process.
+ */
+export function onDisconnect(socket: AppSocket, what: string, work: () => Promise<unknown>) {
+  socket.on('disconnect', () => {
+    const done = (async () => {
+      try {
+        await work();
+      } catch (err) {
+        gatewayLog.error({ err }, `${what} cleanup after disconnect failed`);
+      }
+    })();
+    pendingCleanup.add(done);
+    void done.finally(() => pendingCleanup.delete(done));
+  });
+}
+
+export function createGateway(app: FastifyInstance) {
+  const log: GatewayLog = (gatewayLog = app.log);
+  const io = new Server(app.server, {
     cors: { origin: config.corsOrigins, credentials: true },
     maxHttpBufferSize: 8e6,
     pingInterval: 25_000,
@@ -56,6 +81,15 @@ export function createGateway(httpServer: HttpServer, log: { info: (...a: any[])
   const sub = redis.duplicate();
   io.adapter(createAdapter(pub, sub));
   setIO(io);
+
+  // Close every socket before the HTTP server closes: open websockets would keep it from closing at all.
+  // "server shutting down" lets clients reconnect on their own (to another instance), which they don't
+  // after socket.disconnect(). Their cleanup then finishes while the database is still open.
+  app.addHook('preClose', async () => {
+    await io.close();
+    while (pendingCleanup.size) await Promise.all(pendingCleanup);
+    await Promise.allSettled([pub.quit(), sub.quit()]);
+  });
 
   io.use(async (socket, next) => {
     try {
@@ -96,7 +130,7 @@ export function createGateway(httpServer: HttpServer, log: { info: (...a: any[])
 
     const heartbeat = setInterval(() => markOnline(userId, deviceId!, socket.id).catch(() => {}), 30_000);
 
-    socket.on('disconnect', async () => {
+    onDisconnect(socket, 'presence', async () => {
       clearInterval(heartbeat);
       await markOffline(userId, deviceId!, socket.id);
       if (!(await isUserOnline(userId))) {

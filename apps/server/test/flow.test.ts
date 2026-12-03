@@ -140,7 +140,7 @@ beforeAll(async () => {
   const { buildApp } = await import('../src/app.js');
   const { createGateway } = await import('../src/realtime/gateway.js');
   app = await buildApp();
-  createGateway(app.server, app.log);
+  createGateway(app);
   await app.listen({ port: 0, host: '127.0.0.1' });
   base = `http://127.0.0.1:${(app.server.address() as any).port}`;
   const run = String(Date.now()).slice(-7);
@@ -180,6 +180,34 @@ describe('accounts', () => {
     const r = await api(A.token, 'GET', `/users/search?q=${encodeURIComponent(B.phone)}`);
     const list = Array.isArray(r) ? r : r.items ?? r.results;
     expect(list.some((u: any) => (u.id ?? u.userId) === B.userId)).toBe(true);
+  });
+});
+
+describe('shutdown', () => {
+  it('closes open sockets and finishes their cleanup before the app is closed', async () => {
+    const { buildApp } = await import('../src/app.js');
+    const { createGateway } = await import('../src/realtime/gateway.js');
+    const { getIO, setIO } = await import('../src/realtime/io.js');
+    const { redis } = await import('../src/lib/redis.js');
+    const mainIO = getIO();
+    const other = await buildApp();
+    createGateway(other); // becomes the process-wide socket server until restored below
+    try {
+      await other.listen({ port: 0, host: '127.0.0.1' });
+      const s = connect(`http://127.0.0.1:${(other.server.address() as any).port}`, { auth: { token: B.token }, transports: ['websocket'], reconnection: false });
+      await waitFor(s, 'ready');
+      const online = async () => (await redis.zscore(`pres:${B.userId}`, s.id!)) !== null;
+      for (let i = 0; i < 100 && !(await online()); i++) await new Promise((r) => setTimeout(r, 20));
+      expect(await online()).toBe(true);
+      const disconnected = waitFor(s, 'disconnect');
+      // the open websocket used to keep close() from finishing; the presence cleanup used to run after it
+      await other.close();
+      expect(await online()).toBe(false);
+      // unlike "io server disconnect", clients reconnect by themselves after this
+      expect(await disconnected).toBe('transport close');
+    } finally {
+      setIO(mainIO);
+    }
   });
 });
 

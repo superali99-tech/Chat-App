@@ -14,7 +14,7 @@ import { requireAuth, signGuest } from '../lib/auth.js';
 import { rateLimited } from '../lib/redis.js';
 import { profilesFor } from '../lib/privacy.js';
 import { room, toRoom, toUser, getIO } from '../realtime/io.js';
-import { safe, socketHandlers, AppSocket } from '../realtime/gateway.js';
+import { onDisconnect, safe, socketHandlers, AppSocket } from '../realtime/gateway.js';
 import { activeMemberIds, membership, postSystemMessage } from './messages.js';
 import { getOrCreateDirect } from './chats.js';
 import { pushToUsers } from './push.js';
@@ -189,7 +189,7 @@ function registerSocket(socket: AppSocket) {
   };
 
   socket.on('call:leave', safe(async () => (await leave(), { ok: true })));
-  socket.on('disconnect', () => void leave('disconnected'));
+  onDisconnect(socket, 'call', () => leave('disconnected'));
 
   socket.on(
     'call:decline',
