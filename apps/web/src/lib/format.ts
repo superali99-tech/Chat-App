@@ -2,7 +2,47 @@ import { useChats, useApp, useUi } from './store';
 import type { LocalMessage, PublicProfile } from './types';
 import { t } from '../i18n';
 
-const locale = () => (useUi.getState().lang === 'en' ? 'en-GB' : 'de-DE');
+export const locale = () => (useUi.getState().lang === 'en' ? 'en-GB' : 'de-DE');
+
+/** 1.284 / 12.900 (de) – full integer with grouping */
+export function fmtNum(n: number | null | undefined): string {
+  return Number(n ?? 0).toLocaleString(locale(), { maximumFractionDigits: 0 });
+}
+
+/** auto-compact for tiles and axis ticks: 1.284 · 12,9 Tsd. · 4,2 Mio. */
+export function fmtCompact(n: number | null | undefined): string {
+  const v = Number(n ?? 0);
+  if (Math.abs(v) < 10_000) return fmtNum(v);
+  return new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 }).format(v);
+}
+
+export function fmtMoney(cents: number | null | undefined, currency = 'EUR'): string {
+  try {
+    return new Intl.NumberFormat(locale(), { style: 'currency', currency }).format(Number(cents ?? 0) / 100);
+  } catch {
+    return `${(Number(cents ?? 0) / 100).toFixed(2)} ${currency}`;
+  }
+}
+
+export function fmtDate(ts: number | string | Date | null | undefined): string {
+  if (!ts) return '–';
+  return new Date(ts).toLocaleDateString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+export function fmtDateTime(ts: number | string | Date | null | undefined): string {
+  if (!ts) return '–';
+  return new Date(ts).toLocaleString(locale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/** 'YYYY-MM-DD' (date column) → local Date at midnight (no UTC shift) */
+export function parseDay(day: string): Date {
+  const [y, m, d] = day.slice(0, 10).split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function dayKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 export function profileName(p: PublicProfile | null | undefined, fallback = 'Unbekannt'): string {
   if (!p) return fallback;
