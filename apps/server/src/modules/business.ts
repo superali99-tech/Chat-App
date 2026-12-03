@@ -351,6 +351,11 @@ export default async function businessRoutes(app: FastifyInstance) {
       `INSERT INTO business_stats (business_id, orders, revenue_cents) VALUES ($1,1,$2) ON CONFLICT (business_id, day) DO UPDATE SET orders = business_stats.orders + 1, revenue_cents = business_stats.revenue_cents + $2`,
       [businessId, total],
     );
+    // ordering is contacting the business: the customer shows up in its customer list (notes, labels)
+    await q(
+      `INSERT INTO business_customers (business_id, customer_id) VALUES ($1,$2) ON CONFLICT (business_id, customer_id) DO UPDATE SET last_contact_at = now()`,
+      [businessId, req.auth!.sub],
+    );
     const chatId = await getOrCreateDirect(req.auth!.sub, businessId);
     await postSystemMessage(chatId, req.auth!.sub, { type: 'order', orderId: order.id, number: Number(order.number), status: 'pending', totalCents: total, currency, items }, 'business');
     await notifyOrder(businessId, req.auth!.sub, order.id);

@@ -167,6 +167,15 @@ describe('accounts', () => {
     expect(cfg.integrations.ai).toBe(false);
   });
 
+  it('allows every API method in CORS preflights from the web origin', async () => {
+    for (const method of ['PUT', 'PATCH', 'DELETE']) {
+      const r = await fetch(`${base}/me`, { method: 'OPTIONS', headers: { origin: 'http://localhost:5173', 'access-control-request-method': method, 'access-control-request-headers': 'authorization,content-type' } });
+      expect(r.status).toBeLessThan(300);
+      expect(r.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+      expect(r.headers.get('access-control-allow-methods')).toContain(method);
+    }
+  });
+
   it('finds users by exact phone number', async () => {
     const r = await api(A.token, 'GET', `/users/search?q=${encodeURIComponent(B.phone)}`);
     const list = Array.isArray(r) ? r : r.items ?? r.results;
@@ -432,6 +441,8 @@ describe('business', () => {
       const placed = await api(A.token, 'POST', `/business/${Biz.userId}/orders`, { items: [{ productId: bread.id, qty: 2, variant: { Größe: 'L' } }], note: 'Bitte geschnitten' });
       expect(placed.order).toMatchObject({ totalCents: 700, currency: 'EUR', status: 'pending', paymentStatus: 'unpaid' });
       await update;
+      // ordering makes A a customer of the business
+      expect((await api(Biz.token, 'GET', '/business/customers')).find((c: any) => c.userId === A.userId)).toMatchObject({ orders: 1 });
       expect((await api(A.token, 'GET', `/orders/${placed.order.id}`)).viewer).toBe('customer');
       expect((await api(Biz.token, 'GET', `/orders/${placed.order.id}`)).viewer).toBe('business');
       await expect(api(B.token, 'GET', `/orders/${placed.order.id}`)).rejects.toMatchObject({ status: 404 });

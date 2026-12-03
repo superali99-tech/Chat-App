@@ -63,7 +63,7 @@ export default function SettingsTab() {
   const userId = useApp((s) => s.userId);
   const [q, setQ] = useState('');
   const [qr, setQr] = useState(false);
-  const active = loc.pathname.split('/')[2] ?? (loc.pathname.startsWith('/admin') ? 'admin' : loc.pathname.startsWith('/business') ? 'business' : '');
+  const active = loc.pathname.startsWith('/admin') ? 'admin' : loc.pathname.startsWith('/business') ? 'business' : (loc.pathname.split('/')[2] ?? '');
   const accounts = listAccounts();
 
   const list = useMemo(() => {

@@ -22,16 +22,21 @@ function acquireTab(userId: string, steal: boolean): Promise<boolean> {
   const locks = (navigator as any).locks;
   if (!locks) return Promise.resolve(true);
   return new Promise((resolve) => {
+    // After a reload the new page can start before the old one has released the lock, so wait
+    // briefly for it instead of failing at once; only a tab that keeps the lock counts as "other tab".
+    const ctl = steal ? null : new AbortController();
+    const timer = ctl ? setTimeout(() => ctl.abort(), 2500) : undefined;
+    let granted = false;
     locks
-      .request(`verda-tab-${userId}`, steal ? { steal: true } : { ifAvailable: true }, async (lock: unknown) => {
-        if (!lock) {
-          resolve(false);
-          return;
-        }
+      .request(`verda-tab-${userId}`, ctl ? { signal: ctl.signal } : { steal: true }, async () => {
+        clearTimeout(timer);
+        granted = true;
         resolve(true);
         await new Promise<void>((r) => (releaseTab = r));
       })
       .catch(() => {
+        clearTimeout(timer);
+        if (!granted) return resolve(false); // still held by another tab
         // lock stolen by another tab
         if (useApp.getState().userId === userId) void suspendForOtherTab();
       });
