@@ -26,6 +26,7 @@ const FORWARD = [
   'settings:update',
   'profile:update',
   'contacts:update',
+  'blocks:update',
   'contact:phone_changed',
   'community:update',
   'status:new',

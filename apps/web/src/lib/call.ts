@@ -31,6 +31,7 @@ interface Participant {
   key: string;
   userId: string | null;
   guestName?: string;
+  displayName?: string | null;
   socketId: string;
   deviceId: string | null;
   muted: boolean;
@@ -109,6 +110,7 @@ interface CallStore {
   systemBlur: boolean | null;
   selfSpeaking: boolean;
   guest: boolean;
+  sinkId: string;
   ended: { reason: string; at: number } | null;
   set: (p: Partial<CallStore>) => void;
 }
@@ -127,11 +129,12 @@ export const useCall = create<CallStore>((set) => ({
   facing: 'user',
   startedAt: null,
   minimized: false,
-  lowData: false,
+  lowData: localStorage.getItem('verda.lowData') === '1',
   filter: 'none',
   systemBlur: null,
   selfSpeaking: false,
   guest: false,
+  sinkId: localStorage.getItem('verda.sinkId') ?? '',
   ended: null,
   set: (p) => set(p),
 }));
@@ -167,8 +170,8 @@ function updatePeer(socketId: string, patch: Partial<PeerView>) {
 
 function nameFor(p: Participant) {
   if (p.guestName) return p.guestName;
-  if (p.userId) return profileName(useChats.getState().profiles[p.userId], 'Teilnehmer');
-  return 'Teilnehmer';
+  if (p.userId && useChats.getState().profiles[p.userId]) return profileName(useChats.getState().profiles[p.userId], p.displayName ?? 'Teilnehmer');
+  return p.displayName || 'Teilnehmer';
 }
 
 async function ensureProfile(userId: string | null) {
@@ -587,6 +590,17 @@ export async function joinExisting(call: CallInfo, opts: { video: boolean; t?: T
   }
 }
 
+/** Join through a call link as a signed-in user. */
+export async function joinCallLink(code: string, video?: boolean) {
+  try {
+    const r = await api<{ call: CallInfo; host: string | null }>(`/calls/link/${encodeURIComponent(code)}`);
+    return await joinExisting(r.call, { video: video ?? r.call.media === 'video', title: r.host ? `Anruf von ${r.host}` : 'Anruflink' });
+  } catch (e) {
+    toast(errorText(e), 'error');
+    return false;
+  }
+}
+
 export async function acceptIncoming(inc: IncomingCall, video: boolean) {
   stopRinging();
   useCall.setState({ incoming: S().incoming.filter((i) => i.call.id !== inc.call.id) });
@@ -722,7 +736,41 @@ export async function selectMicrophone(deviceId: string) {
   }
 }
 
+export function setOutputDevice(sinkId: string) {
+  localStorage.setItem('verda.sinkId', sinkId);
+  useCall.setState({ sinkId });
+}
+
+/** Ring more people into the running call (turns a 1:1 call into a group call). */
+export async function inviteToCall(userIds: string[]) {
+  const call = S().call;
+  if (!call || !userIds.length) return;
+  try {
+    const r = await api<{ ringing: number }>(`/calls/${call.id}/invite`, { body: { userIds } });
+    useCall.setState({ call: { ...call, isGroup: true } });
+    toast(r.ringing ? `${r.ringing} ${r.ringing === 1 ? 'Person wird' : 'Personen werden'} angerufen` : 'Niemand konnte angerufen werden', r.ringing ? 'success' : 'error');
+  } catch (e) {
+    toast(errorText(e), 'error');
+  }
+}
+
+/** Link for the running call (guests and members can join with it). */
+export async function callLink(): Promise<string | null> {
+  const call = S().call;
+  if (!call) return null;
+  if (call.link) return call.link;
+  try {
+    const c = await api<CallInfo>(`/calls/${call.id}/link`, { method: 'POST', body: {} });
+    useCall.setState({ call: { ...call, link: c.link, isGroup: true } });
+    return c.link;
+  } catch (e) {
+    toast(errorText(e), 'error');
+    return null;
+  }
+}
+
 export function setLowData(on: boolean) {
+  localStorage.setItem('verda.lowData', on ? '1' : '0');
   useCall.setState({ lowData: on });
   void applyLowData(on);
 }

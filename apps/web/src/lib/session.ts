@@ -9,6 +9,7 @@ import { useApp, useChats, useLive, toast, type ServerConfig } from './store';
 import { wireMessaging, loadPreviews, refreshPreview, invalidateDevices, flushOutbox } from './messaging';
 import { enablePush } from './push';
 import { updateAppBadge } from './notify';
+import { initLiveShares } from './live';
 import type { ChatSummary, Me } from './types';
 
 let unwire: (() => void)[] = [];
@@ -127,6 +128,8 @@ export async function startSession(userId: string, opts: { steal?: boolean } = {
   useApp.getState().set({ phase: me && !me.displayName ? 'setup' : 'ready' });
   void replenishPreKeys().catch(() => {});
   void maybeRotateSignedPreKey().catch(() => {});
+  void initLiveShares().catch(() => {});
+  void import('./history').then((h) => h.receiveLinkedHistory()).catch(() => {});
   if ('Notification' in window && Notification.permission === 'granted') void enablePush(false);
 }
 

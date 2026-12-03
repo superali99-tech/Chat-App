@@ -8,6 +8,7 @@ import ProfileSetup from './features/auth/ProfileSetup';
 import Shell from './components/Shell';
 import { AppLock, useAppLock } from './features/settings/AppLock';
 import { unlockAudio } from './lib/sound';
+import { applyA11y } from './lib/a11y';
 
 const GuestCall = lazy(() => import('./features/calls/GuestCall'));
 const ResetPin = lazy(() => import('./features/auth/ResetPin'));
@@ -29,6 +30,7 @@ function useThemeEffect() {
   useEffect(() => {
     document.documentElement.style.setProperty('--scale', String(fontScale));
   }, [fontScale]);
+  useEffect(() => applyA11y(), []);
 }
 
 export default function App() {
@@ -55,7 +57,13 @@ export default function App() {
   }, [nav]);
 
   useEffect(() => {
-    if (phase === 'ready') setAddingAccount(false);
+    if (phase !== 'ready') return;
+    setAddingAccount(false);
+    const next = sessionStorage.getItem('verda.next');
+    if (next) {
+      sessionStorage.removeItem('verda.next');
+      if (next.startsWith('/')) nav(next);
+    }
   }, [phase, userId]);
 
   // public pages that work without an account

@@ -228,6 +228,14 @@ export default async function accountRoutes(app: FastifyInstance) {
     return { ok: true, count: others.length };
   });
 
+  app.get('/me/security-events', { config: { summary: 'Recent security events of the own account (logins, linked devices, PIN changes)' } }, async (req) => {
+    const rows = await q(
+      `SELECT type, ip, user_agent, created_at FROM security_events WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`,
+      [req.auth!.sub],
+    );
+    return rows.map((r) => ({ type: r.type, ip: r.ip, userAgent: r.user_agent, createdAt: r.created_at }));
+  });
+
   /* ───────────── Device linking via QR code ───────────── */
   // 1) new (logged-out) device: POST /link/start → shows QR with token
   // 2) logged-in device scans: POST /me/link/approve {token} → server creates device+session for the new device

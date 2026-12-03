@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowLeft,
@@ -298,6 +298,19 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
     },
     [chatId],
   );
+
+  // deep link to a message, e.g. from Settings → Starred messages: /chats/:id?m=<messageId>
+  const [params, setParams] = useSearchParams();
+  const jumpParam = params.get('m');
+  const hasMsgs = msgs.length > 0;
+  useEffect(() => {
+    if (!jumpParam || !hasMsgs) return;
+    const t = setTimeout(() => {
+      void jumpTo(jumpParam);
+      setParams({}, { replace: true });
+    }, 150);
+    return () => clearTimeout(t);
+  }, [jumpParam, hasMsgs, jumpTo, setParams]);
 
   /* ── search inside the chat ── */
   useEffect(() => {

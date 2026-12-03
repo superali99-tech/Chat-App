@@ -34,6 +34,7 @@ interface Participant {
   key: string; // userId or guest id
   userId: string | null;
   guestName?: string;
+  displayName?: string | null;
   socketId: string;
   deviceId: string | null;
   muted: boolean;
@@ -117,6 +118,7 @@ function registerSocket(socket: AppSocket) {
         key: guest ? `guest:${userId}` : userId,
         userId: guest ? null : userId,
         guestName: guest ? (socket.data.claims as any).name : undefined,
+        displayName: guest ? undefined : ((await one(`SELECT display_name FROM users WHERE id=$1`, [userId]))?.display_name ?? null),
         socketId: socket.id,
         deviceId: socket.data.deviceId,
         muted: d.muted,
@@ -326,6 +328,60 @@ export default async function callRoutes(app: FastifyInstance) {
     const guestId = randomUUID();
     const token = await signGuest({ sub: guestId, name: `${body.name} (Gast)`, callId: c.id });
     return { token, callId: c.id, ice: iceServers(`guest-${guestId}`) };
+  });
+
+  app.post('/calls/:id/invite', { preHandler: requireAuth, config: { summary: 'Ring more people into a running call' } }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const body = parse(z.object({ userIds: z.array(z.string().uuid()).min(1).max(31) }), req.body);
+    const me = req.auth!.sub;
+    const c = await callRow(id);
+    if (!c || c.status === 'ended' || c.status === 'missed' || c.status === 'declined') throw notFound('call_ended', 'Der Anruf ist beendet');
+    const mine = await one(`SELECT status FROM call_participants WHERE call_id=$1 AND user_id=$2`, [id, me]);
+    if (!mine || mine.status !== 'joined') throw forbidden();
+    if (await rateLimited(`callinv:${me}`, 60, 600)) throw tooMany();
+    const live = await liveParticipants(id);
+    const room = config.calls.maxParticipants - live.length;
+    const allowed: string[] = [];
+    for (const u of body.userIds.filter((u) => u !== me)) {
+      if (allowed.length >= room) break;
+      const r = await one(
+        `SELECT EXISTS(SELECT 1 FROM blocks WHERE blocker_id=$1 AND blocked_id=$2) AS blocked,
+                EXISTS(SELECT 1 FROM users WHERE id=$1 AND status IN ('active','restricted')) AS active`,
+        [u, me],
+      );
+      if (r.blocked || !r.active) continue;
+      allowed.push(u);
+    }
+    if (!allowed.length) return { ringing: 0 };
+    for (const u of allowed)
+      await q(
+        `INSERT INTO call_participants (call_id, user_id, status) VALUES ($1,$2,'ringing')
+         ON CONFLICT (call_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET status=CASE WHEN call_participants.status='joined' THEN 'joined' ELSE 'ringing' END, hidden=false`,
+        [id, u],
+      );
+    if (!c.is_group) await q(`UPDATE calls SET is_group=true WHERE id=$1`, [id]);
+    const caller = (await profilesFor(me, [me])).get(me);
+    const chat = c.chat_id ? await one(`SELECT name, type, avatar_url FROM chats WHERE id=$1`, [c.chat_id]) : null;
+    const payload = {
+      call: callOut({ ...c, is_group: true }),
+      caller: { id: me, displayName: caller?.displayName, avatarUrl: caller?.avatarUrl },
+      chat: chat && chat.type === 'group' ? { id: c.chat_id, name: chat.name, type: chat.type, avatarUrl: chat.avatar_url } : null,
+    };
+    toUser(allowed, 'call:incoming', payload);
+    void pushToUsers(allowed, { type: 'call', title: caller?.displayName ?? 'Anruf', body: c.media === 'video' ? 'Lädt dich zu einem Videoanruf ein' : 'Lädt dich zu einem Anruf ein', callId: id, tag: `call-${id}` });
+    return { ringing: allowed.length };
+  });
+
+  app.post('/calls/:id/link', { preHandler: requireAuth, config: { summary: 'Create a join link for a running call' } }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const c = await callRow(id);
+    if (!c || c.status === 'ended' || c.status === 'missed' || c.status === 'declined') throw notFound('call_ended', 'Der Anruf ist beendet');
+    const mine = await one(`SELECT status FROM call_participants WHERE call_id=$1 AND user_id=$2`, [id, req.auth!.sub]);
+    if (!mine || mine.status !== 'joined') throw forbidden();
+    if (c.link_code) return callOut(c);
+    const code = randomBytes(9).toString('base64url');
+    const u = await one(`UPDATE calls SET link_code=$2, link_expires_at=now() + interval '24 hours', is_group=true WHERE id=$1 RETURNING *`, [id, code]);
+    return callOut(u);
   });
 
   app.get('/calls', { preHandler: requireAuth, config: { summary: 'Call history' } }, async (req) => {

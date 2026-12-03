@@ -63,7 +63,7 @@ export async function chatDevices(chatId: string, force = false): Promise<Device
   for (const [userId, list] of byUser) {
     if (userId === myId()) continue;
     const r = await trackUserKeys(userId, list);
-    if (r === 'changed') await securityNotice(userId, chat?.type === 'direct' ? chatId : undefined);
+    if (r === 'changed' && useApp.getState().me?.settings?.securityNotifications !== false) await securityNotice(userId, chat?.type === 'direct' ? chatId : undefined);
   }
   return devices;
 }
@@ -487,6 +487,9 @@ async function storeIncoming(d: Delivery, content: Content, extra: Partial<Local
     }));
     if (!getChat(d.chatId)) await fetchChat(d.chatId);
     if (!fromMe) notifyIncoming(msg);
+    // Settings → Chats → "Chats archiviert lassen" off: a new message moves the chat back out of the archive
+    if (!fromMe && getChat(d.chatId)?.me.archived && useApp.getState().me?.settings?.keepArchived === false)
+      void import('./chatActions').then((a) => a.setChatState(d.chatId, { archived: false })).catch(() => {});
   }
 }
 
