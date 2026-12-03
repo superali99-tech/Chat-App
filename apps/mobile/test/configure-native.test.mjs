@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { patchAndroidManifest, patchInfoPlist, ANDROID_PERMISSIONS, IOS_USAGE } from '../scripts/configure-native.mjs';
+import { patchAndroidManifest, patchInfoPlist, ANDROID_PERMISSIONS, IOS_USAGE, appVersion, patchGradleVersion, patchXcodeVersion } from '../scripts/configure-native.mjs';
 
 const manifest = `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -65,4 +65,23 @@ test('ios: existing background modes are extended', () => {
   const withModes = plist.replace('</dict>', '\t<key>UIBackgroundModes</key>\n\t<array>\n\t\t<string>fetch</string>\n\t</array>\n</dict>');
   const out = patchInfoPlist(withModes);
   assert.match(out, /<string>fetch<\/string>\s*<string>audio<\/string>\s*<string>remote-notification<\/string>/);
+});
+
+test('version and build number for the stores', () => {
+  assert.deepEqual(appVersion({ VERDA_VERSION: 'v2.4.1', VERDA_BUILD_NUMBER: '57' }), { version: '2.4.1', build: 57 });
+  assert.match(appVersion({}).version, /^\d+\.\d+\.\d+$/);
+  assert.equal(appVersion({}).build, 1);
+  assert.throws(() => appVersion({ VERDA_VERSION: '2.4' }), /invalid version/);
+  assert.throws(() => appVersion({ VERDA_BUILD_NUMBER: '0' }), /invalid build number/);
+  assert.throws(() => appVersion({ VERDA_BUILD_NUMBER: '1.5' }), /invalid build number/);
+
+  const gradle = 'defaultConfig {\n        versionCode 1\n        versionName "1.0"\n    }';
+  assert.equal(patchGradleVersion(gradle, { version: '2.4.1', build: 57 }), 'defaultConfig {\n        versionCode 57\n        versionName "2.4.1"\n    }');
+  assert.throws(() => patchGradleVersion('android {}', { version: '1.0.0', build: 1 }), /versionCode/);
+
+  const pbx = 'CURRENT_PROJECT_VERSION = 1;\nMARKETING_VERSION = 1.0;\nCURRENT_PROJECT_VERSION = 1;\nMARKETING_VERSION = 1.0;';
+  const out = patchXcodeVersion(pbx, { version: '2.4.1', build: 57 });
+  assert.equal(out.match(/MARKETING_VERSION = 2\.4\.1;/g).length, 2);
+  assert.equal(out.match(/CURRENT_PROJECT_VERSION = 57;/g).length, 2);
+  assert.throws(() => patchXcodeVersion('', { version: '1.0.0', build: 1 }), /MARKETING_VERSION/);
 });

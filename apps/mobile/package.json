@@ -10,6 +10,7 @@
     "add:android": "node scripts/prepare-web.mjs && cap add android && node scripts/configure-native.mjs android",
     "add:ios": "node scripts/prepare-web.mjs && cap add ios && node scripts/configure-native.mjs ios",
     "sync": "node scripts/prepare-web.mjs && cap sync && node scripts/configure-native.mjs",
+    "icons": "node scripts/icons.mjs",
     "open:android": "cap open android",
     "open:ios": "cap open ios",
     "test": "node --test test/*.test.mjs"
@@ -25,6 +26,7 @@
     "@capacitor/status-bar": "^9.0.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "^9.0.0"
+    "@capacitor/cli": "^9.0.0",
+    "@resvg/resvg-js": "^2.6.2"
   }
 }

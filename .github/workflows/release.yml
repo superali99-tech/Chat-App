@@ -1,6 +1,9 @@
 name: Release builds
 
-# Installers and app packages. Run manually (Actions → Release builds) or push a tag like v1.0.0.
+# Installers and app packages.
+# - Tag like v1.2.0: builds everything with that version and creates a draft GitHub release with the files.
+# - Run manually (Actions → Release builds, needs this file on the default branch).
+# - Changes to the desktop/mobile packaging on any branch or pull request: builds as a check (artifacts kept 14 days).
 # Repository variable VERDA_API_URL (e.g. https://chat.example.com/api) is built into the apps as the default server;
 # without it the apps ask for the server address on first start.
 # Optional secrets for signed builds are described in docs/INSTALL.md.
@@ -9,9 +12,31 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: ["**"]
+    paths:
+      - "apps/desktop/**"
+      - "apps/mobile/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/release.yml"
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - "apps/mobile/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/release.yml"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
+
+env:
+  # version from the tag (v1.2.0 → 1.2.0), otherwise from package.json
+  VERDA_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+  VERDA_BUILD_NUMBER: ${{ github.run_number }}
+  RETENTION_DAYS: ${{ startsWith(github.ref, 'refs/tags/') && 90 || 14 }}
 
 jobs:
   desktop:
@@ -37,6 +62,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @verda/web build
+      - name: Set version from tag
+        if: env.VERDA_VERSION != ''
+        shell: bash
+        working-directory: apps/desktop
+        run: npm pkg set version="${VERDA_VERSION#v}"
       - name: Package
         run: pnpm --filter @verda/desktop dist:${{ matrix.target }}
         env:
@@ -60,6 +90,7 @@ jobs:
             apps/desktop/release/*.AppImage
             apps/desktop/release/*.deb
           if-no-files-found: error
+          retention-days: ${{ env.RETENTION_DAYS }}
 
   android:
     name: Android
@@ -111,13 +142,21 @@ jobs:
               -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
           fi
+      - name: Collect
+        run: |
+          v=${VERDA_VERSION#v}; v=${v:-$(node -p "require('./apps/mobile/package.json').version")}
+          out=apps/mobile/android/app/build/outputs
+          mkdir -p release
+          cp "$out/apk/debug/app-debug.apk" "release/Verda-$v-android-test.apk"
+          if [ -f "$out/apk/release/app-release.apk" ]; then cp "$out/apk/release/app-release.apk" "release/Verda-$v-android.apk"; fi
+          if [ -f "$out/bundle/release/app-release.aab" ]; then cp "$out/bundle/release/app-release.aab" "release/Verda-$v-android.aab"; fi
+          ls -l release
       - uses: actions/upload-artifact@v4
         with:
           name: verda-android
-          path: |
-            apps/mobile/android/app/build/outputs/apk/**/*.apk
-            apps/mobile/android/app/build/outputs/bundle/**/*.aab
+          path: release/*
           if-no-files-found: error
+          retention-days: ${{ env.RETENTION_DAYS }}
 
   ios:
     name: iOS (simulator build)
@@ -157,3 +196,26 @@ jobs:
           name: verda-ios-simulator
           path: Verda-ios-simulator.zip
           if-no-files-found: error
+          retention-days: ${{ env.RETENTION_DAYS }}
+
+  publish:
+    name: Draft GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: verda-*
+          path: dist
+          merge-multiple: true
+      - name: Create draft release (publish it on GitHub after checking)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # the simulator build only checks the iOS project; iOS apps are distributed through the App Store
+          rm -f dist/Verda-ios-simulator.zip
+          ls -l dist
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "Verda ${GITHUB_REF_NAME#v}"

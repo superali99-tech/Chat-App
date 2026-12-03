@@ -1,7 +1,10 @@
 // Adds what Verda needs to the generated native projects (run after `cap add` / `cap sync`, idempotent):
 //   Android: permissions (camera, microphone, notifications, location, Bluetooth headsets) and verda:// links
 //   iOS: usage descriptions, background modes (calls, push) and verda:// links
+//   both: Verda app icon and splash screen (scripts/icons.mjs), version and build number
 //   node scripts/configure-native.mjs [android|ios]
+// Version: VERDA_VERSION (e.g. 1.2.0, default: package.json), build number: VERDA_BUILD_NUMBER (default 1). Each store
+// upload needs a higher build number; the release workflow uses the run number.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -86,6 +89,30 @@ export function patchInfoPlist(xml) {
   return out;
 }
 
+export function appVersion(env = process.env) {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const version = String(env.VERDA_VERSION || pkg.version).trim().replace(/^v/, '');
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`invalid version "${version}" (expected e.g. 1.2.0)`);
+  const build = Number(env.VERDA_BUILD_NUMBER || 1);
+  // Google Play accepts version codes up to 2100000000
+  if (!Number.isInteger(build) || build < 1 || build > 2100000000) throw new Error(`invalid build number "${env.VERDA_BUILD_NUMBER}"`);
+  return { version, build };
+}
+
+export function patchGradleVersion(gradle, { version, build }) {
+  if (!/versionCode\s+\d+/.test(gradle) || !/versionName\s+"[^"]*"/.test(gradle)) throw new Error('build.gradle: versionCode/versionName not found');
+  return gradle.replace(/versionCode\s+\d+/, `versionCode ${build}`).replace(/versionName\s+"[^"]*"/, `versionName "${version}"`);
+}
+
+export function patchXcodeVersion(pbxproj, { version, build }) {
+  if (!/MARKETING_VERSION = [^;]+;/.test(pbxproj) || !/CURRENT_PROJECT_VERSION = [^;]+;/.test(pbxproj)) {
+    throw new Error('project.pbxproj: MARKETING_VERSION/CURRENT_PROJECT_VERSION not found');
+  }
+  return pbxproj
+    .replace(/MARKETING_VERSION = [^;]+;/g, `MARKETING_VERSION = ${version};`)
+    .replace(/CURRENT_PROJECT_VERSION = [^;]+;/g, `CURRENT_PROJECT_VERSION = ${build};`);
+}
+
 function patchFile(file, fn) {
   if (!existsSync(file)) return false;
   const before = readFileSync(file, 'utf8');
@@ -98,10 +125,24 @@ function patchFile(file, fn) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const which = process.argv[2];
+  const { androidAssets, iosAssets } = await import('./icons.mjs');
+  const version = appVersion();
   if (!which || which === 'android') {
-    if (!patchFile(`${root}android/app/src/main/AndroidManifest.xml`, patchAndroidManifest) && which) console.error('android/ not found: run "pnpm add:android" first');
+    if (patchFile(`${root}android/app/src/main/AndroidManifest.xml`, patchAndroidManifest)) {
+      patchFile(`${root}android/app/build.gradle`, (g) => patchGradleVersion(g, version));
+      console.log(`android: ${androidAssets(`${root}android/app/src/main/res`).length} icon/splash files updated`);
+    } else if (which) {
+      console.error('android/ not found: run "pnpm add:android" first');
+      process.exitCode = 1;
+    }
   }
   if (!which || which === 'ios') {
-    if (!patchFile(`${root}ios/App/App/Info.plist`, patchInfoPlist) && which) console.error('ios/ not found: run "pnpm add:ios" first');
+    if (patchFile(`${root}ios/App/App/Info.plist`, patchInfoPlist)) {
+      patchFile(`${root}ios/App/App.xcodeproj/project.pbxproj`, (p) => patchXcodeVersion(p, version));
+      console.log(`ios: ${iosAssets(`${root}ios/App/App/Assets.xcassets`).length} icon/splash files updated`);
+    } else if (which) {
+      console.error('ios/ not found: run "pnpm add:ios" first');
+      process.exitCode = 1;
+    }
   }
 }
