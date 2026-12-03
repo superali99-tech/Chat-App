@@ -1,0 +1,12 @@
+# ONLY FOR AUTOMATED TESTS (CI): the server accepts test numbers (+99900…) and shows SMS codes in the app,
+# so the browser tests can sign in. Never use this file for a real deployment.
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
+#   E2E_BASE_URL=http://localhost:8080 pnpm --filter @verda/web e2e
+services:
+  server:
+    environment:
+      NODE_ENV: development
+      SMS_PROVIDER: console
+      SMS_DEV_EXPOSE_CODE: "true"
+      ADMIN_PHONES: "+99900777000001"
+      STUN_URLS: stun:127.0.0.1:3478

@@ -11,7 +11,7 @@
  *   2. <userData>/config.json  { "apiUrl": "https://chat.example.com/api" }
  *   3. web/desktop-config.json written at build time (scripts/prepare-web.mjs)
  * Users can also pick a server on the sign-in screen ("Server").
- * Development: VERDA_DEV_URL=http://localhost:5173 loads the Vite dev server instead.
+ * Development: `electron . --dev-url=http://localhost:5173` (or VERDA_DEV_URL) loads the Vite dev server instead.
  */
 const {
   app,
@@ -44,7 +44,8 @@ const {
   isExternalUrl,
 } = require('./serve.cjs');
 
-const DEV_URL = process.env.VERDA_DEV_URL || '';
+// only unpackaged development runs may load another address (never an installed app, e.g. via crafted arguments)
+const DEV_URL = app.isPackaged ? '' : process.argv.find((a) => a.startsWith('--dev-url='))?.slice('--dev-url='.length) || process.env.VERDA_DEV_URL || '';
 const WEB_DIR = path.join(__dirname, '..', 'web');
 const ASSETS = path.join(__dirname, 'assets');
 const isMac = process.platform === 'darwin';

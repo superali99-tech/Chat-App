@@ -4,10 +4,11 @@
   "private": true,
   "description": "Verda Desktop für Windows, macOS und Linux",
   "author": "Verda",
+  "homepage": "https://github.com/superali99-tech/Chat-App",
   "license": "UNLICENSED",
   "main": "src/main.cjs",
   "scripts": {
-    "dev": "VERDA_DEV_URL=http://localhost:5173 electron .",
+    "dev": "electron . --dev-url=http://localhost:5173",
     "start": "node scripts/prepare-web.mjs && electron .",
     "test": "node --test test/*.test.cjs",
     "typecheck": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/serve.cjs",

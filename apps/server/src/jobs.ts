@@ -53,6 +53,8 @@ export function startJobs(log: Log) {
       // undelivered ciphertext is kept at most 30 days (offline devices)
       await q(`DELETE FROM message_deliveries WHERE delivered_at IS NULL AND message_id IN (SELECT id FROM messages WHERE created_at < now() - interval '30 days')`);
       await q(`DELETE FROM security_events WHERE created_at < now() - interval '365 days'`);
+      // AI usage counters (daily limit, cost control) – see docs/PRIVACY-AI.md
+      await q(`DELETE FROM ai_usage WHERE day < current_date - 90`);
     }),
     every('purge-deleted-accounts', 3600_000, async () => {
       const rows = await q(`SELECT id, avatar_url FROM users WHERE status='deleting' AND deletion_requested_at < now() - interval '30 days' LIMIT 100`);

@@ -1,8 +1,9 @@
 /**
  * Voice/video calls: WebRTC with signaling over Socket.IO.
  * 1:1 and group calls use a full mesh of peer connections (DTLS-SRTP, end-to-end between peers).
- * SDP/ICE messages from registered users are relayed opaquely; clients may wrap them in their
- * E2EE session (see web client). TURN credentials are short-lived (coturn REST API scheme).
+ * SDP/ICE messages are relayed unchanged. They are not yet wrapped in the clients' E2EE sessions, so the
+ * DTLS fingerprints are only as trustworthy as this server (see docs/SECURITY.md, "Anrufe").
+ * TURN credentials are short-lived (coturn REST API scheme).
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';

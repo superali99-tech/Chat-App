@@ -297,7 +297,7 @@ function TicketModal({ id, onClose }: { id: string; onClose: () => void }) {
 
 const PRIVACY_TEXT = `Was Verda speichert und was nicht
 
-• Persönliche Nachrichten, Gruppen-Nachrichten, Medien, Sprachnachrichten und Anrufe sind Ende-zu-Ende-verschlüsselt (Signal-Protokoll). Der Server sieht nur verschlüsselte Daten und leitet sie weiter. Zugestellte Nachrichten werden vom Server gelöscht, nicht abgerufene spätestens nach der eingestellten Aufbewahrungsfrist.
+• Persönliche Nachrichten, Gruppen-Nachrichten, Medien und Sprachnachrichten sind Ende-zu-Ende-verschlüsselt (Signal-Protokoll). Anrufe werden direkt zwischen den Geräten verschlüsselt (DTLS-SRTP); der Server vermittelt nur den Verbindungsaufbau. Der Server sieht nur verschlüsselte Daten und leitet sie weiter. Zugestellte Nachrichten werden vom Server gelöscht, nicht abgerufene spätestens nach der eingestellten Aufbewahrungsfrist.
 • Auf dem Server liegen: Telefonnummer, Profil (Name, Bild, Info, Benutzername), Kontaktliste, Gruppenmitgliedschaften, Geräte, Zeitpunkte der letzten Aktivität, verschlüsselte Backups und technische Protokolle.
 • Administratoren können verschlüsselte Inhalte nicht lesen. Sie sehen nur Meldungen, die Nutzer ausdrücklich mit Beweisnachrichten einreichen.
 • Status-Updates werden für 24 Stunden auf dem Server gespeichert und nur an die gewählte Zielgruppe ausgeliefert. Sie sind nicht Ende-zu-Ende-verschlüsselt.
