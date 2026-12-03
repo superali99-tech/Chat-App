@@ -109,8 +109,8 @@ export function VoiceRecorder({ chatId, onSend, onCancel, holdMode }: { chatId: 
             if (elapsedRef.current >= 30 * 60) stop(false);
           }
         }, 250);
-        socketSend('typing', { chatId, state: 'recording' });
-        typing = setInterval(() => rec.current?.state === 'recording' && socketSend('typing', { chatId, state: 'recording' }), 4000);
+        chatId && socketSend('typing', { chatId, state: 'recording' });
+        typing = setInterval(() => chatId && rec.current?.state === 'recording' && socketSend('typing', { chatId, state: 'recording' }), 4000);
         const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
         if (transcribe && SR) {
           const sr = new SR();
@@ -137,7 +137,7 @@ export function VoiceRecorder({ chatId, onSend, onCancel, holdMode }: { chatId: 
       cancelAnimationFrame(raf);
       clearInterval(tick);
       clearInterval(typing);
-      socketSend('typing', { chatId, state: 'stopped' });
+      if (chatId) socketSend('typing', { chatId, state: 'stopped' });
       try {
         speech.current?.stop();
       } catch {

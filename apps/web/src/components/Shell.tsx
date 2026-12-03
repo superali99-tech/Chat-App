@@ -67,7 +67,7 @@ export default function Shell() {
   const chats = useChats((s) => s.chats);
   const seg = loc.pathname.split('/')[1] || 'chats';
   const tab = seg === 'chats' || seg === '' ? 'chats' : seg === 'channels' ? 'status' : seg;
-  const hasMain = /^\/(chats|channels|communities|ai|settings|admin|business|join|community|c|u)\/.+/.test(loc.pathname) || loc.pathname.startsWith('/admin') || loc.pathname.startsWith('/business');
+  const hasMain = /^\/(chats|channels|communities|ai|settings|admin|business|join|community|c|u|call)\/.+/.test(loc.pathname) || loc.pathname.startsWith('/admin') || loc.pathname.startsWith('/business');
   const unreadChats = useMemo(
     () => Object.values(chats).filter((c) => !c.me.archived && (c.unread > 0 || c.me.markedUnread) && !(c.me.mutedUntil && Date.parse(c.me.mutedUntil) > Date.now())).length,
     [chats],

@@ -60,7 +60,7 @@ async function liveParticipants(callId: string): Promise<Participant[]> {
 
 export async function expireRingingCalls() {
   const expired = await q(
-    `UPDATE calls SET status='missed', ended_at=now() WHERE status='ringing' AND created_at < now() - make_interval(secs => $1) RETURNING *`,
+    `UPDATE calls SET status='missed', ended_at=now() WHERE status='ringing' AND link_code IS NULL AND created_at < now() - make_interval(secs => $1) RETURNING *`,
     [config.calls.ringTimeoutSec],
   );
   for (const c of expired) await finalizeMissed(c);
@@ -227,6 +227,45 @@ function callOut(c: any) {
   };
 }
 
+/** respect blocks and "silence unknown callers" */
+async function filterCallees(me: string, invitees: string[]) {
+  const allowed: string[] = [];
+  const silenced: string[] = [];
+  for (const u of invitees) {
+    const r = await one(
+      `SELECT EXISTS(SELECT 1 FROM blocks WHERE blocker_id=$1 AND blocked_id=$2) AS blocked,
+              EXISTS(SELECT 1 FROM blocks WHERE blocker_id=$2 AND blocked_id=$1) AS blocked_by_me,
+              coalesce((SELECT silence_unknown_callers FROM user_privacy WHERE user_id=$1), false) AS silence,
+              EXISTS(SELECT 1 FROM contacts WHERE owner_id=$1 AND contact_user_id=$2) AS known,
+              EXISTS(SELECT 1 FROM users WHERE id=$1 AND status IN ('active','restricted')) AS exists`,
+      [u, me],
+    );
+    if (!r?.exists || r.blocked || r.blocked_by_me) continue;
+    if (r.silence && !r.known) silenced.push(u);
+    else allowed.push(u);
+  }
+  return { allowed, silenced };
+}
+
+async function ringUsers(c: any, me: string, allowed: string[]) {
+  const caller = (await profilesFor(me, [me])).get(me);
+  const chat = c.chat_id ? await one(`SELECT name, type, avatar_url FROM chats WHERE id=$1`, [c.chat_id]) : null;
+  const payload = {
+    call: callOut(c),
+    caller: { id: me, displayName: caller?.displayName, avatarUrl: caller?.avatarUrl },
+    chat: chat ? { id: c.chat_id, name: chat.name, type: chat.type, avatarUrl: chat.avatar_url } : null,
+  };
+  toUser(allowed, 'call:incoming', payload);
+  void pushToUsers(allowed, {
+    type: 'call',
+    title: chat?.type === 'group' ? `${chat.name}` : caller?.displayName ?? 'Anruf',
+    body: c.media === 'video' ? 'Eingehender Videoanruf' : 'Eingehender Sprachanruf',
+    callId: c.id,
+    chatId: c.chat_id ?? undefined,
+    tag: `call-${c.id}`,
+  });
+}
+
 export default async function callRoutes(app: FastifyInstance) {
   app.get('/calls/ice', { preHandler: requireAuth, config: { summary: 'STUN/TURN servers with short-lived credentials' } }, async (req) => {
     const p = await one(`SELECT protect_ip_in_calls FROM user_privacy WHERE user_id=$1`, [req.auth!.sub]);
@@ -255,41 +294,49 @@ export default async function callRoutes(app: FastifyInstance) {
       isGroup = invitees.length > 1;
       if (invitees.length === 1) chatId = await getOrCreateDirect(me, invitees[0]);
     } else throw badRequest('no_recipients');
-    // respect blocks and "silence unknown callers"
-    const allowed: string[] = [];
-    const silenced: string[] = [];
-    for (const u of invitees) {
-      const r = await one(
-        `SELECT EXISTS(SELECT 1 FROM blocks WHERE blocker_id=$1 AND blocked_id=$2) AS blocked,
-                coalesce((SELECT silence_unknown_callers FROM user_privacy WHERE user_id=$1), false) AS silence,
-                EXISTS(SELECT 1 FROM contacts WHERE owner_id=$1 AND contact_user_id=$2) AS known`,
-        [u, me],
-      );
-      if (r.blocked) continue;
-      if (r.silence && !r.known) silenced.push(u);
-      else allowed.push(u);
-    }
+    const { allowed, silenced } = await filterCallees(me, invitees);
     const c = await one(`INSERT INTO calls (chat_id, initiator_id, media, is_group) VALUES ($1,$2,$3,$4) RETURNING *`, [chatId, me, body.media, isGroup]);
     await q(`INSERT INTO call_participants (call_id, user_id, status) VALUES ($1,$2,'joined')`, [c.id, me]);
     for (const u of [...allowed, ...silenced]) await q(`INSERT INTO call_participants (call_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [c.id, u]);
     await q(`INSERT INTO stats_daily (day, calls) VALUES (current_date, 1) ON CONFLICT (day) DO UPDATE SET calls = stats_daily.calls + 1`);
-    const caller = (await profilesFor(me, [me])).get(me);
-    const chat = chatId ? await one(`SELECT name, type, avatar_url FROM chats WHERE id=$1`, [chatId]) : null;
-    const payload = {
-      call: callOut(c),
-      caller: { id: me, displayName: caller?.displayName, avatarUrl: caller?.avatarUrl },
-      chat: chat ? { id: chatId, name: chat.name, type: chat.type, avatarUrl: chat.avatar_url } : null,
-    };
-    toUser(allowed, 'call:incoming', payload);
-    void pushToUsers(allowed, {
-      type: 'call',
-      title: chat?.type === 'group' ? `${chat.name}` : caller?.displayName ?? 'Anruf',
-      body: body.media === 'video' ? 'Eingehender Videoanruf' : 'Eingehender Sprachanruf',
-      callId: c.id,
-      chatId: chatId ?? undefined,
-      tag: `call-${c.id}`,
-    });
+    await ringUsers(c, me, allowed);
     return { call: callOut(c), ringing: allowed.length, silenced: silenced.length };
+  });
+
+  app.post('/calls/:id/invite', { preHandler: requireAuth, config: { summary: 'Ring additional people into a running call' } }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const body = parse(z.object({ userIds: z.array(z.string().uuid()).min(1).max(31) }), req.body);
+    const me = req.auth!.sub;
+    if (await rateLimited(`call-invite:${me}`, 60, 600)) throw tooMany();
+    let c = await callRow(id);
+    if (!c || ['ended', 'missed', 'declined'].includes(c.status)) throw badRequest('call_ended', 'Der Anruf ist bereits beendet.');
+    const mine = await one(`SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=$2 AND status='joined'`, [id, me]);
+    if (!mine) throw forbidden('not_in_call');
+    const total = await one(`SELECT count(*)::int AS n FROM call_participants WHERE call_id=$1 AND status IN ('joined','ringing')`, [id]);
+    const free = Math.max(0, config.calls.maxParticipants - total.n);
+    const { allowed, silenced } = await filterCallees(me, body.userIds.filter((u) => u !== me).slice(0, free));
+    for (const u of [...allowed, ...silenced])
+      await q(
+        `INSERT INTO call_participants (call_id, user_id) VALUES ($1,$2)
+         ON CONFLICT (call_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET status='ringing', hidden=false
+         WHERE call_participants.status IN ('declined','missed','left')`,
+        [id, u],
+      );
+    if (!c.is_group) c = await one(`UPDATE calls SET is_group=true WHERE id=$1 RETURNING *`, [id]);
+    await ringUsers(c, me, allowed);
+    return { ringing: allowed.length, silenced: silenced.length, full: free < body.userIds.length };
+  });
+
+  app.post('/calls/:id/link', { preHandler: requireAuth, config: { summary: 'Create (or get) a guest link for a running call' } }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const me = req.auth!.sub;
+    const mine = await one(`SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=$2`, [id, me]);
+    if (!mine) throw forbidden('not_in_call');
+    let c = await callRow(id);
+    if (!c) throw notFound();
+    if (!c.link_code || (c.link_expires_at && new Date(c.link_expires_at) < new Date()))
+      c = await one(`UPDATE calls SET link_code=$2, link_expires_at=now() + interval '1 day', is_group=true WHERE id=$1 RETURNING *`, [id, randomBytes(9).toString('base64url')]);
+    return callOut(c);
   });
 
   app.post('/calls/link', { preHandler: requireAuth, config: { summary: 'Create a call link (guests can join without an account)' } }, async (req) => {
@@ -311,7 +358,7 @@ export default async function callRoutes(app: FastifyInstance) {
     const { code } = req.params as { code: string };
     const c = await one(`SELECT * FROM calls WHERE link_code=$1 AND (link_expires_at IS NULL OR link_expires_at > now())`, [code]);
     if (!c) throw notFound('link_invalid', 'Anruflink ungültig oder abgelaufen');
-    if (c.status === 'ended' || c.status === 'scheduled') await q(`UPDATE calls SET status='ringing', ended_at=NULL, created_at=now() WHERE id=$1 AND status IN ('ended','scheduled')`, [c.id]);
+    if (c.status !== 'active' && c.status !== 'ringing') await q(`UPDATE calls SET status='ringing', ended_at=NULL, started_at=NULL, created_at=now() WHERE id=$1 AND status NOT IN ('active','ringing')`, [c.id]);
     const host = await one(`SELECT display_name FROM users WHERE id=$1`, [c.initiator_id]);
     return { call: callOut(c), host: host?.display_name ?? null };
   });
@@ -322,7 +369,7 @@ export default async function callRoutes(app: FastifyInstance) {
     if (await rateLimited(`guest:${req.ip}`, 20, 3600)) throw tooMany();
     const c = await one(`SELECT * FROM calls WHERE link_code=$1 AND (link_expires_at IS NULL OR link_expires_at > now())`, [code]);
     if (!c) throw notFound('link_invalid');
-    if (c.status === 'ended' || c.status === 'scheduled') await q(`UPDATE calls SET status='ringing', ended_at=NULL, created_at=now() WHERE id=$1`, [c.id]);
+    if (c.status !== 'active' && c.status !== 'ringing') await q(`UPDATE calls SET status='ringing', ended_at=NULL, started_at=NULL, created_at=now() WHERE id=$1 AND status NOT IN ('active','ringing')`, [c.id]);
     const guestId = randomUUID();
     const token = await signGuest({ sub: guestId, name: `${body.name} (Gast)`, callId: c.id });
     return { token, callId: c.id, ice: iceServers(`guest-${guestId}`) };

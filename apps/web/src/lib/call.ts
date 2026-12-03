@@ -476,12 +476,13 @@ function bind() {
       stopRinging();
       if (S().phase === 'outgoing') useCall.setState({ phase: 'connecting' });
       createPeer(d.participant, false);
+      markGroupIfNeeded();
     }),
     transport.on('call:participant-left', (d: { callId: string; socketId: string }) => {
       if (d.callId !== S().call?.id) return;
       closePeer(d.socketId);
       const st = S();
-      if (!st.call?.isGroup && st.phase === 'active' && !Object.keys(st.peers).length) void finish('ended');
+      if (!st.call?.isGroup && st.phase !== 'outgoing' && !Object.keys(st.peers).length) void finish('ended');
     }),
     transport.on('call:state', (d: { callId: string; socketId: string; muted?: boolean; video?: boolean; screen?: boolean }) => {
       if (d.callId !== S().call?.id) return;
@@ -786,4 +787,29 @@ export async function handleCallAction(action: 'accept' | 'decline', callId: str
   }
   if (action === 'accept') await acceptIncoming(inc, inc.call.media === 'video');
   else declineIncoming(inc);
+}
+
+/** Ring more people into the running call (turns it into a group call). */
+export async function inviteToCall(userIds: string[]) {
+  const call = S().call;
+  if (!call) return null;
+  const r = await api<{ ringing: number; silenced: number; full: boolean }>(`/calls/${call.id}/invite`, { body: { userIds } });
+  if (S().call?.id === call.id) useCall.setState({ call: { ...S().call!, isGroup: true } });
+  return r;
+}
+
+/** Guest link for the running call (people without an account can join in the browser). */
+export async function callShareLink(): Promise<string | null> {
+  const call = S().call;
+  if (!call) return null;
+  if (call.link) return call.link;
+  const c = await api<CallInfo>(`/calls/${call.id}/link`, { method: 'POST' });
+  if (S().call?.id === call.id) useCall.setState({ call: { ...S().call!, link: c.link, isGroup: true } });
+  return c.link;
+}
+
+/** Group state for 1:1 calls that grew (someone was invited by the other side). */
+export function markGroupIfNeeded() {
+  const st = S();
+  if (st.call && !st.call.isGroup && Object.keys(st.peers).length >= 2) useCall.setState({ call: { ...st.call, isGroup: true } });
 }
