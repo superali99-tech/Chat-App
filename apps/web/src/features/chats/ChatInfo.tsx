@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BusinessInfo } from '../business/Catalog';
 import { useNavigate } from 'react-router-dom';
 import {
   Ban,
@@ -697,7 +698,9 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
           )}
         </div>
 
-        {(chat.type === 'direct' && (peer?.about || peer?.business)) || (isGroup && (chat.description || canEditInfo)) ? (
+        {chat.type === 'direct' && peer?.isBusiness && !peer.deleted && <BusinessInfo businessId={peer.id} />}
+
+        {(chat.type === 'direct' && peer?.about) || (isGroup && (chat.description || canEditInfo)) ? (
           <Section>
             {chat.type === 'direct' && peer?.about && <SettingRow title={peer.about} sub="Info" />}
             {isGroup && (

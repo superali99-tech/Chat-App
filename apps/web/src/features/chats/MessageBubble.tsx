@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { OrderCard } from '../business/Catalog';
 import { useNavigate } from 'react-router-dom';
 import {
   Ban,
@@ -805,6 +806,14 @@ function Body({ m, chat, mine, h }: { m: LocalMessage; chat: ChatSummary; mine: 
       </div>
     );
   if (m.viewOnce) return <ViewOnceBlock m={m} mine={mine} onOpen={h.onOpenMedia} />;
+  if (m.system?.type === 'order') return <OrderCard sys={m.system} mine={mine} />;
+  if (m.system?.type === 'business_auto' || m.system?.type === 'order_status')
+    return (
+      <>
+        <div className="auto-label">{m.system.type === 'business_auto' ? 'Automatische Nachricht' : `Bestellung #${m.system.number}`}</div>
+        <span className="text">{m.system.type === 'business_auto' ? m.text : (m.system.text ?? m.text)}</span>
+      </>
+    );
   switch (m.type) {
     case 'image':
     case 'sticker':

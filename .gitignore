@@ -17,3 +17,4 @@ apps/mobile/ios
 *.tsbuildinfo
 dump.rdb
 apps/server/storage-test
+apps/server/storage-e2e

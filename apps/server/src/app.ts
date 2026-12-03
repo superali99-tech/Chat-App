@@ -44,6 +44,9 @@ export async function buildApp() {
   await app.register(cors, {
     origin: (origin, cb) => cb(null, !origin || config.corsOrigins.includes(origin) || config.corsOrigins.includes('*')),
     credentials: true,
+    // @fastify/cors only allows GET/HEAD/POST by default: the clients (web on another origin, Capacitor, Electron) also use PUT/PATCH/DELETE
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    maxAge: 600,
   });
   await app.register(rateLimit, { global: true, max: 1200, timeWindow: '1 minute', redis, nameSpace: 'rl-http:' });
   await app.register(multipart, { limits: { fileSize: config.storage.maxUploadBytes, files: 1 } });

@@ -3,6 +3,7 @@ import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { CircleDashed, MessageCircle, Phone, RefreshCw, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
 import { useApp, useChats } from '../lib/store';
 import { Avatar, Spinner } from './ui';
+import { ErrorBoundary } from './ErrorBoundary';
 import { useT } from '../i18n';
 import ChatList from '../features/chats/ChatList';
 import ChatView from '../features/chats/ChatView';
@@ -146,6 +147,7 @@ export default function Shell() {
             <Spinner size={14} /> {t('Synchronisiere …')}
           </div>
         )}
+        <ErrorBoundary area="Diese Liste" resetKey={loc.pathname.split('/')[1]}>
         <Suspense fallback={<Fallback />}>
           <Routes>
             <Route path="/status/*" element={<StatusList />} />
@@ -159,9 +161,11 @@ export default function Shell() {
             <Route path="*" element={<ChatList />} />
           </Routes>
         </Suspense>
+        </ErrorBoundary>
       </section>
 
       <main className="main-pane">
+        <ErrorBoundary area="Dieser Bereich" resetKey={loc.pathname}>
         <Suspense fallback={<Fallback />}>
           <Routes>
             <Route path="/chats/:chatId" element={<ChatView />} />
@@ -186,6 +190,7 @@ export default function Shell() {
             <Route path="*" element={<Welcome />} />
           </Routes>
         </Suspense>
+        </ErrorBoundary>
       </main>
 
       <nav className="bottom-nav" aria-label="Navigation">

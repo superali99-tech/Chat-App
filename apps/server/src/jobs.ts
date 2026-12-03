@@ -2,7 +2,7 @@ import { q } from './db.js';
 import { withLock } from './lib/redis.js';
 import { storage } from './lib/storage.js';
 import { mediaIdFromUrl, deleteMedia } from './modules/media.js';
-import { expireRingingCalls } from './modules/calls.js';
+import { endOrphanedCalls, expireRingingCalls } from './modules/calls.js';
 
 type Log = { info: (...a: any[]) => void; error: (...a: any[]) => void };
 
@@ -20,7 +20,10 @@ export function startJobs(log: Log) {
       // disappearing messages: drop metadata and any undelivered ciphertext
       await q(`DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at < now()`);
     }),
-    every('expire-calls', 10_000, expireRingingCalls),
+    every('expire-calls', 10_000, async () => {
+      await expireRingingCalls();
+      await endOrphanedCalls();
+    }),
     every('expire-media', 60_000, async () => {
       const rows = await q(`SELECT id, storage_key, thumb_key FROM media WHERE expires_at < now() LIMIT 500`);
       for (const r of rows) {

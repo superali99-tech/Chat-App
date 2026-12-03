@@ -30,6 +30,7 @@ import { useApp, useChats, useUi, toast } from '../../lib/store';
 import { firstUrl, mentionName, previewText, profileName, senderName, MENTION_RE } from '../../lib/format';
 import { aiAssist, aiInChatsAllowed, type AssistTask } from '../../lib/ai';
 import { playSentTone } from '../../lib/sound';
+import { cachedQuickReplies, quickReplies, type QuickReply } from '../../lib/business';
 import { VoiceRecorder, type VoiceResult } from './VoiceRecorder';
 import { CameraModal, ContactPickModal, EventModal, GifModal, LocationModal, MediaSendModal, PollModal, StickerModal, VideoNoteModal } from './attachments';
 import type { ChatSummary, Content, LinkPreview, LocalMessage } from '../../lib/types';
@@ -197,6 +198,25 @@ export default function Composer({
     });
   };
 
+  /* quick replies for business accounts: "/shortcut" */
+  const isBiz = !!me?.isBusiness && chat.type === 'direct';
+  const [qrList, setQrList] = useState<QuickReply[]>(cachedQuickReplies);
+  const [qrIdx, setQrIdx] = useState(0);
+  useEffect(() => {
+    if (isBiz) void quickReplies().then(setQrList);
+  }, [isBiz]);
+  const slash = isBiz && !editing ? text.match(/^\/([a-z0-9_-]{0,25})$/i) : null;
+  const qrCandidates = slash ? qrList.filter((r) => r.shortcut.toLowerCase().startsWith(slash[1].toLowerCase())).slice(0, 8) : [];
+  const insertQuickReply = (r: QuickReply) => {
+    setText(r.text);
+    saveDraft(r.text);
+    setQrIdx(0);
+    setTimeout(() => {
+      ta.current?.focus();
+      ta.current?.setSelectionRange(r.text.length, r.text.length);
+    });
+  };
+
   const typing = () => {
     const now = Date.now();
     if (now - lastTyping.current > 3000) {
@@ -308,6 +328,18 @@ export default function Composer({
   const hasText = !!text.trim();
   return (
     <>
+      {qrCandidates.length > 0 && (
+        <div className="mention-list card" role="listbox" aria-label="Schnellantworten">
+          {qrCandidates.map((r, i) => (
+            <button key={r.shortcut} className={`list-item${i === qrIdx ? ' active' : ''}`} onMouseDown={(e) => (e.preventDefault(), insertQuickReply(r))}>
+              <span className="kbd">/{r.shortcut}</span>
+              <div className="body">
+                <div className="tiny muted ellipsis">{r.text}</div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
       {mentionCandidates.length > 0 && (
         <div className="mention-list card">
           {mentionCandidates.map((c, i) => (
@@ -403,6 +435,11 @@ export default function Composer({
                 }
               }}
               onKeyDown={(e) => {
+                if (qrCandidates.length) {
+                  if (e.key === 'ArrowDown') return (e.preventDefault(), setQrIdx((i) => (i + 1) % qrCandidates.length));
+                  if (e.key === 'ArrowUp') return (e.preventDefault(), setQrIdx((i) => (i - 1 + qrCandidates.length) % qrCandidates.length));
+                  if (e.key === 'Enter' || e.key === 'Tab') return (e.preventDefault(), insertQuickReply(qrCandidates[Math.min(qrIdx, qrCandidates.length - 1)]));
+                }
                 if (mentionCandidates.length) {
                   if (e.key === 'ArrowDown') return (e.preventDefault(), setMentionIdx((i) => (i + 1) % mentionCandidates.length));
                   if (e.key === 'ArrowUp') return (e.preventDefault(), setMentionIdx((i) => (i - 1 + mentionCandidates.length) % mentionCandidates.length));

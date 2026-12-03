@@ -80,16 +80,28 @@ async function finalizeMissed(c: any) {
   if (c.chat_id) await postSystemMessage(c.chat_id, c.initiator_id, { type: 'call', callId: c.id, media: c.media, outcome: 'missed' });
 }
 
+/** Ends calls whose participants are all gone, e.g. because the server restarted before the end timer fired. */
+export async function endOrphanedCalls() {
+  const rows = await q(`SELECT id FROM calls WHERE status='active' AND started_at < now() - interval '30 seconds'`);
+  for (const r of rows) await endCallIfEmpty(r.id);
+}
+
 async function endCallIfEmpty(callId: string) {
   const live = await liveParticipants(callId);
   if (live.length > 0) return;
-  const c = await one(`UPDATE calls SET status='ended', ended_at=now() WHERE id=$1 AND status IN ('active','ringing') RETURNING *`, [callId]);
+  // the call ended when the last participant left (not when this check ran)
+  const c = await one(
+    `UPDATE calls SET status='ended',
+       ended_at = greatest(coalesce(started_at, created_at), coalesce((SELECT max(left_at) FROM call_participants WHERE call_id=$1), now()))
+     WHERE id=$1 AND status IN ('active','ringing') RETURNING *`,
+    [callId],
+  );
   if (!c) return;
   await q(`UPDATE call_participants SET status=CASE WHEN status='ringing' THEN 'missed' ELSE status END, left_at=coalesce(left_at, now()) WHERE call_id=$1`, [callId]);
   const all = (await participantsOf(callId)).map((p) => p.user_id).filter(Boolean);
   toUser(all, 'call:ended', { callId, reason: 'ended' });
   if (c.chat_id && c.started_at) {
-    const duration = Math.round((Date.now() - new Date(c.started_at).getTime()) / 1000);
+    const duration = Math.max(0, Math.round((new Date(c.ended_at).getTime() - new Date(c.started_at).getTime()) / 1000));
     await postSystemMessage(c.chat_id, c.initiator_id, { type: 'call', callId, media: c.media, outcome: 'completed', duration });
   }
 }

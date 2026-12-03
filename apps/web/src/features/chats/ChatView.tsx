@@ -23,6 +23,7 @@ import {
   Ban,
   Flag,
   UserPlus,
+  ShoppingBag,
 } from 'lucide-react';
 import { Avatar, EmptyState, Menu, Modal, Spinner, choiceDialog, confirmDialog, type MenuItem } from '../../components/ui';
 import { QUICK_REACTIONS, EmojiPicker } from '../../components/EmojiPicker';
@@ -44,6 +45,7 @@ import { lockedAccessGranted, requestLockedAccess } from './lockedChats';
 import ChatInfo, { UserProfileModal, disappearingDialog } from './ChatInfo';
 import { AddContactModal } from './NewChat';
 import { startCall } from '../calls/CallLayer';
+import { CatalogModal } from '../business/Catalog';
 import type { ChatSummary, LocalMessage } from '../../lib/types';
 
 function upsertSorted(list: LocalMessage[], m: LocalMessage) {
@@ -131,6 +133,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
   const [panel, setPanel] = useState<null | { section?: string }>(null);
   const [profileOf, setProfileOf] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [searchQ, setSearchQ] = useState('');
   const [results, setResults] = useState<LocalMessage[]>([]);
   const [resultIdx, setResultIdx] = useState(0);
@@ -620,6 +623,11 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
                 </button>
               </>
             )}
+            {chat.type === 'direct' && chat.peer?.isBusiness && !chat.peer.deleted && !chat.peer.blocked && (
+              <button className="icon-btn" title="Katalog" aria-label="Katalog" onClick={() => setCatalogOpen(true)}>
+                <ShoppingBag size={20} />
+              </button>
+            )}
             <button className="icon-btn" title="Suchen" onClick={() => setSearchOpen(!searchOpen)}>
               <Search size={20} />
             </button>
@@ -725,6 +733,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
         )}
       </div>
       {panel && <ChatInfo chat={chat} section={panel.section} onClose={() => setPanel(null)} onJump={(id) => void jumpTo(id)} />}
+      {catalogOpen && chat.peer && <CatalogModal businessId={chat.peer.id} onClose={() => setCatalogOpen(false)} />}
 
       {menu && menuMsg && (
         <Menu

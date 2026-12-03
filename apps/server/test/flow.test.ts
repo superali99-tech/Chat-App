@@ -134,6 +134,14 @@ beforeAll(async () => {
   await redis.flushdb();
   const { migrate } = await import('../src/migrate.js');
   await migrate(() => {});
+  // every run starts from an empty database (accounts, reports, restrictions of earlier runs would leak in)
+  const { pool } = await import('../src/db.js');
+  const { rows } = await pool.query(`SELECT current_database() AS db`);
+  if (!/_test$/.test(rows[0].db)) throw new Error(`refusing to wipe "${rows[0].db}": integration tests need a database whose name ends in _test`);
+  const tables = (
+    await pool.query(`SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT IN ('schema_migrations','feature_flags','system_settings')`)
+  ).rows.map((r) => `"${r.tablename}"`);
+  await pool.query(`TRUNCATE ${tables.join(', ')} RESTART IDENTITY CASCADE`);
   const { buildApp } = await import('../src/app.js');
   const { createGateway } = await import('../src/realtime/gateway.js');
   app = await buildApp();
@@ -181,7 +189,7 @@ describe('end-to-end encrypted 1:1 chat', () => {
     const envelopes = await sealFor(A, [B.deviceId], { type: 'text', text: 'Hallo Bob 👋' });
     const incoming = waitFor(B.socket, 'msg:new', (d) => d.id === id);
     const ack = await emit(A.socket, 'msg:send', { id, chatId: directChatId, kind: 'pairwise', envelopes });
-    expect(ack.ok).toBe(true);
+    expect(ack.ok, JSON.stringify(ack)).toBe(true);
     const delivery = await incoming;
     // the server only ever sees ciphertext
     expect(delivery.envelope.body).not.toContain('Hallo Bob');
@@ -296,9 +304,13 @@ describe('calls (WebRTC signaling)', () => {
     const ended = waitFor(B.socket, 'call:participant-left');
     await emit(A.socket, 'call:leave', {});
     await ended;
+    const callEnded = waitFor(A.socket, 'call:ended', (d) => d.callId === r.call.id);
     await emit(B.socket, 'call:leave', {});
+    await callEnded; // the server closes the call once the last participant left
     const history = await api(A.token, 'GET', '/calls');
-    expect(JSON.stringify(history)).toContain(r.call.id);
+    const entry = history.find((h: any) => h.id === r.call.id || h.callId === r.call.id);
+    expect(entry).toBeTruthy();
+    expect(entry.duration).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -381,5 +393,100 @@ describe('backups, AI, safety and admin', () => {
     await api(A.token, 'POST', `/admin/reports/${rep.id}`, { status: 'rejected', resolution: 'Testmeldung' });
     const audit = await api(A.token, 'GET', '/admin/audit?action=admin.report');
     expect(audit.length).toBeGreaterThan(0);
+  });
+});
+
+describe('business mode', () => {
+  let productId = '';
+  let orderId = '';
+
+  it('creates a business profile with payment details (https links only)', async () => {
+    await expect(
+      api(B.token, 'PUT', '/business/me', { name: 'Bobs Laden', payments: { enabled: true, link: 'http://pay.example.com/bob', instructions: '' } }),
+    ).rejects.toMatchObject({ status: 400 });
+    const p = await api(B.token, 'PUT', '/business/me', {
+      name: 'Bobs Laden',
+      category: 'Einzelhandel',
+      hours: { timezone: 'Europe/Berlin' },
+      greeting: { enabled: true, text: 'Willkommen bei Bobs Laden!' },
+      quickReplies: [{ shortcut: 'danke', text: 'Vielen Dank für Ihre Bestellung!' }],
+      payments: { enabled: true, link: 'https://pay.example.com/bob', instructions: 'Bitte Bestellnummer angeben.' },
+    });
+    expect(p.name).toBe('Bobs Laden');
+    const me = await api(B.token, 'GET', '/me');
+    expect(me.isBusiness ?? me.is_business).toBe(true);
+    const pub = await api(A.token, 'GET', `/business/${B.userId}/profile`);
+    expect(pub.payments).toEqual({ enabled: true, link: 'https://pay.example.com/bob', instructions: 'Bitte Bestellnummer angeben.' });
+    // internal settings stay private
+    expect(pub.greeting).toBeUndefined();
+    expect(pub.quick_replies ?? pub.quickReplies).toBeUndefined();
+  });
+
+  it('manages the catalog and hides hidden products from customers', async () => {
+    await expect(api(A.token, 'POST', '/business/products', { name: 'X', priceCents: 1 })).rejects.toMatchObject({ status: 403 });
+    const p = await api(B.token, 'POST', '/business/products', {
+      name: 'T-Shirt',
+      priceCents: 1990,
+      variants: [{ name: 'Größe', options: [{ label: 'M', priceDeltaCents: 0 }, { label: 'XL', priceDeltaCents: 200 }] }],
+    });
+    productId = p.id;
+    const hidden = await api(B.token, 'POST', '/business/products', { name: 'Geheim', priceCents: 100, hidden: true });
+    const own = await api(B.token, 'GET', `/business/${B.userId}/catalog`);
+    expect(own.map((x: any) => x.id)).toEqual(expect.arrayContaining([productId, hidden.id]));
+    const cat = await api(A.token, 'GET', `/business/${B.userId}/catalog`);
+    expect(cat.map((x: any) => x.id)).toEqual([productId]);
+    await expect(api(A.token, 'POST', `/business/${B.userId}/orders`, { items: [{ productId: hidden.id, qty: 1 }] })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('places an order: prices are computed on the server and both sides see it in their chat', async () => {
+    await expect(api(B.token, 'POST', `/business/${B.userId}/orders`, { items: [{ productId, qty: 1 }] })).rejects.toMatchObject({ status: 400 });
+    await expect(
+      api(A.token, 'POST', `/business/${B.userId}/orders`, { items: [{ productId, qty: 1, variant: { Größe: 'XXXL' } }] }),
+    ).rejects.toMatchObject({ status: 400 });
+    const toBusiness = waitFor(B.socket, 'msg:new', (d) => d.system?.type === 'order');
+    const r = await api(A.token, 'POST', `/business/${B.userId}/orders`, { items: [{ productId, qty: 2, variant: { Größe: 'XL' } }], note: 'Bitte als Geschenk verpacken' });
+    orderId = r.order.id;
+    expect(r.order.totalCents).toBe(2 * (1990 + 200));
+    expect(r.payment.link).toBe('https://pay.example.com/bob');
+    expect(r.chatId).toBe(directChatId);
+    const sys = (await toBusiness).system;
+    expect(sys).toMatchObject({ type: 'order', orderId, totalCents: 4380, currency: 'EUR' });
+    const list = await api(B.token, 'GET', '/business/orders');
+    expect(list[0]).toMatchObject({ id: orderId, status: 'pending', paymentStatus: 'unpaid', note: 'Bitte als Geschenk verpacken' });
+    expect((await api(A.token, 'GET', '/orders'))[0]).toMatchObject({ id: orderId, businessName: 'Bobs Laden' });
+  });
+
+  it('notifies the customer about status and payment changes', async () => {
+    await expect(api(A.token, 'PATCH', `/business/orders/${orderId}`, { status: 'completed' })).rejects.toMatchObject({ status: 403 });
+    const statusMsg = waitFor(A.socket, 'msg:new', (d) => d.system?.type === 'order_status' && d.system.text === 'Bestellung angenommen');
+    const paidMsg = waitFor(A.socket, 'msg:new', (d) => d.system?.type === 'order_status' && /^Zahlung erhalten/.test(d.system.text));
+    const o = await api(B.token, 'PATCH', `/business/orders/${orderId}`, { status: 'accepted', paymentStatus: 'paid' });
+    expect(o).toMatchObject({ status: 'accepted', paymentStatus: 'paid' });
+    expect((await statusMsg).system).toMatchObject({ orderId, status: 'accepted' });
+    expect((await paidMsg).system).toMatchObject({ orderId, paymentStatus: 'paid' });
+    const stats = await api(B.token, 'GET', '/business/stats');
+    const today = stats.days.find((d: any) => d.orders > 0);
+    expect(today).toMatchObject({ orders: 1, revenueCents: 4380 });
+  });
+
+  it('turns business mode off again', async () => {
+    await api(B.token, 'DELETE', '/business/me');
+    await expect(api(A.token, 'GET', `/business/${B.userId}/profile`)).rejects.toMatchObject({ status: 404 });
+    const me = await api(B.token, 'GET', '/me');
+    expect(me.isBusiness ?? me.is_business).toBe(false);
+  });
+});
+
+describe('http', () => {
+  it('allows every REST method for configured browser origins (CORS preflight)', async () => {
+    const r = await fetch(`${base}/me`, {
+      method: 'OPTIONS',
+      headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'PATCH', 'access-control-request-headers': 'authorization,content-type' },
+    });
+    expect(r.status).toBe(204);
+    expect(r.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+    for (const m of ['PUT', 'PATCH', 'DELETE']) expect(r.headers.get('access-control-allow-methods')).toContain(m);
+    const evil = await fetch(`${base}/me`, { method: 'OPTIONS', headers: { origin: 'https://evil.example', 'access-control-request-method': 'PATCH' } });
+    expect(evil.headers.get('access-control-allow-origin')).toBeNull();
   });
 });

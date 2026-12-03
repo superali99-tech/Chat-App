@@ -3,6 +3,7 @@ import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useApp, useUi } from './lib/store';
 import { boot, startSession } from './lib/session';
 import { DialogHost, Spinner, Toast } from './components/ui';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import AuthFlow from './features/auth/AuthFlow';
 import ProfileSetup from './features/auth/ProfileSetup';
 import Shell from './components/Shell';
@@ -48,8 +49,13 @@ export default function App() {
   const [addingAccount, setAddingAccount] = useState(false);
   useThemeEffect();
 
+  // boot exactly once (boot() is idempotent, StrictMode mounts effects twice in development)
   useEffect(() => {
     void boot();
+  }, []);
+
+  useEffect(() => {
+    // `nav` changes on every navigation (declarative router): only listeners may depend on it
     const h = (e: Event) => nav((e as CustomEvent).detail);
     window.addEventListener('verda:navigate', h);
     const add = () => setAddingAccount(true);
@@ -59,6 +65,7 @@ export default function App() {
     return () => {
       window.removeEventListener('verda:navigate', h);
       window.removeEventListener('verda:add-account', add);
+      window.removeEventListener('pointerdown', unlock);
     };
   }, [nav]);
 
@@ -94,7 +101,9 @@ export default function App() {
 
   return (
     <>
-      {content}
+      <ErrorBoundary area="Verda" full resetKey={phase}>
+        {content}
+      </ErrorBoundary>
       {locked && phase === 'ready' && <AppLock />}
       <DialogHost />
       <Toast />

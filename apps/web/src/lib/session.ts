@@ -15,12 +15,23 @@ import type { ChatSummary, Me } from './types';
 
 let unwire: (() => void)[] = [];
 let releaseTab: (() => void) | null = null;
+let tabLockUser: string | null = null;
 let tabChannel: BroadcastChannel | null = null;
+
+function releaseTabLock() {
+  releaseTab?.();
+  releaseTab = null;
+  tabLockUser = null;
+}
 
 /** Only one tab per account may run the crypto pipeline (ratchet state is not shareable between tabs). */
 function acquireTab(userId: string, steal: boolean): Promise<boolean> {
   const locks = (navigator as any).locks;
   if (!locks) return Promise.resolve(true);
+  // restarting the session of the account this tab already holds: keep the lock (releasing and
+  // re-requesting it with ifAvailable would race with the asynchronous release)
+  if (tabLockUser === userId && releaseTab) return Promise.resolve(true);
+  releaseTabLock();
   return new Promise((resolve) => {
     locks
       .request(`verda-tab-${userId}`, steal ? { steal: true } : { ifAvailable: true }, async (lock: unknown) => {
@@ -28,11 +39,15 @@ function acquireTab(userId: string, steal: boolean): Promise<boolean> {
           resolve(false);
           return;
         }
+        tabLockUser = userId;
         resolve(true);
         await new Promise<void>((r) => (releaseTab = r));
       })
       .catch(() => {
-        // lock stolen by another tab
+        // lock stolen by another tab ("use here" there)
+        if (tabLockUser !== userId) return;
+        releaseTab = null;
+        tabLockUser = null;
         if (useApp.getState().userId === userId) void suspendForOtherTab();
       });
   });
@@ -70,10 +85,22 @@ export async function refreshChats() {
   return list;
 }
 
-export async function startSession(userId: string, opts: { steal?: boolean } = {}) {
+let sessionQueue: Promise<unknown> = Promise.resolve();
+
+/** Start (or restart) the session of an account. Calls are serialised: two starts never interleave. */
+export function startSession(userId: string, opts: { steal?: boolean } = {}): Promise<void> {
+  const run = sessionQueue.then(
+    () => runSession(userId, opts),
+    () => runSession(userId, opts),
+  );
+  sessionQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function runSession(userId: string, opts: { steal?: boolean }) {
   const acc = getAccount(userId);
   if (!acc) throw new Error('unknown account');
-  teardown();
+  teardown({ keepTab: true });
   setActiveAccount(userId);
   useApp.getState().set({ userId, deviceId: acc.deviceId, me: null, phase: 'boot' });
   useChats.setState({ chats: {}, previews: {}, details: {}, profiles: {}, loaded: false, activeChatId: null });
@@ -220,15 +247,14 @@ function wire(userId: string) {
   unwire.push(() => window.removeEventListener('online', online));
 }
 
-function teardown() {
+function teardown(opts: { keepTab?: boolean } = {}) {
   unwire.forEach((f) => f());
   unwire = [];
   disconnectSocket();
   closeAccountDb();
   tabChannel?.close();
   tabChannel = null;
-  releaseTab?.();
-  releaseTab = null;
+  if (!opts.keepTab) releaseTabLock();
 }
 
 /** Log out this device: server revokes the session & keys; local keys and history are wiped. */
@@ -246,14 +272,20 @@ export async function switchAccount(userId: string) {
   await startSession(userId);
 }
 
-export async function boot() {
-  const id = activeAccountId();
-  if (!id) {
-    await loadConfig();
-    useApp.getState().set({ phase: 'auth' });
-    return;
-  }
-  await startSession(id);
+let booted: Promise<void> | null = null;
+
+/** App start: resume the active account (idempotent). */
+export function boot(): Promise<void> {
+  booted ??= (async () => {
+    const id = activeAccountId();
+    if (!id) {
+      await loadConfig();
+      useApp.getState().set({ phase: 'auth' });
+      return;
+    }
+    await startSession(id);
+  })();
+  return booted;
 }
 
 on('session:expired', ({ userId, code }: { userId: string; code: string }) => {

@@ -6,6 +6,7 @@
  *  - decryption failures: placeholder + retry request → the sender re-sends pairwise
  */
 import { fromUtf8, utf8 } from '@verda/crypto';
+import { businessSystemText } from './business';
 import { adb, getMessage, putMessage, updateMessage, deleteMessages, type OutboxRow, kv, lastMessage } from './db';
 import {
   cryptoLock,
@@ -501,7 +502,7 @@ async function handleSystem(d: Delivery) {
     senderId: d.senderId ?? '',
     ts: Date.parse(d.ts),
     type: d.kind === 'business' ? 'text' : 'system',
-    text: d.kind === 'business' ? String(d.system?.text ?? '') : undefined,
+    text: d.kind === 'business' ? businessSystemText(d.system) : undefined,
     system: d.system,
   };
   await putMessage(msg);

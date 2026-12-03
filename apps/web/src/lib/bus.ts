@@ -6,7 +6,9 @@ export function on(event: string, h: Handler): () => void {
   let set = handlers.get(event);
   if (!set) handlers.set(event, (set = new Set()));
   set.add(h);
-  return () => set!.delete(h);
+  return () => {
+    set!.delete(h);
+  };
 }
 
 export function emit(event: string, payload?: unknown) {

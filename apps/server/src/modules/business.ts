@@ -1,6 +1,5 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { config } from '../config.js';
 import { one, q, tx } from '../db.js';
 import { badRequest, forbidden, notFound, parse } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
@@ -8,7 +7,7 @@ import { toUser } from '../realtime/io.js';
 import { postSystemMessage } from './messages.js';
 import { getOrCreateDirect } from './chats.js';
 import { pushToUsers } from './push.js';
-import { profilesFor } from '../lib/privacy.js';
+import { isBlockedEitherWay, profilesFor } from '../lib/privacy.js';
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
@@ -112,6 +111,18 @@ const productOut = (p: any) => ({
   position: p.position,
 });
 
+const PAYMENT_STATUS_TEXT: Record<string, string> = {
+  unpaid: 'Zahlung als offen markiert',
+  pending: 'Zahlung wird geprüft',
+  paid: 'Zahlung erhalten – vielen Dank!',
+  refunded: 'Zahlung erstattet',
+};
+
+/** Payment details a business shows its customers (payment link and/or instructions, handled by the business itself). */
+function publicPayments(p: any) {
+  return p?.enabled ? { enabled: true, link: p.link ?? null, instructions: p.instructions ?? '' } : { enabled: false, link: null, instructions: '' };
+}
+
 const ORDER_STATUS_TEXT: Record<string, string> = {
   pending: 'Bestellung eingegangen',
   accepted: 'Bestellung angenommen',
@@ -148,22 +159,30 @@ export default async function businessRoutes(app: FastifyInstance) {
         greeting: z.object({ enabled: z.boolean(), text: z.string().max(1000) }).optional(),
         away: z.object({ enabled: z.boolean(), text: z.string().max(1000), mode: z.enum(['always', 'outside_hours']) }).optional(),
         quickReplies: z.array(z.object({ shortcut: z.string().regex(/^[a-z0-9_-]{1,25}$/i), text: z.string().max(2000) })).max(50).optional(),
+        payments: z
+          .object({
+            enabled: z.boolean(),
+            link: z.string().url().max(500).refine((u) => /^https:\/\//i.test(u), 'https_only').nullable().optional(),
+            instructions: z.string().max(1000).default(''),
+          })
+          .optional(),
       }),
       req.body,
     );
     const me = req.auth!.sub;
     await tx(async (c) => {
       await c.query(
-        `INSERT INTO business_profiles (user_id, name, category, description, address, latitude, longitude, hours, website, email, greeting, away, quick_replies)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11,'{"enabled":false,"text":""}'),coalesce($12,'{"enabled":false,"text":"","mode":"outside_hours"}'),coalesce($13,'[]'))
+        `INSERT INTO business_profiles (user_id, name, category, description, address, latitude, longitude, hours, website, email, greeting, away, quick_replies, payments)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,coalesce($11::jsonb,'{"enabled":false,"text":""}'::jsonb),coalesce($12::jsonb,'{"enabled":false,"text":"","mode":"outside_hours"}'::jsonb),coalesce($13::jsonb,'[]'::jsonb),coalesce($14::jsonb,'{"enabled":false}'::jsonb))
          ON CONFLICT (user_id) DO UPDATE SET name=EXCLUDED.name, category=EXCLUDED.category, description=EXCLUDED.description, address=EXCLUDED.address,
            latitude=EXCLUDED.latitude, longitude=EXCLUDED.longitude, hours=EXCLUDED.hours, website=EXCLUDED.website, email=EXCLUDED.email,
            greeting=coalesce($11, business_profiles.greeting), away=coalesce($12, business_profiles.away),
-           quick_replies=coalesce($13, business_profiles.quick_replies), updated_at=now()`,
+           quick_replies=coalesce($13, business_profiles.quick_replies), payments=coalesce($14, business_profiles.payments), updated_at=now()`,
         [
           me, body.name, body.category, body.description, body.address, body.latitude ?? null, body.longitude ?? null, body.hours,
           body.website ?? null, body.email ?? null, body.greeting ?? null, body.away ?? null,
           body.quickReplies ? JSON.stringify(body.quickReplies) : null,
+          body.payments ? { enabled: body.payments.enabled, link: body.payments.link ?? null, instructions: body.payments.instructions } : null,
         ],
       );
       await c.query(`UPDATE users SET is_business=true WHERE id=$1`, [me]);
@@ -180,11 +199,11 @@ export default async function businessRoutes(app: FastifyInstance) {
   app.get('/business/:id/profile', async (req) => {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     const b = await one(
-      `SELECT user_id AS "userId", name, category, description, address, latitude, longitude, hours, website, email, verified FROM business_profiles WHERE user_id=$1`,
+      `SELECT user_id AS "userId", name, category, description, address, latitude, longitude, hours, website, email, verified, payments FROM business_profiles WHERE user_id=$1`,
       [id],
     );
     if (!b) throw notFound();
-    return { ...b, openNow: isOpen(b.hours) };
+    return { ...b, payments: publicPayments(b.payments), openNow: isOpen(b.hours) };
   });
 
   /* ───── Catalog ───── */
@@ -240,6 +259,8 @@ export default async function businessRoutes(app: FastifyInstance) {
       }),
       req.body,
     );
+    if (businessId === req.auth!.sub) throw badRequest('own_business', 'Du kannst nicht bei deinem eigenen Unternehmen bestellen');
+    if (await isBlockedEitherWay(businessId, req.auth!.sub)) throw forbidden('blocked', 'Bestellung nicht möglich');
     const products = await q(`SELECT * FROM products WHERE business_id=$1 AND id = ANY($2::uuid[]) AND available AND NOT hidden`, [
       businessId,
       body.items.map((i) => i.productId),
@@ -274,7 +295,8 @@ export default async function businessRoutes(app: FastifyInstance) {
     await postSystemMessage(chatId, req.auth!.sub, { type: 'order', orderId: order.id, number: Number(order.number), status: 'pending', totalCents: total, currency, items }, 'business');
     toUser(businessId, 'order:update', { orderId: order.id });
     void pushToUsers([businessId], { type: 'order', title: 'Neue Bestellung', body: `Bestellung #${order.number}`, url: `/business/orders` });
-    return { order: orderOut(order), chatId, payment: config.stripe.secretKey ? 'available' : 'not_configured' };
+    const bizRow = await one(`SELECT payments FROM business_profiles WHERE user_id=$1`, [businessId]);
+    return { order: orderOut(order), chatId, payment: publicPayments(bizRow?.payments) };
   });
 
   app.get('/business/orders', async (req) => {
@@ -295,14 +317,38 @@ export default async function businessRoutes(app: FastifyInstance) {
   app.patch('/business/orders/:oid', { config: { summary: 'Update order status (customer is notified)' } }, async (req) => {
     const biz = await requireBusiness(req.auth!.sub);
     const { oid } = parse(z.object({ oid: z.string().uuid() }), req.params);
-    const { status } = parse(z.object({ status: z.enum(['pending', 'accepted', 'preparing', 'shipped', 'completed', 'cancelled']) }), req.body);
-    const o = await one(`UPDATE orders SET status=$3, updated_at=now() WHERE id=$1 AND business_id=$2 RETURNING *`, [oid, biz, status]);
+    const body = parse(
+      z
+        .object({
+          status: z.enum(['pending', 'accepted', 'preparing', 'shipped', 'completed', 'cancelled']).optional(),
+          paymentStatus: z.enum(['unpaid', 'pending', 'paid', 'refunded']).optional(),
+        })
+        .refine((b) => b.status || b.paymentStatus, 'nothing_to_update'),
+      req.body,
+    );
+    const before = await one(`SELECT status, payment_status FROM orders WHERE id=$1 AND business_id=$2`, [oid, biz]);
+    if (!before) throw notFound();
+    const o = await one(
+      `UPDATE orders SET status=coalesce($3, status), payment_status=coalesce($4, payment_status), updated_at=now() WHERE id=$1 AND business_id=$2 RETURNING *`,
+      [oid, biz, body.status ?? null, body.paymentStatus ?? null],
+    );
     if (!o) throw notFound();
-    if (o.customer_id) {
+    const changes: { status?: string; text: string }[] = [];
+    if (body.status && body.status !== before.status) changes.push({ status: body.status, text: ORDER_STATUS_TEXT[body.status] });
+    if (body.paymentStatus && body.paymentStatus !== before.payment_status) changes.push({ text: PAYMENT_STATUS_TEXT[body.paymentStatus] });
+    if (o.customer_id && changes.length) {
       const chatId = await getOrCreateDirect(biz, o.customer_id);
-      await postSystemMessage(chatId, biz, { type: 'order_status', orderId: o.id, number: Number(o.number), status, text: ORDER_STATUS_TEXT[status] }, 'business');
-      void pushToUsers([o.customer_id], { type: 'order', title: ORDER_STATUS_TEXT[status], body: `Bestellung #${o.number}`, chatId });
+      for (const ch of changes) {
+        await postSystemMessage(
+          chatId,
+          biz,
+          { type: 'order_status', orderId: o.id, number: Number(o.number), status: o.status, paymentStatus: o.payment_status, text: ch.text },
+          'business',
+        );
+        void pushToUsers([o.customer_id], { type: 'order', title: ch.text, body: `Bestellung #${o.number}`, chatId });
+      }
     }
+    toUser(biz, 'order:update', { orderId: o.id });
     return orderOut(o);
   });
 
