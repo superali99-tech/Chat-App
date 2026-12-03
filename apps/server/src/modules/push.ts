@@ -78,10 +78,14 @@ async function sendFcm(token: string, p: PushPayload): Promise<'ok' | 'invalid' 
     body: JSON.stringify({
       message: {
         token,
-        // data-only for calls so the app can show a full-screen incoming call UI
-        ...(p.type === 'call' ? {} : { notification: { title: p.title, body: p.body } }),
+        // the app (Capacitor) shows these as system notifications; channels are created by the app on start
+        notification: { title: p.title, body: p.body },
         data: Object.fromEntries(Object.entries({ type: p.type, chatId: p.chatId, callId: p.callId, url: p.url, title: p.title, body: p.body }).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])),
-        android: { priority: 'high', notification: p.type === 'call' ? undefined : { tag: p.tag, channel_id: p.type === 'message' ? 'messages' : 'default' } },
+        android: {
+          priority: 'high',
+          ...(p.type === 'call' ? { ttl: `${config.calls.ringTimeoutSec}s` } : {}),
+          notification: { tag: p.tag, channel_id: p.type === 'call' ? 'calls' : p.type === 'message' ? 'messages' : 'default' },
+        },
       },
     }),
   });

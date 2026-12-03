@@ -82,6 +82,7 @@ export function updateAppBadge() {
   const total = Object.values(useChats.getState().chats).reduce((n, c) => n + (c.me.mutedUntil && Date.parse(c.me.mutedUntil) > Date.now() ? 0 : c.unread || (c.me.markedUnread ? 1 : 0)), 0);
   const nav = navigator as any;
   if (nav.setAppBadge) (total ? nav.setAppBadge(total) : nav.clearAppBadge?.())?.catch?.(() => {});
+  (window as any).verdaDesktop?.setBadge?.(total);
   document.title = total ? `(${total}) Verda` : 'Verda';
 }
 

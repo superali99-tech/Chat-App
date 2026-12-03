@@ -1,0 +1,8 @@
+# HTTPS front for Verda ("tls" profile of infra/docker-compose.yml).
+# Certificates come from Let's Encrypt automatically; DOMAIN must resolve to this host (ports 80/443 open).
+# For a LAN without a public domain add `tls internal` inside the site block (devices must then trust Caddy's CA).
+{$DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	reverse_proxy web:80
+}

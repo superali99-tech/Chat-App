@@ -7,6 +7,18 @@ const list = (v: string | undefined) => (v ? v.split(',').map((s) => s.trim()).f
 
 const isProd = env.NODE_ENV === 'production';
 
+/**
+ * TRUST_PROXY: false | true (trust every hop – only if nothing can reach the server directly) | comma separated
+ * proxy addresses/CIDRs or presets (loopback, linklocal, uniquelocal). Decides which client IP the rate limits see:
+ * a too broad value lets clients pick their own IP with X-Forwarded-For. (Fastify ignores plain hop counts.)
+ */
+export function parseTrustProxy(v: string | undefined): boolean | string[] {
+  const s = (v ?? '').trim().toLowerCase();
+  if (!s || ['0', 'false', 'no', 'off'].includes(s)) return false;
+  if (['1', 'true', 'yes', 'on'].includes(s)) return true;
+  return list(s);
+}
+
 function secret(name: string): string {
   const v = env[name];
   if (v && v.length >= 32) return v;
@@ -26,8 +38,8 @@ export const config = {
   publicUrl: (env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
   /** public URL of this API (used for media URLs) */
   apiUrl: (env.API_URL ?? `http://localhost:${num(env.PORT, 4000)}`).replace(/\/$/, ''),
-  corsOrigins: list(env.CORS_ORIGINS).length ? list(env.CORS_ORIGINS) : ['http://localhost:5173', 'http://localhost:4173', 'capacitor://localhost', 'http://localhost', 'app://verda'],
-  trustProxy: bool(env.TRUST_PROXY, false),
+  corsOrigins: list(env.CORS_ORIGINS).length ? list(env.CORS_ORIGINS) : ['http://localhost:5173', 'http://localhost:4173', 'capacitor://localhost', 'https://localhost', 'http://localhost', 'app://verda'],
+  trustProxy: parseTrustProxy(env.TRUST_PROXY),
 
   databaseUrl: env.DATABASE_URL ?? 'postgres://verda:verda@localhost:5432/verda',
   redisUrl: env.REDIS_URL ?? 'redis://localhost:6379',

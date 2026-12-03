@@ -1,0 +1,53 @@
+{
+  "name": "@verda/desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Verda Desktop für Windows, macOS und Linux",
+  "author": "Verda",
+  "license": "UNLICENSED",
+  "main": "src/main.cjs",
+  "scripts": {
+    "dev": "VERDA_DEV_URL=http://localhost:5173 electron .",
+    "start": "node scripts/prepare-web.mjs && electron .",
+    "test": "node --test test/*.test.cjs",
+    "typecheck": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/serve.cjs",
+    "dist": "node scripts/prepare-web.mjs && electron-builder --publish never",
+    "dist:win": "node scripts/prepare-web.mjs && electron-builder --win --publish never",
+    "dist:mac": "node scripts/prepare-web.mjs && electron-builder --mac --publish never",
+    "dist:linux": "node scripts/prepare-web.mjs && electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "app.verda.desktop",
+    "productName": "Verda",
+    "copyright": "Verda",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["src/**/*", "web/**/*", "package.json"],
+    "asar": true,
+    "protocols": [{ "name": "Verda", "schemes": ["verda"] }],
+    "artifactName": "Verda-${version}-${os}-${arch}.${ext}",
+    "mac": {
+      "category": "public.app-category.social-networking",
+      "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }, { "target": "zip", "arch": ["arm64", "x64"] }],
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Verda benötigt die Kamera für Videoanrufe, Fotos und Videonachrichten.",
+        "NSMicrophoneUsageDescription": "Verda benötigt das Mikrofon für Anrufe und Sprachnachrichten.",
+        "NSScreenCaptureUsageDescription": "Verda benötigt die Bildschirmaufnahme, wenn du in Anrufen deinen Bildschirm teilst."
+      }
+    },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64", "arm64"] }] },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "deleteAppDataOnUninstall": false },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Network;InstantMessaging",
+      "maintainer": "Verda",
+      "desktop": { "entry": { "StartupWMClass": "Verda", "MimeType": "x-scheme-handler/verda;" } }
+    }
+  }
+}

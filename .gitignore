@@ -1,6 +1,8 @@
 node_modules
 dist
 build
+# electron-builder resources (icons, macOS entitlements) are sources, not build output
+!apps/desktop/build
 .env
 .env.*
 !.env.example
@@ -18,3 +20,5 @@ apps/mobile/ios
 dump.rdb
 apps/server/storage-test
 apps/server/storage-e2e
+apps/desktop/web
+apps/mobile/www

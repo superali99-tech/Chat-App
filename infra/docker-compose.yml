@@ -1,0 +1,134 @@
+# Verda – complete self-hosted deployment (API server, web app/PWA, PostgreSQL, Redis).
+#
+#   ./setup.sh                                   # creates infra/.env with random secrets
+#   docker compose up -d --build                 # http://localhost:8080
+#   docker compose --profile tls up -d --build   # HTTPS for DOMAIN (Let's Encrypt via Caddy)
+#   docker compose --profile turn up -d          # own TURN server for calls through strict NATs
+#
+# Configuration: infra/.env (see .env.example). Every variable of apps/server/.env.example can be set there.
+name: verda
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: verda
+      POSTGRES_DB: verda
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt – zuerst infra/setup.sh ausführen}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U verda -d verda"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "300", "10"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  server:
+    build:
+      context: ..
+      dockerfile: apps/server/Dockerfile
+    image: ${VERDA_IMAGE_PREFIX:-verda}-server:${VERDA_VERSION:-latest}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "4000"
+      DATABASE_URL: postgres://verda:${POSTGRES_PASSWORD}@postgres:5432/verda
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET fehlt – zuerst infra/setup.sh ausführen}
+      OTP_PEPPER: ${OTP_PEPPER:?OTP_PEPPER fehlt – zuerst infra/setup.sh ausführen}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      API_URL: ${API_URL:-${PUBLIC_URL:-http://localhost:8080}/api}
+      CORS_ORIGINS: ${CORS_ORIGINS:-${PUBLIC_URL:-http://localhost:8080},capacitor://localhost,https://localhost,http://localhost,app://verda}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-${DOMAIN:-localhost}}
+      WEBAUTHN_ORIGINS: ${WEBAUTHN_ORIGINS:-${PUBLIC_URL:-http://localhost:8080}}
+      # nginx (and Caddy) run in the private Docker network
+      TRUST_PROXY: ${TRUST_PROXY:-loopback,linklocal,uniquelocal}
+      STORAGE_DIR: /data/storage
+    volumes:
+      - storage:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: ${VERDA_IMAGE_PREFIX:-verda}-web:${VERDA_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: http://server:4000
+    ports:
+      # only this host by default: browsers need HTTPS (profile "tls") for camera, microphone and encryption on other devices
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:80"
+    depends_on:
+      server:
+        condition: service_healthy
+
+  # HTTPS with automatic Let's Encrypt certificates. DOMAIN must point to this host (ports 80 and 443 open).
+  caddy:
+    profiles: ["tls"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      - web
+
+  # TURN relay for calls (coturn). Uses the host network because it needs a UDP port range.
+  # Open 3478/udp+tcp and TURN_MIN_PORT–TURN_MAX_PORT/udp in the firewall and set TURN_URLS for the server.
+  coturn:
+    profiles: ["turn"]
+    image: coturn/coturn:4.7
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TURN_SECRET: ${TURN_SECRET:-}
+      TURN_REALM: ${DOMAIN:-localhost}
+      TURN_EXTERNAL_IP: ${TURN_EXTERNAL_IP:-}
+      TURN_MIN_PORT: ${TURN_MIN_PORT:-49160}
+      TURN_MAX_PORT: ${TURN_MAX_PORT:-49260}
+    volumes:
+      - ./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        [ -n "$$TURN_SECRET" ] || { echo "TURN_SECRET fehlt (infra/.env)"; exit 1; };
+        exec turnserver -c /etc/coturn/turnserver.conf
+        --static-auth-secret="$$TURN_SECRET" --realm="$$TURN_REALM"
+        --min-port="$$TURN_MIN_PORT" --max-port="$$TURN_MAX_PORT"
+        $${TURN_EXTERNAL_IP:+--external-ip="$$TURN_EXTERNAL_IP"}
+
+volumes:
+  pgdata:
+  redisdata:
+  storage:
+  caddydata:
+  caddyconfig:

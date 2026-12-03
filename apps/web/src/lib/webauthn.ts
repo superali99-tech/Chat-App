@@ -12,6 +12,10 @@ const bufToB64u = (b: ArrayBuffer | null) => {
 };
 
 export function passkeysSupported() {
+  // the desktop and mobile shells run on their own origins (app://verda, capacitor://localhost), which cannot
+  // match the server's WebAuthn RP ID: sign in there with phone number + code or by linking the device
+  const w = window as any;
+  if (w.verdaDesktop || w.Capacitor?.isNativePlatform?.()) return false;
   return typeof window.PublicKeyCredential !== 'undefined' && !!navigator.credentials;
 }
 

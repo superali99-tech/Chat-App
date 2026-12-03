@@ -4,6 +4,8 @@ import { useApp } from './store';
 
 export async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return null;
+  // the Android/iOS app ships its files itself and receives push through FCM/APNs
+  if ((window as any).Capacitor?.isNativePlatform?.()) return null;
   try {
     const reg = await navigator.serviceWorker.register('/sw.js');
     navigator.serviceWorker.addEventListener('message', (e) => {

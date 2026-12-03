@@ -9,9 +9,14 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * Environment: E2E_DATABASE_URL (default postgres://verda:verda@localhost:5432/verda_e2e),
  * E2E_REDIS_URL (default redis://localhost:6379/6).
+ *
+ * E2E_BASE_URL=http://localhost:8080 runs the same tests against an already running deployment
+ * (e.g. infra/docker-compose.yml) instead of starting servers. Its API server must accept test numbers
+ * and show test codes (NODE_ENV=development, SMS_PROVIDER=console) and list +99900777000001 in ADMIN_PHONES.
  */
 const API_PORT = Number(process.env.E2E_API_PORT ?? 4000);
 const WEB_PORT = 4173; // the web app talks to :4000 when served from :4173 (see src/lib/config.ts)
+const external = process.env.E2E_BASE_URL?.replace(/\/+$/, '');
 
 export default defineConfig({
   testDir: './e2e',
@@ -22,7 +27,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: `http://localhost:${WEB_PORT}`,
+    baseURL: external ?? `http://localhost:${WEB_PORT}`,
     locale: 'de-DE',
     timezoneId: 'Europe/Berlin',
     trace: 'off',
@@ -30,7 +35,7 @@ export default defineConfig({
     launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] },
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], locale: 'de-DE' } }],
-  webServer: [
+  webServer: external ? undefined : [
     {
       command: 'pnpm exec tsx src/index.ts',
       cwd: '../server',
