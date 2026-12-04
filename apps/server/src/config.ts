@@ -60,11 +60,15 @@ export const config = {
     twilioMessagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID ?? '',
     /** expose the code in the API response — only allowed outside production */
     exposeDevCode: !isProd && bool(env.SMS_DEV_EXPOSE_CODE, true),
-    /**
-     * Private servers without SMS ('console'): a number that has no account yet gets its code in the app.
-     * Logins to existing accounts still need the code from the log, so nobody can sign in as someone else.
-     */
+    /** Private servers without SMS ('console'): a number that has no account yet gets its code in the app. */
     showSignupCode: bool(env.SMS_SHOW_SIGNUP_CODE, false),
+    /**
+     * Private servers without SMS: logins to existing accounts get their code in the app too (on with
+     * SMS_SHOW_SIGNUP_CODE unless set). Then anyone who knows a number and the server can sign in to that account;
+     * only a two-step PIN still protects it. For trying Verda out: set SMS_SHOW_LOGIN_CODE=false, or set up SMS,
+     * before others use the server.
+     */
+    showLoginCode: bool(env.SMS_SHOW_LOGIN_CODE, bool(env.SMS_SHOW_SIGNUP_CODE, false)),
   },
 
   mail: {

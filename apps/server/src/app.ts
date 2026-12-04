@@ -109,6 +109,7 @@ export async function buildApp() {
       integrations: {
         sms: config.sms.provider,
         signupCodeInApp: config.sms.provider === 'console' && config.sms.showSignupCode,
+        loginCodeInApp: config.sms.provider === 'console' && config.sms.showLoginCode,
         ai: aiAvailable(),
         aiWebSearch: aiAvailable() && config.ai.webSearch,
         gifs: !!config.gif.giphyApiKey,

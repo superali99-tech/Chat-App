@@ -35,10 +35,14 @@ services:
         value: db
       - key: SMS_PROVIDER
         value: console
-      # Without SMS, a number that has no account yet sees its code in the app. Logins to existing accounts
-      # still need the code from the log, so nobody can sign in as someone else; anyone who knows the server's
+      # Without SMS, a number that has no account yet sees its code in the app; anyone who knows the server's
       # address can register a number that is not on it yet. Remove this once real SMS are set up.
       - key: SMS_SHOW_SIGNUP_CODE
+        value: "true"
+      # Logins to existing accounts see their code in the app as well (on with SMS_SHOW_SIGNUP_CODE unless set).
+      # Then anyone who knows a number can sign in to that account; only a two-step PIN still protects it.
+      # Set it to "false" (codes of existing accounts are then in the log), or set up SMS, before others use Verda.
+      - key: SMS_SHOW_LOGIN_CODE
         value: "true"
       - key: DB_POOL_MAX
         value: "10"

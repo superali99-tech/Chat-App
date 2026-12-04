@@ -225,9 +225,11 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
             </div>
             {cfg?.integrations?.sms === 'console' && (
               <p className="tiny muted" style={{ textAlign: 'center', marginTop: 10 }}>
-                {cfg.integrations.signupCodeInApp
-                  ? 'Dieser Server verschickt keine SMS: Neue Nummern sehen ihren Code direkt hier, bei bestehenden Konten steht er im Protokoll (Log) des Servers.'
-                  : 'Dieser Server verschickt keine SMS: Der Code steht im Protokoll (Log) des Servers.'}
+                {cfg.integrations.loginCodeInApp
+                  ? 'Dieser Server verschickt keine SMS: Dein Code wird dir direkt hier angezeigt.'
+                  : cfg.integrations.signupCodeInApp
+                    ? 'Dieser Server verschickt keine SMS: Neue Nummern sehen ihren Code direkt hier, bei bestehenden Konten steht er im Protokoll (Log) des Servers.'
+                    : 'Dieser Server verschickt keine SMS: Der Code steht im Protokoll (Log) des Servers.'}
               </p>
             )}
           </>

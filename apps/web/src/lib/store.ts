@@ -24,6 +24,8 @@ export interface ServerConfig {
     sms: string;
     /** no SMS: a number without an account gets its code shown in the app */
     signupCodeInApp?: boolean;
+    /** without SMS, logins to existing accounts see their code in the app as well */
+    loginCodeInApp?: boolean;
     ai: boolean;
     aiWebSearch: boolean;
     gifs: boolean;

@@ -201,6 +201,11 @@ describe('accounts', () => {
       } finally {
         await api(B.token, 'DELETE', '/me/two-step');
       }
+      // SMS_SHOW_LOGIN_CODE: every login sees its code in the app
+      Object.assign(config.sms, { showLoginCode: true });
+      expect((await api(null, 'POST', '/auth/otp/request', { phone: B.phone })).devCode).toMatch(/^\d{6}$/);
+      expect((await api(null, 'GET', '/config')).integrations.loginCodeInApp).toBe(true);
+      Object.assign(config.sms, { showLoginCode: false });
       Object.assign(config.sms, { showSignupCode: false });
       expect((await api(null, 'POST', '/auth/otp/request', { phone: fresh() })).devCode).toBeUndefined();
     } finally {
