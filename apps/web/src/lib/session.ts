@@ -104,6 +104,9 @@ export async function startSession(userId: string, opts: { steal?: boolean } = {
     useChats.getState().setChats(cachedChats);
     void loadPreviews(cachedChats.map((c) => c.id));
   }
+  // With a profile on the device the app opens at once and catches up in the background rather than
+  // waiting for the server, which can take long to answer (a sleeping free host needs up to a minute).
+  if (cachedMe?.displayName) useApp.getState().set({ phase: 'ready' });
 
   try {
     await ensureRegistered();

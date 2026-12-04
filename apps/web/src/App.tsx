@@ -13,6 +13,8 @@ import { isNativeApp } from './lib/config';
 const GuestCall = lazy(() => import('./features/calls/GuestCall'));
 const ResetPin = lazy(() => import('./features/auth/ResetPin'));
 
+let booted = false;
+
 function useThemeEffect() {
   const theme = useUi((s) => s.theme);
   const fontScale = useUi((s) => s.fontScale);
@@ -50,19 +52,30 @@ export default function App() {
   const [addingAccount, setAddingAccount] = useState(false);
   useThemeEffect();
 
+  // Once per page load. Not in the effect below: the router's navigate function changes with every
+  // page, and each run of that effect would restart the whole session (splash screen, reconnect).
   useEffect(() => {
+    if (booted) return;
+    booted = true;
     void boot();
+  }, []);
+
+  useEffect(() => {
     const h = (e: Event) => nav((e as CustomEvent).detail);
     window.addEventListener('verda:navigate', h);
+    return () => window.removeEventListener('verda:navigate', h);
+  }, [nav]);
+
+  useEffect(() => {
     const add = () => setAddingAccount(true);
     window.addEventListener('verda:add-account', add);
     const unlock = () => unlockAudio();
     window.addEventListener('pointerdown', unlock, { once: true });
     return () => {
-      window.removeEventListener('verda:navigate', h);
       window.removeEventListener('verda:add-account', add);
+      window.removeEventListener('pointerdown', unlock);
     };
-  }, [nav]);
+  }, []);
 
   useEffect(() => {
     if (phase === 'ready') setAddingAccount(false);
@@ -104,10 +117,11 @@ export default function App() {
   );
 }
 
+/** Continues the system's launch screen (logo in the middle); the spinner shows only when a start takes long. */
 function Splash() {
   return (
-    <div className="center" style={{ height: '100%', flexDirection: 'column', gap: 18 }}>
-      <img src="/logo.svg" alt="Verda" style={{ width: 84 }} />
+    <div className="splash">
+      <img src="/logo.svg" alt="Verda" />
       <Spinner />
     </div>
   );

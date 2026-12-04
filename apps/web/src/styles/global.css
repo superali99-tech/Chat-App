@@ -159,6 +159,10 @@ img, video { max-width: 100%; }
 .badge.dot { min-width: 10px; width: 10px; height: 10px; padding: 0; }
 .spinner { width: 22px; height: 22px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--brand) 25%, transparent); border-top-color: var(--brand); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.splash { position: relative; height: 100%; display: grid; place-items: center; }
+.splash img { width: 84px; }
+.splash .spinner { position: absolute; top: calc(50% + 78px); opacity: 0; animation: spin .8s linear infinite, fade-in .3s ease 1.2s forwards; }
+@keyframes fade-in { to { opacity: 1; } }
 .muted { color: var(--text-2); }
 .small { font-size: 13px; }
 .tiny { font-size: 12px; }
