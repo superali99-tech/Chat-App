@@ -59,10 +59,14 @@ export async function issueOtp(phone: string, purpose: 'login' | 'change_number'
     req.log.error({ err: sms.error }, 'sms delivery failed');
     throw badRequest('sms_failed', 'SMS konnte nicht gesendet werden');
   }
-  // without SMS the code is shown in the app: in development, and on private servers for new registrations only
-  const show =
-    sms.provider === 'console' &&
-    (config.sms.exposeDevCode || (config.sms.showSignupCode && purpose === 'login' && !(await one(`SELECT 1 FROM users WHERE phone=$1`, [phone]))));
+  // Without SMS the code is shown in the app: in development, and on private servers (SMS_SHOW_SIGNUP_CODE) for new
+  // registrations and for accounts with a two-step PIN, which still has to be entered (5 tries an hour). The code of
+  // any other account is only in the server's log, so nobody signs in to it by knowing the number.
+  let show = sms.provider === 'console' && config.sms.exposeDevCode;
+  if (sms.provider === 'console' && !show && config.sms.showSignupCode && purpose === 'login') {
+    const user = await one<{ pin: boolean }>(`SELECT two_step_pin_hash IS NOT NULL AS pin FROM users WHERE phone=$1`, [phone]);
+    show = !user || user.pin;
+  }
   return { ok: true, expiresIn: 600, ...(show ? { devCode: code } : {}) };
 }
 

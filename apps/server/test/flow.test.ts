@@ -180,7 +180,7 @@ describe('accounts', () => {
     expect(other.headers.get('access-control-allow-origin')).toBeNull();
   });
 
-  it('shows the code of a new registration in the app with SMS_SHOW_SIGNUP_CODE, never one for an existing account', async () => {
+  it('shows the code of a new registration in the app with SMS_SHOW_SIGNUP_CODE, for an existing account only behind its PIN', async () => {
     const { config } = await import('../src/config.js');
     const saved = { ...config.sms };
     const fresh = () => phoneNo(`3${randomInt(1e6, 1e7)}`);
@@ -189,6 +189,18 @@ describe('accounts', () => {
       expect((await api(null, 'POST', '/auth/otp/request', { phone: fresh() })).devCode).toMatch(/^\d{6}$/);
       expect((await api(null, 'POST', '/auth/otp/request', { phone: B.phone })).devCode).toBeUndefined();
       expect((await api(null, 'GET', '/config')).integrations.signupCodeInApp).toBe(true);
+      // with a two-step PIN the code is shown, and signing in still needs the PIN
+      await api(B.token, 'PUT', '/me/two-step', { pin: '482915' });
+      try {
+        const { devCode } = await api(null, 'POST', '/auth/otp/request', { phone: B.phone });
+        expect(devCode).toMatch(/^\d{6}$/);
+        const r = await api(null, 'POST', '/auth/otp/verify', { phone: B.phone, code: devCode, device: { name: 'Vitest', platform: 'web' } });
+        expect(r).toMatchObject({ step: 'pin' });
+        expect(r.accessToken).toBeUndefined();
+        await expect(api(null, 'POST', '/auth/pin/verify', { stepToken: r.stepToken, pin: '000000' })).rejects.toMatchObject({ status: 400 });
+      } finally {
+        await api(B.token, 'DELETE', '/me/two-step');
+      }
       Object.assign(config.sms, { showSignupCode: false });
       expect((await api(null, 'POST', '/auth/otp/request', { phone: fresh() })).devCode).toBeUndefined();
     } finally {
