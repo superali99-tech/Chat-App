@@ -31,8 +31,8 @@ export const config = {
   host: env.HOST ?? '0.0.0.0',
   /** public URL of the web client (links in invites, call links, QR codes) */
   publicUrl: (env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
-  /** public URL of this API (used for media URLs) */
-  apiUrl: (env.API_URL ?? `http://localhost:${num(env.PORT, 4000)}`).replace(/\/$/, ''),
+  /** public URL of this API (used for media URLs); on Render it defaults to the service's own URL */
+  apiUrl: (env.API_URL ?? env.RENDER_EXTERNAL_URL ?? `http://localhost:${num(env.PORT, 4000)}`).replace(/\/$/, ''),
   /** web client origins; the apps' fixed origins (APP_ORIGINS) are allowed in addition */
   corsOrigins: [...new Set([...(list(env.CORS_ORIGINS).length ? list(env.CORS_ORIGINS) : ['http://localhost:5173', 'http://localhost:4173', 'http://localhost']), ...APP_ORIGINS])],
   trustProxy: bool(env.TRUST_PROXY, false),
@@ -68,7 +68,8 @@ export const config = {
   },
 
   storage: {
-    driver: (env.STORAGE_DRIVER ?? 'local') as 'local' | 's3',
+    /** 'db' keeps media in PostgreSQL: for hosts without a persistent disk, such as free cloud plans */
+    driver: (env.STORAGE_DRIVER ?? 'local') as 'local' | 's3' | 'db',
     localDir: env.STORAGE_DIR ?? './storage',
     s3Endpoint: env.S3_ENDPOINT ?? '',
     s3Region: env.S3_REGION ?? 'us-east-1',
@@ -76,7 +77,8 @@ export const config = {
     s3AccessKey: env.S3_ACCESS_KEY ?? '',
     s3SecretKey: env.S3_SECRET_KEY ?? '',
     s3ForcePathStyle: bool(env.S3_FORCE_PATH_STYLE, true),
-    maxUploadBytes: num(env.MEDIA_MAX_BYTES, 256 * 1024 * 1024),
+    /** with 'db' every file passes through memory once, so the default is smaller there */
+    maxUploadBytes: num(env.MEDIA_MAX_BYTES, (env.STORAGE_DRIVER === 'db' ? 25 : 256) * 1024 * 1024),
     e2eeRetentionDays: num(env.MEDIA_RETENTION_DAYS, 30),
   },
 

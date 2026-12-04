@@ -1,0 +1,52 @@
+# Verda server on Render (render.com) in one step: API, PostgreSQL and a Redis-compatible Key Value store.
+# Deploy: https://render.com/deploy?repo=<URL of this repository>/tree/<branch>
+#
+# Everything runs on Render's free plans, which suit trying Verda out:
+# - the server sleeps after 15 minutes without requests; the next request wakes it, which takes up to a minute
+# - the free database expires after 30 days unless it is upgraded to a paid plan
+# - login codes are not sent by SMS: they appear in the server's log ("Verda-Code: …").
+#   For real SMS set SMS_PROVIDER=twilio and the TWILIO_* variables (apps/server/src/config.ts).
+# The app's server address is the service's URL, e.g. https://verda-server.onrender.com
+services:
+  - type: web
+    name: verda-server
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./apps/server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: verda-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: verda-keyvalue
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OTP_PEPPER
+        generateValue: true
+      # free instances lose their files on every restart: media are kept in the database
+      - key: STORAGE_DRIVER
+        value: db
+      - key: SMS_PROVIDER
+        value: console
+      - key: DB_POOL_MAX
+        value: "10"
+
+  - type: keyvalue
+    name: verda-keyvalue
+    plan: free
+    region: frankfurt
+    ipAllowList: [] # reachable from the server only
+
+databases:
+  - name: verda-db
+    plan: free
+    region: frankfurt
+    databaseName: verda
+    ipAllowList: [] # reachable from the server only

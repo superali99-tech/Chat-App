@@ -9,7 +9,7 @@ import { redis } from './lib/redis.js';
 async function main() {
   const app = await buildApp();
   if (process.env.AUTO_MIGRATE !== 'false') await migrate((m) => app.log.info(m));
-  if (config.sms.provider === 'console') app.log.warn('SMS_PROVIDER=console: verification codes are only written to the server log (development mode).');
+  if (config.sms.provider === 'console') app.log.warn(`SMS_PROVIDER=console: no SMS are sent, login codes appear in this log ("${config.appName}-Code").`);
   createGateway(app);
   const stopJobs = startJobs(app.log);
   await app.listen({ port: config.port, host: config.host });

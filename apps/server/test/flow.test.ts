@@ -6,7 +6,8 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { io as connect, type Socket } from 'socket.io-client';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 import * as C from '@verda/crypto';
 
 let base = '';
@@ -378,6 +379,43 @@ describe('status, channels and communities', () => {
     // only admins may post in the announcement group
     const r = await emit(B.socket, 'msg:send', { id: randomUUID(), chatId: c.announcementChatId, kind: 'group', payload: 'x', devices: [A.deviceId] });
     expect(r.error).toBe('admins_only');
+  });
+});
+
+describe('media', () => {
+  it('serves an encrypted upload unchanged, also in byte ranges', async () => {
+    const blob = randomBytes(70_000);
+    const form = new FormData();
+    form.append('file', new Blob([blob]), 'voice.bin');
+    const up = await fetch(`${base}/media/e2ee`, { method: 'POST', headers: { authorization: `Bearer ${A.token}` }, body: form });
+    expect(up.status).toBe(200);
+    const { id, size } = (await up.json()) as { id: string; size: number };
+    expect(size).toBe(blob.length);
+    expect(Buffer.from(await (await fetch(`${base}/media/${id}`)).arrayBuffer())).toEqual(blob);
+    const part = await fetch(`${base}/media/${id}`, { headers: { range: 'bytes=1000-1999' } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe(`bytes 1000-1999/${blob.length}`);
+    expect(Buffer.from(await part.arrayBuffer())).toEqual(blob.subarray(1000, 2000));
+    const tail = await fetch(`${base}/media/${id}`, { headers: { range: 'bytes=-100' } });
+    expect(Buffer.from(await tail.arrayBuffer())).toEqual(blob.subarray(-100));
+  });
+
+  it('keeps files in PostgreSQL with STORAGE_DRIVER=db', async () => {
+    const { DbStorage } = await import('../src/lib/storage.js');
+    const store = new DbStorage();
+    const read = async (r: { stream: Readable }) => Buffer.concat(await r.stream.toArray());
+    const key = `test/${randomUUID()}`;
+    const data = randomBytes(300_000); // spans several TOAST chunks
+    expect(await store.put(key, Readable.from([data.subarray(0, 100_000), data.subarray(100_000)]))).toBe(data.length);
+    expect(await read(await store.get(key))).toEqual(data);
+    const part = await store.get(key, { start: 150_000, end: 150_999 });
+    expect(part.size).toBe(data.length);
+    expect(await read(part)).toEqual(data.subarray(150_000, 151_000));
+    expect(await read(await store.get(key, { start: data.length - 10 }))).toEqual(data.subarray(-10));
+    await store.put(key, Buffer.from('ersetzt'));
+    expect((await store.get(key)).size).toBe(7);
+    await store.delete(key);
+    await expect(store.get(key)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });
 

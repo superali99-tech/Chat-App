@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+apps/mobile/android
+apps/server/storage*
+apps/web/test-results
+apps/web/playwright-report
+dump.rdb

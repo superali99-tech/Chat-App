@@ -7,6 +7,7 @@ import { S3Client, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand } fr
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { config } from '../config.js';
+import { one, q } from '../db.js';
 
 export interface Storage {
   put(key: string, body: Readable | Buffer, contentType: string): Promise<number>;
@@ -73,4 +74,43 @@ class S3Storage implements Storage {
   }
 }
 
-export const storage: Storage = config.storage.driver === 's3' ? new S3Storage() : new LocalStorage(path.resolve(config.storage.localDir));
+/**
+ * Media in PostgreSQL (STORAGE_DRIVER=db), for hosts without a persistent disk: on free cloud plans the file
+ * system starts empty after every restart. Meant for small servers, as each file passes through memory once.
+ */
+export class DbStorage implements Storage {
+  async put(key: string, body: Readable | Buffer) {
+    let data: Buffer;
+    if (Buffer.isBuffer(body)) data = body;
+    else {
+      const chunks: Buffer[] = [];
+      for await (const chunk of body) chunks.push(chunk as Buffer);
+      data = Buffer.concat(chunks);
+    }
+    await q(`INSERT INTO media_blobs (key, data) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET data = excluded.data, created_at = now()`, [key, data]);
+    return data.length;
+  }
+  async get(key: string, range?: { start: number; end?: number }) {
+    // substring() counts from 1; without an end the range runs to the last byte
+    const row = range
+      ? await one<{ size: number; data: Buffer }>(
+          `SELECT octet_length(data) AS size, substring(data FROM $2::int FOR coalesce($3::int, octet_length(data))) AS data FROM media_blobs WHERE key = $1`,
+          [key, range.start + 1, range.end === undefined ? null : range.end - range.start + 1],
+        )
+      : await one<{ size: number; data: Buffer }>(`SELECT octet_length(data) AS size, data FROM media_blobs WHERE key = $1`, [key]);
+    // the same error as a missing file of the local driver
+    if (!row) throw Object.assign(new Error(`no stored file ${key}`), { code: 'ENOENT' });
+    return { stream: Readable.from([row.data]), size: Number(row.size) };
+  }
+  async delete(key: string) {
+    await q(`DELETE FROM media_blobs WHERE key = $1`, [key]);
+  }
+}
+
+function createStorage(): Storage {
+  if (config.storage.driver === 's3') return new S3Storage();
+  if (config.storage.driver === 'db') return new DbStorage();
+  return new LocalStorage(path.resolve(config.storage.localDir));
+}
+
+export const storage: Storage = createStorage();

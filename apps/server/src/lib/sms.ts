@@ -8,7 +8,8 @@ export interface SmsResult {
 
 /**
  * SMS delivery. Configure SMS_PROVIDER=twilio with TWILIO_* variables for production.
- * The 'console' provider only logs the message and is meant for local development.
+ * The 'console' provider only logs the message: for development, or a small private server whose admin
+ * reads the codes in the log and passes them on.
  */
 export async function sendSms(to: string, body: string, log: (m: string) => void): Promise<SmsResult> {
   if (config.sms.provider === 'twilio') {
