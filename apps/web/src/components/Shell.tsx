@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { CircleDashed, MessageCircle, Phone, RefreshCw, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
+import { CircleDashed, Download, MessageCircle, Phone, RefreshCw, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
 import { useApp, useChats } from '../lib/store';
 import { Avatar, Spinner } from './ui';
 import { useT } from '../i18n';
@@ -8,7 +8,7 @@ import ChatList from '../features/chats/ChatList';
 import ChatView from '../features/chats/ChatView';
 import { CallLayer } from '../features/calls/CallLayer';
 import { updateAppBadge } from '../lib/notify';
-import { APP_VERSION } from '../lib/config';
+import { APP_VERSION, isNativeApp } from '../lib/config';
 import { featureOn } from '../lib/features';
 import { AnnouncementBanner } from './Announcements';
 
@@ -103,6 +103,9 @@ export default function Shell() {
   const isStaff = me && STAFF.includes(me.role);
 
   const updateAvailable = !!config?.latestVersion && newerVersion(config.latestVersion, APP_VERSION);
+  // reloading doesn't update an installed app: it gets the download from the update announcement instead
+  const nativeApp = isNativeApp();
+  const updateUrl = nativeApp ? config?.announcements?.find((a) => a.kind === 'update' && a.url)?.url : undefined;
 
   return (
     <div className={`shell${hasMain ? ' has-main' : ''}`}>
@@ -128,12 +131,18 @@ export default function Shell() {
       </nav>
 
       <section className="list-pane" aria-label="Liste">
-        {updateAvailable && (
+        {updateAvailable && !nativeApp && (
           <button className="banner info" style={{ width: '100%', border: 0, cursor: 'pointer' }} onClick={() => void reloadForUpdate()}>
             <RefreshCw size={16} /> Neue Version {config!.latestVersion} verfügbar – tippen zum Aktualisieren
           </button>
         )}
-        <AnnouncementBanner skipUpdates={updateAvailable} />
+        {updateAvailable && updateUrl && (
+          <a className="banner info" href={updateUrl} target="_blank" rel="noreferrer">
+            <Download size={16} /> Neue Version {config!.latestVersion} verfügbar – tippen zum Herunterladen
+          </a>
+        )}
+        {/* in the apps an update announcement without a download link stays visible with its text */}
+        <AnnouncementBanner skipUpdates={updateAvailable && (!nativeApp || !!updateUrl)} />
         {maintenance && (
           <div className="banner">
             <Wrench size={16} /> {maintenance.message || 'Wartungsarbeiten – einige Funktionen sind vorübergehend nicht verfügbar.'}

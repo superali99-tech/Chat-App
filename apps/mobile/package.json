@@ -1,0 +1,21 @@
+{
+  "name": "@verda/mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Android shell (Capacitor) around the Verda web client",
+  "scripts": {
+    "android:sync": "node scripts/android.mjs sync",
+    "android:apk": "node scripts/android.mjs apk",
+    "android:open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3",
+    "sharp": "^0.35.6"
+  }
+}

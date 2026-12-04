@@ -7,6 +7,13 @@ const list = (v: string | undefined) => (v ? v.split(',').map((s) => s.trim()).f
 
 const isProd = env.NODE_ENV === 'production';
 
+/**
+ * Origins the apps load their pages from: Capacitor on Android (https://localhost) and iOS, the desktop app.
+ * They are the same on every installation, so every server must allow them. The API authenticates with
+ * bearer tokens, not cookies, so a page on these origins gains nothing it couldn't do anyway.
+ */
+const APP_ORIGINS = ['https://localhost', 'capacitor://localhost', 'app://verda'];
+
 function secret(name: string): string {
   const v = env[name];
   if (v && v.length >= 32) return v;
@@ -26,7 +33,8 @@ export const config = {
   publicUrl: (env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
   /** public URL of this API (used for media URLs) */
   apiUrl: (env.API_URL ?? `http://localhost:${num(env.PORT, 4000)}`).replace(/\/$/, ''),
-  corsOrigins: list(env.CORS_ORIGINS).length ? list(env.CORS_ORIGINS) : ['http://localhost:5173', 'http://localhost:4173', 'capacitor://localhost', 'http://localhost', 'app://verda'],
+  /** web client origins; the apps' fixed origins (APP_ORIGINS) are allowed in addition */
+  corsOrigins: [...new Set([...(list(env.CORS_ORIGINS).length ? list(env.CORS_ORIGINS) : ['http://localhost:5173', 'http://localhost:4173', 'http://localhost']), ...APP_ORIGINS])],
   trustProxy: bool(env.TRUST_PROXY, false),
 
   databaseUrl: env.DATABASE_URL ?? 'postgres://verda:verda@localhost:5432/verda',

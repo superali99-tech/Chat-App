@@ -1,9 +1,11 @@
 /** Web Push (VAPID). Native shells (Capacitor/Electron) register FCM/APNs tokens through the same endpoint. */
 import { api } from './api';
+import { isNativeApp } from './config';
 import { useApp } from './store';
 
 export async function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) return null;
+  // The apps load their files locally and get no Web Push: neither the offline cache nor push handling applies there.
+  if (!('serviceWorker' in navigator) || isNativeApp()) return null;
   try {
     const reg = await navigator.serviceWorker.register('/sw.js');
     navigator.serviceWorker.addEventListener('message', (e) => {

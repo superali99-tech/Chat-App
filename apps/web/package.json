@@ -12,6 +12,8 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
     "@verda/crypto": "workspace:*",
     "idb": "^8.0.4",
     "jsqr": "^1.4.0",

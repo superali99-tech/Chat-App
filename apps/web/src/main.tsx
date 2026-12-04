@@ -6,8 +6,10 @@ import './styles/global.css';
 import './styles/app.css';
 import './styles/admin.css';
 import { registerServiceWorker } from './lib/push';
+import { isNativeApp } from './lib/config';
 
 void registerServiceWorker();
+if (isNativeApp()) void import('./lib/native').then((n) => n.initNativeApp());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

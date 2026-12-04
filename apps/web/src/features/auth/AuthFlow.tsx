@@ -4,7 +4,7 @@ import { generateDH, toB64 } from '@verda/crypto';
 import { api, ApiError, errorText } from '../../lib/api';
 import { COUNTRIES, flag, guessCountry } from '../../lib/countries';
 import { completeLogin } from '../../lib/session';
-import { apiBase, customServer, deviceName, serverPlatform, setCustomServer } from '../../lib/config';
+import { apiBase, customServer, deviceName, needsServerSetup, normalizeServer, serverPlatform, setCustomServer } from '../../lib/config';
 import { getPasskey, passkeysSupported } from '../../lib/webauthn';
 import { Modal, QR, Spinner } from '../../components/ui';
 import { useT } from '../../i18n';
@@ -72,6 +72,7 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
   const [error, setError] = useState('');
   const [resendIn, setResendIn] = useState(0);
   const [serverOpen, setServerOpen] = useState(false);
+  const serverMissing = useMemo(needsServerSetup, []);
   const cfg = useApp((s) => s.config);
   const dial = COUNTRIES.find((c) => c.iso === country)?.dial ?? '49';
   const device = useMemo(() => ({ name: deviceName(), platform: serverPlatform() }), []);
@@ -161,7 +162,14 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
           </button>
         )}
         <img className="logo" src="/logo.svg" alt="Verda" />
-        {step === 'phone' && (
+        {step === 'phone' && serverMissing && (
+          <>
+            <h1>{t('Willkommen bei Verda')}</h1>
+            <p className="lead">Verbinde die App zuerst mit deinem Verda-Server.</p>
+            <ServerSettings />
+          </>
+        )}
+        {step === 'phone' && !serverMissing && (
           <>
             <h1>{t('Willkommen bei Verda')}</h1>
             <p className="lead">Privat, sicher und Ende-zu-Ende-verschlüsselt. {t('Gib deine Telefonnummer ein')} – du erhältst einen Bestätigungscode per SMS.</p>
@@ -285,54 +293,88 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
           </>
         )}
         {step === 'link' && <LinkAsNewDevice />}
-        <p className="tiny muted" style={{ textAlign: 'center', marginTop: 18, display: 'flex', gap: 6, justifyContent: 'center', alignItems: 'center' }}>
-          <ShieldCheck size={14} /> Mit der Anmeldung akzeptierst du die Nutzungsbedingungen und Datenschutzhinweise.
+        {/* inline icon: in a flex row, wrapped text takes the full width and pushes the icon to the edge */}
+        <p className="tiny muted" style={{ textAlign: 'center', marginTop: 18 }}>
+          <ShieldCheck size={14} style={{ verticalAlign: '-2px' }} /> Mit der Anmeldung akzeptierst du die Nutzungsbedingungen und Datenschutzhinweise.
         </p>
       </div>
-      {serverOpen && <ServerDialog onClose={() => setServerOpen(false)} />}
+      {serverOpen && <ServerSettings onClose={() => setServerOpen(false)} />}
     </div>
   );
 }
 
-function ServerDialog({ onClose }: { onClose: () => void }) {
+/** Server address: a dialog on the web; in the apps, which have no server of their own, the first step until one is set. */
+function ServerSettings({ onClose }: { onClose?: () => void }) {
   const [url, setUrl] = useState(customServer() ?? '');
   const [status, setStatus] = useState('');
+  const required = needsServerSetup();
+  const fallback = window.__VERDA_CONFIG__?.apiUrl || apiBase();
+  const target = normalizeServer(url);
   const test = async () => {
     setStatus('Prüfe …');
     try {
-      const base = (url || apiBase()).replace(/\/+$/, '');
-      const r = await fetch(`${base}/health`);
+      const r = await fetch(`${target ?? fallback}/health`);
       setStatus(r.ok ? '✅ Server erreichbar' : `❌ Antwort ${r.status}`);
     } catch {
       setStatus('❌ Server nicht erreichbar');
     }
   };
-  return (
-    <Modal
-      title="Server-Adresse"
-      onClose={onClose}
-      footer={
-        <>
-          <button className="btn secondary" onClick={test}>
-            Testen
-          </button>
-          <button
-            className="btn"
-            onClick={() => {
-              setCustomServer(url.trim() || null);
-              location.reload();
-            }}
-          >
-            Speichern
-          </button>
-        </>
-      }
-    >
+  const buttons = (
+    <>
+      <button className="btn secondary" onClick={test} disabled={required && !target}>
+        Testen
+      </button>
+      <button
+        className="btn"
+        disabled={required && !target}
+        onClick={() => {
+          setCustomServer(target);
+          location.reload();
+        }}
+      >
+        Speichern
+      </button>
+    </>
+  );
+  const body = (
+    <>
       <p className="muted small" style={{ marginTop: 0 }}>
-        Für selbst gehostete Verda-Server. Leer lassen für den Standardserver ({window.__VERDA_CONFIG__?.apiUrl || apiBase()}).
+        {required
+          ? 'Adresse deines Verda-Servers, z. B. https://chat.example.com/api – oder 192.168.1.20:4000 für einen Server im eigenen Netz.'
+          : `Für selbst gehostete Verda-Server. Leer lassen für den Standardserver (${fallback}).`}
       </p>
-      <input className="input" placeholder="https://chat.example.com/api" value={url} onChange={(e) => setUrl(e.target.value)} />
+      <input
+        className="input"
+        type="url"
+        inputMode="url"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        placeholder="https://chat.example.com/api"
+        value={url}
+        onChange={(e) => {
+          setUrl(e.target.value);
+          setStatus('');
+        }}
+      />
+      {target?.startsWith('http://') && (
+        <p className="small muted">Unverschlüsselte Verbindung: Nachrichten bleiben Ende-zu-Ende-verschlüsselt, Anmeldung und Metadaten aber nicht. Nur im eigenen Netz verwenden.</p>
+      )}
       {status && <p className="small">{status}</p>}
+    </>
+  );
+  if (!onClose)
+    return (
+      <div className="col" style={{ gap: 10 }}>
+        {body}
+        <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+          {buttons}
+        </div>
+      </div>
+    );
+  return (
+    <Modal title="Server-Adresse" onClose={onClose} footer={buttons}>
+      {body}
     </Modal>
   );
 }

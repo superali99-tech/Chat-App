@@ -1,0 +1,11 @@
+{
+  "appId": "app.verda.messenger",
+  "appName": "Verda",
+  "webDir": "../web/dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

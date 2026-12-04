@@ -16,7 +16,7 @@ export function apiBase(): string {
   const { protocol, hostname, port, origin } = window.location;
   // Vite dev server / preview → API on :4000 of the same host
   if (port === '5173' || port === '4173') return `${protocol}//${hostname}:4000`;
-  // Capacitor / Electron shells are configured via runtime-config.js
+  // the apps serve their files themselves: without a server from runtime-config.js they ask for one (needsServerSetup)
   return `${origin}/api`;
 }
 
@@ -27,6 +27,30 @@ export function setCustomServer(url: string | null) {
 
 export function customServer(): string | null {
   return localStorage.getItem(SERVER_KEY);
+}
+
+/** Android/iOS app (Capacitor): files come from the app itself, the server from configuration or the user. */
+export function isNativeApp(): boolean {
+  const p = platform();
+  return p === 'android' || p === 'ios';
+}
+
+/** The apps have no server of their own: until one is set at build time or by the user, they ask for it first. */
+export function needsServerSetup(): boolean {
+  return isNativeApp() && !customServer() && !window.__VERDA_CONFIG__?.apiUrl;
+}
+
+/**
+ * Completes a typed server address: "chat.example.com/api" gets https, an IP address or a local name
+ * ("192.168.1.20:4000", "raspberrypi:4000", "server.local") gets http, as such servers rarely have a certificate.
+ */
+export function normalizeServer(input: string): string | null {
+  const v = input.trim().replace(/\/+$/, '');
+  if (!v) return null;
+  if (/^https?:\/\//i.test(v)) return v;
+  const host = v.split(/[/:]/)[0].toLowerCase();
+  const local = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || !host.includes('.') || host.endsWith('.local');
+  return `${local ? 'http' : 'https'}://${v}`;
 }
 
 /** Socket.IO endpoint derived from the API base (a path prefix like /api is kept: /api/socket.io). */

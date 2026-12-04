@@ -336,6 +336,7 @@ button.setting:hover { background: var(--bg-hover); }
 .toast.success { background: var(--brand-strong); }
 .banner { display: flex; align-items: center; gap: 10px; padding: 8px 14px; font-size: 13.5px; background: color-mix(in srgb, var(--warn) 18%, var(--bg-elev)); color: var(--text); }
 .banner.info { background: var(--brand-soft); }
+a.banner { text-decoration: none; }
 .banner.error { background: color-mix(in srgb, var(--danger) 16%, var(--bg-elev)); }
 
 /* emoji picker */

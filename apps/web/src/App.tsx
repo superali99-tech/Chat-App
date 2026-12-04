@@ -8,6 +8,7 @@ import ProfileSetup from './features/auth/ProfileSetup';
 import Shell from './components/Shell';
 import { AppLock, useAppLock } from './features/settings/AppLock';
 import { unlockAudio } from './lib/sound';
+import { isNativeApp } from './lib/config';
 
 const GuestCall = lazy(() => import('./features/calls/GuestCall'));
 const ResetPin = lazy(() => import('./features/auth/ResetPin'));
@@ -20,6 +21,7 @@ function useThemeEffect() {
       const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       document.querySelector('meta[name="theme-color"]:not([media])')?.setAttribute('content', dark ? '#0b1411' : '#0f8f5f');
+      if (isNativeApp()) void import('./lib/native').then((n) => n.setSystemBarStyle(dark));
     };
     apply();
     const mq = window.matchMedia('(prefers-color-scheme: dark)');

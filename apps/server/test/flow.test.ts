@@ -167,13 +167,16 @@ describe('accounts', () => {
     expect(cfg.integrations.ai).toBe(false);
   });
 
-  it('allows every API method in CORS preflights from the web origin', async () => {
-    for (const method of ['PUT', 'PATCH', 'DELETE']) {
-      const r = await fetch(`${base}/me`, { method: 'OPTIONS', headers: { origin: 'http://localhost:5173', 'access-control-request-method': method, 'access-control-request-headers': 'authorization,content-type' } });
-      expect(r.status).toBeLessThan(300);
-      expect(r.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
-      expect(r.headers.get('access-control-allow-methods')).toContain(method);
-    }
+  it('allows every API method in CORS preflights from the web origin and the Android app', async () => {
+    for (const origin of ['http://localhost:5173', 'https://localhost'])
+      for (const method of ['PUT', 'PATCH', 'DELETE']) {
+        const r = await fetch(`${base}/me`, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': method, 'access-control-request-headers': 'authorization,content-type' } });
+        expect(r.status).toBeLessThan(300);
+        expect(r.headers.get('access-control-allow-origin')).toBe(origin);
+        expect(r.headers.get('access-control-allow-methods')).toContain(method);
+      }
+    const other = await fetch(`${base}/me`, { method: 'OPTIONS', headers: { origin: 'https://evil.example', 'access-control-request-method': 'PATCH' } });
+    expect(other.headers.get('access-control-allow-origin')).toBeNull();
   });
 
   it('finds users by exact phone number', async () => {
