@@ -117,7 +117,7 @@ function MembersModal({ c, onClose, onChanged }: { c: Community; onClose: () => 
         <>
           {isAdmin && (
             <button className="list-item" onClick={() => setAdding([])}>
-              <div className="avatar center" style={{ width: 40, height: 40, borderRadius: '50%', background: 'var(--brand)', color: '#fff' }}>
+              <div className="avatar center" style={{ width: 40, height: 40, borderRadius: '50%', background: 'var(--grad)', color: '#fff' }}>
                 <UserPlus size={18} />
               </div>
               <div className="body">
@@ -349,7 +349,7 @@ export default function CommunityView() {
           <>
             <div className="section-title">Ankündigungen</div>
             <button className="list-item" onClick={() => (announcement.joined ? nav(`/chats/${announcement.chatId}`) : void joinGroup(announcement.chatId))}>
-              <div className="avatar center" style={{ width: 46, height: 46, borderRadius: 12, background: 'var(--brand)', color: '#fff' }}>
+              <div className="avatar center" style={{ width: 46, height: 46, borderRadius: 12, background: 'var(--grad)', color: '#fff' }}>
                 <Megaphone size={22} />
               </div>
               <div className="body">

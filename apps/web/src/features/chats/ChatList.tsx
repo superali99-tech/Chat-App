@@ -217,7 +217,7 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
           <EmptyState
             icon={<MessageSquarePlus size={40} />}
             title={archived ? 'Keine archivierten Chats' : filter === 'all' ? t('Keine Chats') : 'Keine Chats in diesem Filter'}
-            text={filter === 'all' && !archived ? 'Tippe auf das Stift-Symbol, um einen Chat mit einem Kontakt zu beginnen.' : undefined}
+            text={filter === 'all' && !archived ? 'Tippe auf das Sprechblasen-Symbol, um einen Chat mit einem Kontakt zu beginnen.' : undefined}
             action={!archived && filter === 'all' ? <button className="btn" onClick={() => setNewChat(true)}>{t('Starte einen Chat')}</button> : undefined}
           />
         )}
@@ -242,6 +242,11 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
           </>
         )}
       </div>
+      {!archived && !lockedView && (
+        <button className="fab" onClick={() => setNewChat(true)} aria-label={t('Neuer Chat')} title={t('Neuer Chat')}>
+          <MessageSquarePlus size={24} />
+        </button>
+      )}
       {menu.menu && (
         <Menu
           x={menu.menu.x}
@@ -354,7 +359,7 @@ function ChatRow({ chat, preview, active, onClick, onMenu }: { chat: ChatSummary
 
   return (
     <button className={`list-item${active ? ' active' : ''}`} onClick={onClick} {...lp} aria-label={`${title}${unread ? `, ${chat.unread} ungelesen` : ''}`}>
-      <Avatar name={title} url={avatarUrl} id={chat.type === 'group' ? chat.id : chat.peer?.id ?? chat.id} online={chat.type === 'direct' && !!presence?.online} />
+      <Avatar name={title} url={avatarUrl} id={chat.type === 'group' ? chat.id : chat.peer?.id ?? chat.id} size={52} online={chat.type === 'direct' && !!presence?.online} />
       <div className="body">
         <div className="line1">
           <span className="name">

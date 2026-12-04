@@ -218,7 +218,7 @@ export default function CallsTab() {
       <div className="pane-body scroll">
         {callLinks && (
           <button className="list-item" onClick={() => void createLink()}>
-            <div className="avatar center" style={{ width: 46, height: 46, background: 'var(--brand)', color: '#fff', borderRadius: '50%' }}>
+            <div className="avatar center" style={{ width: 46, height: 46, background: 'var(--grad)', color: '#fff', borderRadius: '50%' }}>
               <Link2 size={22} />
             </div>
             <div className="body">

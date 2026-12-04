@@ -11,6 +11,8 @@ export interface ServerConfig {
   announcements: { id: string; kind: string; title: string; body: string; version?: string; url?: string; createdAt: string }[];
   integrations: {
     sms: string;
+    /** no SMS: a number without an account gets its code shown in the app */
+    signupCodeInApp?: boolean;
     ai: boolean;
     aiWebSearch: boolean;
     gifs: boolean;

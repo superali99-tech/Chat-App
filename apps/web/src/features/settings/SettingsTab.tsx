@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Accessibility,
@@ -54,6 +54,44 @@ export const SECTIONS: { key: string; title: string; sub: string; icon: ReactNod
   { key: 'inbox', title: 'Mitteilungen', sub: 'Hinweise vom Verda-Team', icon: <Inbox size={21} />, words: 'mitteilungen hinweise' },
   { key: 'help', title: 'Hilfe und Feedback', sub: 'Support kontaktieren, Fehler melden, Rechtliches', icon: <HelpCircle size={21} />, words: 'hilfe support fehler feedback datenschutz impressum version' },
 ];
+
+/** Colour of each section's icon tile, as in phones' own settings. */
+const TINT: Record<string, string> = {
+  account: '#d97706',
+  privacy: '#6366f1',
+  security: '#059669',
+  ai: '#a855f7',
+  chats: '#16a34a',
+  notifications: '#ef4444',
+  storage: '#0284c7',
+  backups: '#3b82f6',
+  devices: '#0d9488',
+  accessibility: '#8b5cf6',
+  orders: '#ea580c',
+  starred: '#ca8a04',
+  broadcasts: '#ec4899',
+  contacts: '#0891b2',
+  family: '#f43f5e',
+  inbox: '#64748b',
+  help: '#0369a1',
+  business: '#0f766e',
+  admin: '#dc2626',
+};
+const tile = (key: string) => ({ '--tile': TINT[key] ?? 'var(--brand)', '--tile-fg': TINT[key] ? '#fff' : 'var(--on-brand)' }) as CSSProperties;
+
+/** Related sections share a card; a section missing here goes into the last one. */
+const GROUPS = [
+  ['account', 'privacy', 'security', 'ai'],
+  ['chats', 'notifications', 'storage', 'backups', 'devices', 'accessibility'],
+  ['orders', 'starred', 'broadcasts', 'contacts', 'family'],
+  ['inbox', 'help'],
+];
+const SECTION_GROUPS = GROUPS.map((_, i) =>
+  SECTIONS.filter((s) => {
+    const g = GROUPS.findIndex((keys) => keys.includes(s.key));
+    return (g < 0 ? GROUPS.length - 1 : g) === i;
+  }),
+);
 
 export default function SettingsTab() {
   const t = useT();
@@ -112,24 +150,28 @@ export default function SettingsTab() {
           </div>
         )}
 
-        <div className="settings-group">
-          {list.map((s) => (
-            <button key={s.key} className={`setting${active === s.key ? ' active' : ''}`} onClick={() => nav(`/settings/${s.key}`)}>
-              <span className="ic">{s.icon}</span>
-              <span className="txt">
-                <div>{t(s.title)}</div>
-                <div className="sub">{s.sub}</div>
-              </span>
-            </button>
-          ))}
-          {!list.length && <p className="muted small" style={{ padding: '8px 18px' }}>Keine passende Einstellung gefunden.</p>}
-        </div>
+        {(q ? [list] : SECTION_GROUPS).map((sections, i) => (
+          <div key={i} className="settings-group">
+            {sections.map((s) => (
+              <button key={s.key} className={`setting${active === s.key ? ' active' : ''}`} onClick={() => nav(`/settings/${s.key}`)}>
+                <span className="ic" style={tile(s.key)}>
+                  {s.icon}
+                </span>
+                <span className="txt">
+                  <div>{t(s.title)}</div>
+                  <div className="sub">{s.sub}</div>
+                </span>
+              </button>
+            ))}
+            {!sections.length && <p className="muted small" style={{ padding: '8px 18px' }}>Keine passende Einstellung gefunden.</p>}
+          </div>
+        ))}
 
         {!q && (
           <>
             <div className="settings-group">
               <button className={`setting${active === 'business' ? ' active' : ''}`} onClick={() => nav('/business')}>
-                <span className="ic">
+                <span className="ic" style={tile('business')}>
                   <Briefcase size={21} />
                 </span>
                 <span className="txt">
@@ -139,7 +181,7 @@ export default function SettingsTab() {
               </button>
               {me && STAFF.includes(me.role) && (
                 <button className={`setting${active === 'admin' ? ' active' : ''}`} onClick={() => nav('/admin')}>
-                  <span className="ic">
+                  <span className="ic" style={tile('admin')}>
                     <Shield size={21} />
                   </span>
                   <span className="txt">
@@ -163,7 +205,7 @@ export default function SettingsTab() {
               ))}
               {accounts.length < 5 && (
                 <button className="setting" onClick={() => window.dispatchEvent(new Event('verda:add-account'))}>
-                  <span className="ic">
+                  <span className="ic" style={tile('add')}>
                     <Plus size={21} />
                   </span>
                   <span className="txt">

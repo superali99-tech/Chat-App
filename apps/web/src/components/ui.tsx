@@ -14,7 +14,7 @@ export function Avatar({ name, url, id, size = 46, online, ring, onClick }: { na
   useEffect(() => setBroken(false), [src]);
   return (
     <div className="avatar-wrap" onClick={onClick} style={{ cursor: onClick ? 'pointer' : undefined }}>
-      <div className={`avatar${ring ? ` ring${ring === 'seen' ? ' seen' : ''}` : ''}`} style={{ width: size, height: size, background: colorFor(id ?? name), fontSize: size * 0.38 }} aria-hidden>
+      <div className={`avatar${ring ? ` ring${ring === 'seen' ? ' seen' : ''}` : ''}`} style={{ width: size, height: size, backgroundColor: colorFor(id ?? name), fontSize: size * 0.38 }} aria-hidden>
         {src && !broken ? <img src={src} alt="" onError={() => setBroken(true)} loading="lazy" /> : initials(name)}
       </div>
       {online && <span className="online-dot" />}

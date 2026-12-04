@@ -174,7 +174,7 @@ export default function CommunitiesTab() {
       </div>
       <div className="pane-body scroll">
         <button className="list-item" onClick={() => setCreate(true)}>
-          <div className="avatar center" style={{ width: 46, height: 46, borderRadius: 12, background: 'var(--brand)', color: '#fff' }}>
+          <div className="avatar center" style={{ width: 46, height: 46, borderRadius: 12, background: 'var(--grad)', color: '#fff' }}>
             <Users size={22} />
           </div>
           <div className="body">

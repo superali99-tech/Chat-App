@@ -203,7 +203,7 @@ export function BroadcastsSection() {
   return (
     <div className="settings-page">
       <button className="list-item" onClick={() => setEdit('new')}>
-        <div className="avatar center" style={{ width: 46, height: 46, borderRadius: '50%', background: 'var(--brand)', color: '#fff' }}>
+        <div className="avatar center" style={{ width: 46, height: 46, borderRadius: '50%', background: 'var(--grad)', color: '#fff' }}>
           <Plus size={22} />
         </div>
         <div className="body">

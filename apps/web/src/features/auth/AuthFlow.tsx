@@ -225,7 +225,9 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
             </div>
             {cfg?.integrations?.sms === 'console' && (
               <p className="tiny muted" style={{ textAlign: 'center', marginTop: 10 }}>
-                ⚙️ Entwicklungsmodus: SMS-Versand ist nicht konfiguriert (SMS_PROVIDER=console). Der Code wird im Server-Log und hier angezeigt.
+                {cfg.integrations.signupCodeInApp
+                  ? 'Dieser Server verschickt keine SMS: Neue Nummern sehen ihren Code direkt hier, bei bestehenden Konten steht er im Protokoll (Log) des Servers.'
+                  : 'Dieser Server verschickt keine SMS: Der Code steht im Protokoll (Log) des Servers.'}
               </p>
             )}
           </>
@@ -234,11 +236,24 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
           <>
             <h1>{t('Bestätigungscode')}</h1>
             <p className="lead">
-              Wir haben einen 6-stelligen Code an <b>{normalized}</b> gesendet.
+              {devCode ? (
+                <>
+                  Gib den Code für <b>{normalized}</b> ein.
+                </>
+              ) : cfg?.integrations?.sms === 'console' ? (
+                <>
+                  Dieser Server verschickt keine SMS: Den Code für <b>{normalized}</b> findest du im Protokoll (Log) des Servers.
+                </>
+              ) : (
+                <>
+                  Wir haben einen 6-stelligen Code an <b>{normalized}</b> gesendet.
+                </>
+              )}
             </p>
             {devCode && (
-              <div className="notice" style={{ marginBottom: 12 }}>
-                Testcode (nur Entwicklungsserver): <b style={{ letterSpacing: 2 }}>{devCode}</b>
+              <div className="notice code-notice" style={{ marginBottom: 12 }}>
+                <span>Dein Code</span>
+                <b>{devCode}</b>
               </div>
             )}
             <OtpInput
