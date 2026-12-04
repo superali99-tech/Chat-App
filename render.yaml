@@ -46,22 +46,20 @@ services:
       # to the newest GitHub release of this repository (apps/server/src/lib/appRelease.ts). Empty: no update notice.
       - key: APP_UPDATE_MANIFEST_URL
         value: https://github.com/superali99-tech/Chat-App/releases/latest/download/release.json
-      # Verda Plus: the free trial and admin-granted Plus work without anything else. Paying for it needs a Stripe
-      # account; add these in the service's Environment settings (secret, so not in this file):
-      #   STRIPE_SECRET_KEY      secret API key (sk_live_… or sk_test_…)
-      #   STRIPE_PLUS_PRICE_ID   the monthly price of the Plus product (price_…)
-      #   STRIPE_WEBHOOK_SECRET  signing secret of a webhook to https://<server>/plus/stripe/webhook
-      #                          (events: checkout.session.completed, customer.subscription.*, invoice.paid)
-      - key: PLUS_PRICE_LABEL
-        value: "2,49 €"
-      # Verda Business: a one-time setup fee before a business account goes live (BUSINESS_FEE_ENABLED=false turns
-      # it off). Card payment uses the same Stripe account and webhook as Plus (add the webhook event
-      # checkout.session.async_payment_succeeded too); without Stripe an admin activates the account after a bank
-      # transfer (Administration → Nutzer → Business freischalten).
+      # Payments (Verda Plus and the business setup fee) need one thing: the secret key of a Stripe account. Add it in
+      # the service's Environment settings (it is secret, so not in this file):
+      #   STRIPE_SECRET_KEY      sk_live_… (or sk_test_… to try it out with Stripe's test cards)
+      # Optional: STRIPE_WEBHOOK_SECRET, the signing secret of a webhook to https://<server>/plus/stripe/webhook
+      # (events: checkout.session.completed, checkout.session.async_payment_succeeded, customer.subscription.*,
+      # invoice.paid). Without it, payments are looked up at Stripe when the app asks.
+      # Without Stripe, Plus works as a free trial or an admin's gift, and an admin activates business accounts after
+      # a bank transfer (Administration → Nutzer → Business freischalten).
+      # Verda Plus: the monthly price in cents (shown as "2,49 €")
+      - key: PLUS_PRICE_CENTS
+        value: "249"
+      # Verda Business: the one-time setup fee in cents (shown as "30 €"); BUSINESS_FEE_ENABLED=false turns it off
       - key: BUSINESS_FEE_CENTS
         value: "3000"
-      - key: BUSINESS_FEE_LABEL
-        value: "30 €"
 
   - type: keyvalue
     name: verda-keyvalue

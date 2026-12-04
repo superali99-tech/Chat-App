@@ -173,7 +173,7 @@ export async function suspendBusiness(userId: string) {
 }
 
 async function stripeApi(path: string, params?: Record<string, string>, method: 'GET' | 'POST' = 'POST') {
-  const res = await fetch(`https://api.stripe.com/v1/${path}`, {
+  const res = await fetch(`${config.stripe.apiUrl}/v1/${path}`, {
     method,
     headers: { Authorization: `Bearer ${config.stripe.secretKey}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: params ? new URLSearchParams(params) : undefined,
@@ -328,7 +328,7 @@ export default async function businessRoutes(app: FastifyInstance) {
       'line_items[0][price_data][product_data][name]': `${config.appName} Business – Einrichtungsgebühr`,
       'line_items[0][price_data][product_data][description]': 'Einmalige Freischaltung des Business-Kontos',
       'line_items[0][quantity]': '1',
-      success_url: `${done}?ok=1&kind=business`,
+      success_url: `${done}?ok=1&kind=business&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${done}?ok=0&kind=business`,
       client_reference_id: me,
       'metadata[kind]': 'business_fee',

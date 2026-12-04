@@ -14,6 +14,7 @@ import {
   subscribePlus,
   useAccent,
   usePlus,
+  usePlusCheckout,
   usePlusUpsell,
   useQuickReactions,
   type PlusReason,
@@ -99,6 +100,7 @@ export function PlusSection() {
   const { offered, active, state, offer, hidden } = usePlus();
   const [busy, setBusy] = useState<null | 'trial' | 'pay' | 'renew'>(null);
   const [welcome, setWelcome] = useState(false);
+  const { waiting, welcome: paid } = usePlusCheckout();
   const [modal, setModal] = useState<null | 'accent' | 'reactions'>(null);
   const features = useFeatures({ accent: () => setModal('accent'), reactions: () => setModal('reactions') });
 
@@ -118,7 +120,8 @@ export function PlusSection() {
   };
   const pay = async () => {
     setBusy('pay');
-    if (await subscribePlus()) toast('Die Zahlungsseite wurde im Browser geöffnet. Nach dem Bezahlen ist Plus hier sofort aktiv.');
+    // once the payment page is open, "Warte auf deine Zahlung …" shows under the buttons
+    if ((await subscribePlus()) === 'active') setWelcome(true);
     setBusy(null);
   };
   const renewal = async (renew: boolean) => {
@@ -173,7 +176,12 @@ export function PlusSection() {
             <div className="setting">
               <span className="txt">
                 <div>Plus nach dem Test behalten</div>
-                <div className="sub">{offer.price} pro Monat · jederzeit kündbar</div>
+                <div className="sub">
+                  {waiting
+                    ? 'Warte auf deine Zahlung …'
+                    : // the server lets the first payment wait for the end of the trial when that is two days or more away
+                      `${state.until && new Date(state.until).getTime() > Date.now() + 49 * 3_600_000 ? `Ab ${fmtDate(state.until)} ` : ''}${offer.price} pro Monat · jederzeit kündbar`}
+                </div>
               </span>
               <button className="btn small gold" disabled={!!busy} onClick={() => void pay()}>
                 {busy === 'pay' ? <Spinner size={14} /> : 'Abonnieren'}
@@ -215,17 +223,30 @@ export function PlusSection() {
             </button>
           )}
           {!state.trialAvailable && !offer.payments && (
-            <button className="btn gold large block" disabled>
-              Bald zum Abonnieren verfügbar
+            <button className="btn large block unavailable" disabled>
+              <Crown size={19} strokeWidth={2.4} /> Abonnieren
             </button>
           )}
-          <div className="fine">
-            {state.trialAvailable ? 'Ohne Zahlungsmittel · endet automatisch' : offer.payments ? `${offer.price} pro Monat · jederzeit kündbar` : 'Abos können auf diesem Server noch nicht abgeschlossen werden.'}
-          </div>
+          {waiting ? (
+            <div className="fine plus-waiting">
+              <Spinner size={14} /> Warte auf deine Zahlung … Sobald sie da ist, ist Plus hier sofort aktiv.
+            </div>
+          ) : (
+            <div className="fine">
+              {state.trialAvailable ? 'Ohne Zahlungsmittel · endet automatisch' : offer.payments ? `${offer.price} pro Monat · jederzeit kündbar` : 'Bezahlen ist auf diesem Server noch nicht eingerichtet.'}
+            </div>
+          )}
         </div>
       )}
 
-      {welcome && <PlusWelcome onClose={() => setWelcome(false)} />}
+      {(welcome || paid) && (
+        <PlusWelcome
+          onClose={() => {
+            setWelcome(false);
+            usePlusCheckout.setState({ welcome: false });
+          }}
+        />
+      )}
       {modal === 'accent' && <AccentModal onClose={() => setModal(null)} />}
       {modal === 'reactions' && <ReactionsModal onClose={() => setModal(null)} />}
     </div>
@@ -253,7 +274,7 @@ function PlusHero({ text, children }: { text: string; children?: ReactNode }) {
   );
 }
 
-/** While the server does not offer Plus yet (it still needs its update): what Plus brings, and that it is coming. */
+/** While the server does not offer Plus yet (it still needs its update): what Plus brings, and what it waits for. */
 function PlusPreview({ features }: { features: Feature[] }) {
   return (
     <div className="plus-page">
@@ -272,10 +293,10 @@ function PlusPreview({ features }: { features: Feature[] }) {
         ))}
       </div>
       <div className="plus-cta">
-        <button className="btn gold large block" disabled>
-          <Crown size={19} strokeWidth={2.4} /> Bald verfügbar
+        <button className="btn large block unavailable" disabled>
+          <Crown size={19} strokeWidth={2.4} /> Wartet auf das Server-Update
         </button>
-        <div className="fine">Verda Plus wird auf deinem Verda-Server noch eingerichtet. Danach kannst du es hier kostenlos testen.</div>
+        <div className="fine">Verda Plus ist fertig eingebaut. Sobald dein Verda-Server aktualisiert ist, kannst du es hier testen und abonnieren.</div>
       </div>
     </div>
   );
@@ -328,7 +349,7 @@ export function SubscriptionsSection() {
             </span>
             <span className="txt">
               <div>Verda Plus</div>
-              <div className="sub">Bald verfügbar</div>
+              <div className="sub">Wartet auf das Server-Update</div>
             </span>
             <ChevronRight size={18} className="muted" />
           </button>
@@ -378,7 +399,7 @@ export function PlusPromo() {
           <div className="t">Verda Plus</div>
           <div className="s">Premium-Sticker, App-Farben und mehr</div>
         </span>
-        <span className="pill">Bald</span>
+        <span className="pill">Neu</span>
       </button>
     );
   return (

@@ -17,6 +17,7 @@ export default defineConfig({
       LOG_LEVEL: 'warn',
       ANTHROPIC_API_KEY: '',
       GIPHY_API_KEY: '',
+      APP_UPDATE_MANIFEST_URL: '',
     },
   },
 });

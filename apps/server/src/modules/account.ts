@@ -12,6 +12,7 @@ import { toUser, toDevice } from '../realtime/io.js';
 import { redis } from '../lib/redis.js';
 import { notifyDevicesChanged } from './keys.js';
 import { plusState } from '../lib/plus.js';
+import { syncPlus } from './plus.js';
 
 export async function meResponse(userId: string) {
   const u = await one(
@@ -66,7 +67,11 @@ export async function meResponse(userId: string) {
 export default async function accountRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAuth);
 
-  app.get('/me', { config: { summary: 'Own account, privacy and synced settings' } }, async (req) => meResponse(req.auth!.sub));
+  app.get('/me', { config: { summary: 'Own account, privacy and synced settings' } }, async (req) => {
+    // a Plus payment or renewal that Stripe's webhook has not brought (yet): the devices hear of it when it is in
+    void syncPlus(req.auth!.sub).catch(() => {});
+    return meResponse(req.auth!.sub);
+  });
 
   app.patch('/me', { config: { summary: 'Update profile' } }, async (req) => {
     const body = parse(

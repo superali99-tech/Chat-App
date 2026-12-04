@@ -4,6 +4,10 @@ const env = process.env;
 const bool = (v: string | undefined, d = false) => (v === undefined ? d : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase()));
 const num = (v: string | undefined, d: number) => (v === undefined || v === '' ? d : Number(v));
 const list = (v: string | undefined) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
+/** an amount in cents as the app shows it: 249 → "2,49 €", 3000 → "30 €" */
+const euro = (cents: number) => `${Math.floor(cents / 100)}${cents % 100 ? ',' + String(cents % 100).padStart(2, '0') : ''} €`;
+const plusPriceCents = num(env.PLUS_PRICE_CENTS, 249);
+const businessFeeCents = num(env.BUSINESS_FEE_CENTS, 3000);
 
 const isProd = env.NODE_ENV === 'production';
 
@@ -134,6 +138,8 @@ export const config = {
   stripe: {
     secretKey: env.STRIPE_SECRET_KEY ?? '',
     webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? '',
+    /** Stripe's API; the tests point it at a stand-in */
+    apiUrl: env.STRIPE_API_URL || 'https://api.stripe.com',
   },
 
   /** Verda Plus subscription */
@@ -141,9 +147,11 @@ export const config = {
     enabled: bool(env.PLUS_ENABLED, true),
     /** free trial for accounts that never had one; 0 turns the trial off */
     trialDays: num(env.PLUS_TRIAL_DAYS, 30),
-    /** price as shown in the app, e.g. "2,49 €"; the amount charged is the Stripe price below */
-    priceLabel: env.PLUS_PRICE_LABEL ?? '2,49 €',
-    /** Stripe price (recurring, monthly) of the subscription; with STRIPE_SECRET_KEY it enables paying in the app */
+    /** the monthly price in cents (EUR); paying needs only STRIPE_SECRET_KEY */
+    priceCents: plusPriceCents,
+    /** the price as shown in the app; by default made from the amount */
+    priceLabel: env.PLUS_PRICE_LABEL || euro(plusPriceCents),
+    /** optional: a recurring monthly price set up in Stripe (price_…), used instead of the amount above */
     stripePriceId: env.STRIPE_PLUS_PRICE_ID ?? '',
   },
 
@@ -152,14 +160,17 @@ export const config = {
     /** false makes business accounts free again (they are active at once) */
     feeEnabled: bool(env.BUSINESS_FEE_ENABLED, true),
     /** the amount charged, in cents (EUR) */
-    feeCents: num(env.BUSINESS_FEE_CENTS, 3000),
+    feeCents: businessFeeCents,
     /** the amount as shown in the app */
-    feeLabel: env.BUSINESS_FEE_LABEL ?? '30 €',
+    feeLabel: env.BUSINESS_FEE_LABEL || euro(businessFeeCents),
   },
 
-  /** where the Android app learns about new versions: URL of a release.json (format in lib/appRelease.ts) */
+  /**
+   * where the Android app learns about new versions: URL of a release.json (format in lib/appRelease.ts). By default
+   * the one attached to the newest GitHub release of this app; set APP_UPDATE_MANIFEST_URL empty to turn it off.
+   */
   appUpdate: {
-    manifestUrl: env.APP_UPDATE_MANIFEST_URL ?? '',
+    manifestUrl: env.APP_UPDATE_MANIFEST_URL ?? 'https://github.com/superali99-tech/Chat-App/releases/latest/download/release.json',
   },
 
   admin: {

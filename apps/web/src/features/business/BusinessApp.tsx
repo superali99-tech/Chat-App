@@ -86,7 +86,7 @@ export default function BusinessApp() {
     setProfile(next);
   }, [state.data]);
   useEffect(() => on('ws:me:update', reload), [reload]);
-  const fee: BusinessFee = state.data?.fee ?? { required: false, cents: 0, label: '', payments: false };
+  const fee: BusinessFee = state.data?.fee ?? { required: false, cents: 0, label: '', payments: false, outdated: !!state.data };
   const legalForms = state.data?.legalForms ?? LEGAL_FORMS;
 
   const header = (

@@ -49,6 +49,8 @@ export interface BusinessFee {
   label: string;
   /** paying by card in the app (Stripe) is set up on this server */
   payments: boolean;
+  /** (app only) the server predates the setup with tax details and the fee: it needs its update first */
+  outdated?: boolean;
 }
 
 /** what customers see (GET /business/:id/profile) */

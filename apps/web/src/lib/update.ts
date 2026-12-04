@@ -72,6 +72,11 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.2.2': [
+    'Verda Plus abonnieren: Direkt in der App bezahlen – Plus ist sofort nach der Zahlung aktiv.',
+    'Business-Konto: Die einmalige Gebühr per Karte bezahlen, danach ist alles sofort freigeschaltet.',
+    'Klarer: Braucht dein Verda-Server ein Update, sagt die App das jetzt deutlich.',
+  ],
   '1.2.1': [
     'Verda Plus: Jetzt immer in den Einstellungen – mit allen Vorteilen und deinen Abos auf einen Blick.',
     'Stabiler: Hakt ein Bildschirm, lädt er auf Tippen neu, statt die ganze App anzuhalten.',

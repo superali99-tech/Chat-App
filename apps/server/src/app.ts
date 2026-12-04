@@ -100,7 +100,7 @@ export async function buildApp() {
         enabled: config.plus.enabled,
         price: config.plus.priceLabel,
         trialDays: config.plus.trialDays,
-        payments: !!config.stripe.secretKey && !!config.plus.stripePriceId,
+        payments: !!config.stripe.secretKey,
       },
       publicUrl: config.publicUrl,
       maintenance: await maintenanceState(),

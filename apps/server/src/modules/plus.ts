@@ -1,7 +1,9 @@
 /**
- * Verda Plus subscription: status, free trial, paying with Stripe Checkout and Stripe's webhook.
- * Paying needs STRIPE_SECRET_KEY, STRIPE_PLUS_PRICE_ID and (for renewals and cancellations) STRIPE_WEBHOOK_SECRET.
- * Without them the free trial still works, and admins can grant Plus in the admin console.
+ * Verda Plus subscription: status, free trial, paying with Stripe Checkout, and Stripe's webhook.
+ * Paying needs only STRIPE_SECRET_KEY: the price is PLUS_PRICE_CENTS a month (or a Stripe price, STRIPE_PLUS_PRICE_ID).
+ * Payments, renewals and cancellations are looked up at Stripe when the app asks for the account, so the webhook
+ * (STRIPE_WEBHOOK_SECRET) is optional; with it they arrive at once. Without Stripe the free trial still works, and
+ * admins can grant Plus in the admin console.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
@@ -11,12 +13,13 @@ import { badRequest, conflict, forbidden, unavailable } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
 import { PLUS_COLUMNS, plusState, setPlus, type PlusRow } from '../lib/plus.js';
 import { rateLimited } from '../lib/redis.js';
+import { toUser } from '../realtime/io.js';
 import { applyBusinessCheckout } from './business.js';
 
-const paymentsReady = () => !!config.stripe.secretKey && !!config.plus.stripePriceId;
+const paymentsReady = () => config.plus.enabled && !!config.stripe.secretKey;
 
 async function stripe(path: string, params?: Record<string, string>, method: 'GET' | 'POST' = 'POST') {
-  const res = await fetch(`https://api.stripe.com/v1/${path}`, {
+  const res = await fetch(`${config.stripe.apiUrl}/v1/${path}`, {
     method,
     headers: { Authorization: `Bearer ${config.stripe.secretKey}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: params ? new URLSearchParams(params) : undefined,
@@ -27,11 +30,10 @@ async function stripe(path: string, params?: Record<string, string>, method: 'GE
   return data;
 }
 
+type StripeRow = PlusRow & { stripe_subscription_id: string | null; stripe_customer_id: string | null; stripe_checkout_id: string | null };
+
 async function plusRow(userId: string) {
-  return one<PlusRow & { stripe_subscription_id: string | null; stripe_customer_id: string | null }>(
-    `SELECT ${PLUS_COLUMNS}, stripe_subscription_id, stripe_customer_id FROM users WHERE id=$1`,
-    [userId],
-  );
+  return one<StripeRow>(`SELECT ${PLUS_COLUMNS}, stripe_subscription_id, stripe_customer_id, stripe_checkout_id FROM users WHERE id=$1`, [userId]);
 }
 
 async function statusFor(userId: string) {
@@ -46,22 +48,59 @@ async function statusFor(userId: string) {
   };
 }
 
-/** Applies a Stripe subscription to its user: Plus until the end of the paid period. */
+const idOf = (x: any): string | null => (typeof x === 'string' ? x : x?.id ?? null);
+
+/** Applies a Stripe subscription to its user: Plus until the end of the paid period, or the end of Plus. */
 async function applySubscription(sub: any, userIdHint?: string | null) {
   const user =
-    (userIdHint && (await one<{ id: string }>(`SELECT id FROM users WHERE id=$1`, [userIdHint]))) ||
-    (sub.metadata?.userId && (await one<{ id: string }>(`SELECT id FROM users WHERE id=$1`, [sub.metadata.userId]))) ||
-    (await one<{ id: string }>(`SELECT id FROM users WHERE stripe_subscription_id=$1`, [sub.id]));
+    (userIdHint && (await one<{ id: string; stripe_subscription_id: string | null }>(`SELECT id, stripe_subscription_id FROM users WHERE id=$1`, [userIdHint]))) ||
+    (sub.metadata?.userId && (await one<{ id: string; stripe_subscription_id: string | null }>(`SELECT id, stripe_subscription_id FROM users WHERE id=$1`, [sub.metadata.userId]))) ||
+    (await one<{ id: string; stripe_subscription_id: string | null }>(`SELECT id, stripe_subscription_id FROM users WHERE stripe_subscription_id=$1`, [sub.id]));
   if (!user) return;
   const periodEnd = sub.current_period_end ?? sub.items?.data?.[0]?.current_period_end;
-  const live = ['active', 'trialing', 'past_due'].includes(sub.status) && periodEnd;
-  await q(`UPDATE users SET stripe_subscription_id=$2, stripe_customer_id=coalesce($3, stripe_customer_id) WHERE id=$1`, [
-    user.id,
-    sub.id,
-    typeof sub.customer === 'string' ? sub.customer : sub.customer?.id ?? null,
-  ]);
+  const live = ['active', 'trialing', 'past_due'].includes(sub.status) && !!periodEnd;
+  // news about an older subscription must not end the one the user has now
+  if (!live && user.stripe_subscription_id && user.stripe_subscription_id !== sub.id) return;
+  // a subscription that is over for good is forgotten, so it is not looked up again
+  const over = ['canceled', 'incomplete_expired'].includes(sub.status);
+  await q(`UPDATE users SET stripe_subscription_id=$2, stripe_customer_id=coalesce($3, stripe_customer_id) WHERE id=$1`, [user.id, over ? null : sub.id, idOf(sub.customer)]);
   if (live) await setPlus(user.id, new Date(periodEnd * 1000), 'stripe', { cancelAtPeriodEnd: !!sub.cancel_at_period_end });
-  else await q(`UPDATE users SET plus_until = least(plus_until, now()), plus_cancel_at_period_end=false WHERE id=$1 AND plus_source='stripe'`, [user.id]);
+  else {
+    const ended = await one(
+      `UPDATE users SET plus_until = least(plus_until, now()), plus_cancel_at_period_end=false WHERE id=$1 AND plus_source='stripe' AND plus_until > now() RETURNING 1`,
+      [user.id],
+    );
+    if (ended) toUser(user.id, 'me:update', {});
+  }
+}
+
+/** A checkout the user went through: its subscription becomes their Plus. One that is over is forgotten. */
+async function applyCheckout(session: any, userId: string | null) {
+  if (!userId) return;
+  if (session.status === 'complete' && session.subscription) await applySubscription(await stripe(`subscriptions/${idOf(session.subscription)}`, undefined, 'GET'), userId);
+  if (session.status !== 'open') await q(`UPDATE users SET stripe_checkout_id=NULL WHERE id=$1 AND stripe_checkout_id=$2`, [userId, session.id]);
+}
+
+/**
+ * Brings Plus up to date with Stripe without its webhook (or before it arrives): a checkout that was paid, and a
+ * subscription at the end of its paid period (renewed, or over). Stripe is asked at most a few times per account.
+ */
+export async function syncPlus(userId: string) {
+  if (!paymentsReady()) return;
+  try {
+    const r = await one<{ stripe_checkout_id: string | null; stripe_subscription_id: string | null; due: boolean }>(
+      `SELECT stripe_checkout_id, stripe_subscription_id,
+              stripe_subscription_id IS NOT NULL AND (plus_until IS NULL OR plus_until < now() + interval '1 hour') AS due
+         FROM users WHERE id=$1`,
+      [userId],
+    );
+    if (r?.stripe_checkout_id && !(await rateLimited(`plus-sync-checkout:${userId}`, 30, 60)))
+      await applyCheckout(await stripe(`checkout/sessions/${r.stripe_checkout_id}`, undefined, 'GET'), userId);
+    else if (r?.due && !(await rateLimited(`plus-sync-renewal:${userId}`, 1, 600)))
+      await applySubscription(await stripe(`subscriptions/${r.stripe_subscription_id}`, undefined, 'GET'), userId);
+  } catch {
+    /* Stripe (or the database) not reachable: the next visit tries again */
+  }
 }
 
 /** Checks Stripe's signature (header "t=…,v1=…") over the raw request body. */
@@ -92,7 +131,7 @@ export default async function plusRoutes(app: FastifyInstance) {
       if ((event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') && obj.mode === 'payment') {
         await applyBusinessCheckout(obj);
       } else if (event.type === 'checkout.session.completed' && obj.mode === 'subscription' && obj.subscription) {
-        await applySubscription(await stripe(`subscriptions/${obj.subscription}`, undefined, 'GET'), obj.client_reference_id ?? obj.metadata?.userId);
+        await applyCheckout(obj, obj.client_reference_id ?? obj.metadata?.userId ?? null);
       } else if (event.type?.startsWith('customer.subscription.')) {
         await applySubscription(obj);
       } else if (event.type === 'invoice.paid' && (obj.subscription || obj.parent?.subscription_details?.subscription)) {
@@ -102,9 +141,22 @@ export default async function plusRoutes(app: FastifyInstance) {
     });
     // where Stripe Checkout returns to: a plain page, as the payment happens in the browser outside the app
     open.get('/plus/checkout/done', async (req, reply) => {
-      const query = req.query as { ok?: string; kind?: string };
+      const query = req.query as { ok?: string; kind?: string; session_id?: string };
       const ok = query.ok !== '0';
       const business = query.kind === 'business';
+      // the payment counts at once, without waiting for the app or Stripe's webhook: the session is looked up at
+      // Stripe by its id, so a made-up link changes nothing
+      if (ok && config.stripe.secretKey && /^cs_[A-Za-z0-9_]{10,200}$/.test(query.session_id ?? '')) {
+        try {
+          if (!(await rateLimited(`checkout-done:${req.ip}`, 60, 600))) {
+            const session = await stripe(`checkout/sessions/${query.session_id}`, undefined, 'GET');
+            if (session?.mode === 'payment') await applyBusinessCheckout(session);
+            else if (session?.mode === 'subscription' && paymentsReady()) await applyCheckout(session, session.client_reference_id ?? session.metadata?.userId ?? null);
+          }
+        } catch {
+          /* the app and the webhook pick the payment up as well */
+        }
+      }
       const product = `${config.appName} ${business ? 'Business' : 'Plus'}`;
       const text = !ok
         ? `Es wurde nichts berechnet. Du kannst dieses Fenster schließen und zu ${config.appName} zurückkehren.`
@@ -122,7 +174,10 @@ export default async function plusRoutes(app: FastifyInstance) {
   await app.register(async (auth) => {
     auth.addHook('preHandler', requireAuth);
 
-    auth.get('/plus', { config: { summary: 'Verda Plus status and offer' } }, async (req) => statusFor(req.auth!.sub));
+    auth.get('/plus', { config: { summary: 'Verda Plus status and offer' } }, async (req) => {
+      await syncPlus(req.auth!.sub);
+      return statusFor(req.auth!.sub);
+    });
 
     auth.post('/plus/trial', { config: { summary: 'Start the free trial of Verda Plus' } }, async (req) => {
       const me = req.auth!.sub;
@@ -139,22 +194,47 @@ export default async function plusRoutes(app: FastifyInstance) {
       const me = req.auth!.sub;
       if (!paymentsReady()) throw unavailable('payments_not_configured', 'Bezahlen ist auf diesem Server noch nicht eingerichtet.');
       if (await rateLimited(`plus-checkout:${me}`, 10, 3600)) throw badRequest('rate_limited', 'Bitte versuche es später erneut.');
-      const r = await plusRow(me);
+      let r = await plusRow(me);
+      // a payment page that is still open is used again, so nobody pays twice; one that was paid counts now
+      if (r?.stripe_checkout_id) {
+        const open = await stripe(`checkout/sessions/${r.stripe_checkout_id}`, undefined, 'GET').catch(() => null);
+        if (open?.status === 'open' && open.url) return { url: open.url };
+        if (open) {
+          await applyCheckout(open, me);
+          if (open.status === 'complete') return { url: null, plus: await statusFor(me) };
+          r = await plusRow(me);
+        }
+      }
       if (r?.stripe_subscription_id && plusState(r).active && !r.plus_cancel_at_period_end) throw conflict('already_plus', 'Du hast Verda Plus bereits.');
       const done = `${config.apiUrl}/plus/checkout/done`;
+      const until = r?.plus_until ? new Date(r.plus_until).getTime() : 0;
+      // during the free trial, the first payment is due when the trial ends (Stripe needs at least 48 hours ahead)
+      const trialEnd = r?.plus_source === 'trial' && until > Date.now() + 49 * 3_600_000 ? Math.floor(until / 1000) : null;
+      const price: Record<string, string> = config.plus.stripePriceId
+        ? { 'line_items[0][price]': config.plus.stripePriceId }
+        : {
+            'line_items[0][price_data][currency]': 'eur',
+            'line_items[0][price_data][unit_amount]': String(config.plus.priceCents),
+            'line_items[0][price_data][recurring][interval]': 'month',
+            'line_items[0][price_data][product_data][name]': `${config.appName} Plus`,
+            'line_items[0][price_data][product_data][description]': 'Premium-Sticker, App-Farben, eigene Schnellreaktionen und mehr – monatlich kündbar',
+          };
       const session = await stripe('checkout/sessions', {
         mode: 'subscription',
-        'line_items[0][price]': config.plus.stripePriceId,
+        ...price,
         'line_items[0][quantity]': '1',
-        success_url: `${done}?ok=1`,
+        success_url: `${done}?ok=1&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${done}?ok=0`,
         client_reference_id: me,
         'metadata[userId]': me,
         'subscription_data[metadata][userId]': me,
+        ...(trialEnd ? { 'subscription_data[trial_end]': String(trialEnd) } : {}),
         allow_promotion_codes: 'true',
         locale: 'de',
+        expires_at: String(Math.floor(Date.now() / 1000) + 2 * 3600),
         ...(r?.stripe_customer_id ? { customer: r.stripe_customer_id } : {}),
       });
+      await q(`UPDATE users SET stripe_checkout_id=$2 WHERE id=$1`, [me, session.id]);
       return { url: session.url };
     });
 

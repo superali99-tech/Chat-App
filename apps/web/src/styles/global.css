@@ -203,6 +203,8 @@ img, video { max-width: 100%; }
 .btn:hover { filter: brightness(1.07); }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.5; cursor: default; transform: none; filter: none; }
+/* not available here (yet): solid and muted, so a floating bar does not show the page through the button */
+.btn.unavailable:disabled { opacity: 1; background: var(--bg-elev); color: var(--text-2); border: 1px solid var(--border); box-shadow: none; }
 .btn.secondary { background: var(--bg-input); color: var(--text); box-shadow: none; }
 .btn.secondary:hover { background: var(--bg-active); filter: none; }
 .btn.ghost { background: transparent; color: var(--brand); box-shadow: none; }

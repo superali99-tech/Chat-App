@@ -59,12 +59,65 @@ export async function startPlusTrial(): Promise<boolean> {
   }
 }
 
-/** Opens Stripe's payment page in the browser; the subscription arrives through Stripe's webhook. */
-export async function subscribePlus(): Promise<boolean> {
+/** While Stripe's payment page is open in the browser: waiting for the payment, and the welcome once it is in. */
+export const usePlusCheckout = create<{ waiting: boolean; welcome: boolean }>(() => ({ waiting: false, welcome: false }));
+
+let stopWatching: (() => void) | null = null;
+
+/** Asks the server every few seconds (and whenever the app comes back) until the subscription is in, for half an hour. */
+function watchCheckout() {
+  stopWatching?.();
+  const started = Date.now();
+  let checking = false;
+  const check = async () => {
+    if (checking || document.visibilityState === 'hidden') return;
+    if (Date.now() - started > 30 * 60_000) return stop();
+    checking = true;
+    try {
+      const s = await api<PlusState>('/plus');
+      if (s.active && s.source === 'stripe') {
+        applyState(s);
+        stop();
+        usePlusCheckout.setState({ welcome: true });
+        if (location.pathname !== '/settings/plus') toast('Verda Plus ist aktiv – danke für dein Abo! 👑', 'success');
+      }
+    } catch {
+      /* offline for a moment: the next round tries again */
+    } finally {
+      checking = false;
+    }
+  };
+  const id = setInterval(() => void check(), 4000);
+  const onShow = () => void check();
+  document.addEventListener('visibilitychange', onShow);
+  document.addEventListener('resume', onShow);
+  window.addEventListener('focus', onShow);
+  const stop = () => {
+    clearInterval(id);
+    document.removeEventListener('visibilitychange', onShow);
+    document.removeEventListener('resume', onShow);
+    window.removeEventListener('focus', onShow);
+    stopWatching = null;
+    usePlusCheckout.setState({ waiting: false });
+  };
+  stopWatching = stop;
+  usePlusCheckout.setState({ waiting: true });
+}
+
+/**
+ * Opens Stripe's payment page in the browser and waits for the payment: the server looks it up at Stripe, so Plus is
+ * there as soon as the person comes back. 'active': a payment made earlier has just been found.
+ */
+export async function subscribePlus(): Promise<'opened' | 'active' | false> {
   try {
-    const { url } = await api<{ url: string }>('/plus/checkout', { method: 'POST' });
-    window.open(url, '_blank', 'noopener');
-    return true;
+    const r = await api<{ url: string | null; plus?: PlusState }>('/plus/checkout', { method: 'POST' });
+    if (!r.url) {
+      if (r.plus) applyState(r.plus);
+      return 'active';
+    }
+    window.open(r.url, '_blank', 'noopener');
+    watchCheckout();
+    return 'opened';
   } catch (e) {
     toast(errorText(e), 'error');
     return false;

@@ -136,10 +136,20 @@ export function BusinessLanding({ fee, onStart }: { fee: BusinessFee; onStart: (
         <p>Alles, was dein Unternehmen im Chat braucht – Katalog, Bestellungen, Team und Statistiken.</p>
       </div>
 
+      {fee.outdated && (
+        <div className="biz-outdated" role="status">
+          <RefreshCw size={20} />
+          <span>
+            <b>Wartet auf das Server-Update</b>
+            Business mit Steuerdaten und der einmaligen Gebühr ist fertig eingebaut. Dein Verda-Server läuft aber noch mit einer älteren Version – nach seinem Update kannst du hier starten.
+          </span>
+        </div>
+      )}
+
       <div className="biz-price">
         <div>
-          <div className="amount">{fee.required ? euro(fee) : 'Kostenlos'}</div>
-          <div className="per">{fee.required ? 'einmalig · keine monatlichen Kosten' : 'auf diesem Server'}</div>
+          <div className="amount">{fee.required ? euro(fee) : fee.outdated ? 'Einmalig' : 'Kostenlos'}</div>
+          <div className="per">{fee.required ? 'einmalig · keine monatlichen Kosten' : fee.outdated ? 'keine monatlichen Kosten' : 'auf diesem Server'}</div>
         </div>
         <ul>
           <li>
@@ -181,13 +191,13 @@ export function BusinessLanding({ fee, onStart }: { fee: BusinessFee; onStart: (
           <span>3</span> Anschrift für die Rechnung
         </li>
         <li>
-          <span>4</span> {fee.required ? `${euro(fee)} bezahlen – fertig` : 'Fertig'}
+          <span>4</span> {fee.required ? `${euro(fee)} bezahlen – fertig` : fee.outdated ? 'Einmalige Gebühr bezahlen – fertig' : 'Fertig'}
         </li>
       </ol>
 
       <div className="plus-cta">
-        <button className="btn large block" onClick={onStart}>
-          <Briefcase size={19} /> Business-Konto einrichten
+        <button className={`btn large block${fee.outdated ? ' unavailable' : ''}`} onClick={onStart} disabled={fee.outdated}>
+          <Briefcase size={19} /> {fee.outdated ? 'Wartet auf das Server-Update' : 'Business-Konto einrichten'}
         </button>
         <p className="fine">Dauert etwa 3 Minuten. Deine Chats bleiben Ende-zu-Ende-verschlüsselt.</p>
       </div>

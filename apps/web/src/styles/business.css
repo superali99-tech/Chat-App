@@ -85,3 +85,8 @@
 .biz-welcome .orb { width: 76px; height: 76px; margin: 0 auto 4px; display: grid; place-items: center; border-radius: 26px; background: linear-gradient(135deg, #a5f3fc, #22d3ee 45%, #0891b2); color: #053b45; box-shadow: 0 16px 30px -14px rgba(34, 211, 238, 0.9); animation: pop-in 0.45s var(--ease) backwards; }
 .biz-welcome h3 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
 .biz-welcome p { margin: 0 0 6px; color: var(--text-2); line-height: 1.5; }
+
+/* the server still runs a version from before business setup with tax details and the fee */
+.biz-outdated { display: flex; gap: 12px; align-items: flex-start; margin: 14px 14px 0; padding: 14px 16px; border-radius: 18px; background: color-mix(in srgb, var(--warn) 12%, var(--bg-elev)); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.biz-outdated svg { flex: none; margin-top: 1px; color: var(--warn); }
+.biz-outdated b { display: block; margin-bottom: 2px; font-size: 14.5px; color: var(--text); }
