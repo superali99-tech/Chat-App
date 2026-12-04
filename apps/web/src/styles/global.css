@@ -447,6 +447,16 @@ button.setting:hover { background-color: var(--bg-hover); }
 .toast { position: fixed; left: 50%; bottom: calc(96px + var(--safe-bottom)); transform: translateX(-50%); z-index: 200; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 16px; background: rgba(18, 28, 24, 0.94); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #fff; box-shadow: var(--shadow-lg); font-size: 14px; font-weight: 500; animation: toast-in 0.3s var(--ease); }
 @keyframes toast-in { from { transform: translate(-50%, 14px); opacity: 0; } }
 .toast.error { background: #8f1f1f; }
+
+/* a part of the app that crashed (components/ErrorBoundary.tsx) */
+.crash { margin: auto; max-width: 380px; padding: 36px 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; animation: fade-up 0.35s var(--ease) backwards; }
+.crash.full { min-height: 100dvh; justify-content: center; box-sizing: border-box; padding-top: calc(36px + var(--safe-top)); padding-bottom: calc(36px + var(--safe-bottom)); }
+.crash .orb { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 22px; background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.crash h2 { margin: 6px 0 0; font-size: 19px; font-weight: 750; letter-spacing: -0.01em; }
+.crash p { margin: 0; color: var(--text-2); line-height: 1.5; font-size: 14.5px; }
+.crash .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.crash.floating { position: fixed; left: 0; right: 0; bottom: calc(96px + var(--safe-bottom)); z-index: 210; width: fit-content; max-width: calc(100vw - 32px); margin: 0 auto; padding: 10px 10px 10px 16px; flex-direction: row; gap: 10px; border-radius: 18px; background: rgba(18, 28, 24, 0.96); color: #fff; box-shadow: var(--shadow-lg); font-size: 14px; text-align: left; }
+.crash.floating svg { color: #fbbf24; flex: none; }
 .toast.success { background: var(--brand-strong); }
 :root[data-theme='dark'] .toast.success { color: var(--on-brand); }
 .banner { display: flex; align-items: center; gap: 10px; padding: 9px 16px; font-size: 13.5px; font-weight: 500; background: color-mix(in srgb, var(--warn) 18%, var(--bg-elev)); color: var(--text); }

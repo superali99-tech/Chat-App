@@ -96,19 +96,20 @@ function useFeatures(open: { accent: () => void; reactions: () => void }): Featu
 /** Settings → Verda Plus: the offer, or the membership with what it unlocks. */
 export function PlusSection() {
   const me = useApp((s) => s.me);
-  const { offered, active, state, offer } = usePlus();
+  const { offered, active, state, offer, hidden } = usePlus();
   const [busy, setBusy] = useState<null | 'trial' | 'pay' | 'renew'>(null);
   const [welcome, setWelcome] = useState(false);
   const [modal, setModal] = useState<null | 'accent' | 'reactions'>(null);
   const features = useFeatures({ accent: () => setModal('accent'), reactions: () => setModal('reactions') });
 
   if (!me) return null;
-  if (!offered || !offer || !state)
+  if (hidden)
     return (
       <div className="settings-page">
-        <p className="setting-note">Verda Plus ist auf diesem Server noch nicht verfügbar. Der Betreiber kann es mit einem Server-Update freischalten.</p>
+        <p className="setting-note">Verda Plus ist auf diesem Server nicht verfügbar.</p>
       </div>
     );
+  if (!offered || !offer || !state) return <PlusPreview features={features} />;
 
   const trial = async () => {
     setBusy('trial');
@@ -129,25 +130,14 @@ export function PlusSection() {
 
   return (
     <div className="plus-page">
-      <div className="plus-hero">
-        <img className="floater f1" src={stickerUrl('animals', 'unicorn')} alt="" />
-        <img className="floater f2" src={stickerUrl('party', 'partying')} alt="" />
-        <img className="floater f3" src={stickerUrl('love', 'heart-fire')} alt="" />
-        <img className="floater f4" src={stickerUrl('food', 'donut')} alt="" />
-        <div className="orb">
-          <Crown size={44} strokeWidth={2.2} />
-        </div>
-        <h1>
-          Verda <em>Plus</em>
-        </h1>
-        <p>{active ? 'Danke, dass du Verda unterstützt! Alle Premium-Funktionen sind für dich freigeschaltet.' : 'Mehr Ausdruck, mehr Farbe, mehr Möglichkeiten – und du unterstützt einen sicheren Messenger ohne Werbung.'}</p>
+      <PlusHero text={active ? 'Danke, dass du Verda unterstützt! Alle Premium-Funktionen sind für dich freigeschaltet.' : PITCH}>
         {active && (
           <div className="status">
             <Check size={15} strokeWidth={3} /> Aktiv bis {fmtDate(state.until)}
             {state.source ? ` · ${SOURCE[state.source] ?? ''}` : ''}
           </div>
         )}
-      </div>
+      </PlusHero>
 
       <div className="plus-section-title">{active ? 'Deine Vorteile' : 'Das bekommst du'}</div>
       <div className="plus-features">
@@ -242,6 +232,55 @@ export function PlusSection() {
   );
 }
 
+const PITCH = 'Mehr Ausdruck, mehr Farbe, mehr Möglichkeiten – und du unterstützt einen sicheren Messenger ohne Werbung.';
+
+function PlusHero({ text, children }: { text: string; children?: ReactNode }) {
+  return (
+    <div className="plus-hero">
+      <img className="floater f1" src={stickerUrl('animals', 'unicorn')} alt="" />
+      <img className="floater f2" src={stickerUrl('party', 'partying')} alt="" />
+      <img className="floater f3" src={stickerUrl('love', 'heart-fire')} alt="" />
+      <img className="floater f4" src={stickerUrl('food', 'donut')} alt="" />
+      <div className="orb">
+        <Crown size={44} strokeWidth={2.2} />
+      </div>
+      <h1>
+        Verda <em>Plus</em>
+      </h1>
+      <p>{text}</p>
+      {children}
+    </div>
+  );
+}
+
+/** While the server does not offer Plus yet (it still needs its update): what Plus brings, and that it is coming. */
+function PlusPreview({ features }: { features: Feature[] }) {
+  return (
+    <div className="plus-page">
+      <PlusHero text={PITCH} />
+      <div className="plus-section-title">Das bekommst du</div>
+      <div className="plus-features">
+        {features.map((f) => (
+          <div key={f.key} className="plus-feature" style={{ '--tile': f.tint } as CSSProperties}>
+            <span className="ic">{f.icon}</span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <b>{f.title}</b>
+              <span className="d">{f.text}</span>
+              {f.extra}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="plus-cta">
+        <button className="btn gold large block" disabled>
+          <Crown size={19} strokeWidth={2.4} /> Bald verfügbar
+        </button>
+        <div className="fine">Verda Plus wird auf deinem Verda-Server noch eingerichtet. Danach kannst du es hier kostenlos testen.</div>
+      </div>
+    </div>
+  );
+}
+
 function PlusWelcome({ onClose }: { onClose: () => void }) {
   const until = useApp((s) => s.me?.plus?.until ?? null);
   return (
@@ -270,11 +309,31 @@ function PlusWelcome({ onClose }: { onClose: () => void }) {
 /** Settings → Abos: the subscriptions of this account (today: Verda Plus). */
 export function SubscriptionsSection() {
   const nav = useNavigate();
-  const { offered, active, state, offer } = usePlus();
+  const { offered, active, state, offer, hidden } = usePlus();
+  if (hidden)
+    return (
+      <div className="settings-page">
+        <p className="setting-note">Du hast keine Abos.</p>
+      </div>
+    );
   if (!offered || !state || !offer)
     return (
       <div className="settings-page">
-        <p className="setting-note">Du hast keine Abos. Verda Plus ist auf diesem Server noch nicht verfügbar.</p>
+        <PlusPromo />
+        <div className="settings-group">
+          <div className="section-title">Deine Abos</div>
+          <button className="setting" onClick={() => nav('/settings/plus')}>
+            <span className="ic" style={{ '--tile': '#d97706', '--tile-fg': '#fff' } as CSSProperties}>
+              <Crown size={20} />
+            </span>
+            <span className="txt">
+              <div>Verda Plus</div>
+              <div className="sub">Bald verfügbar</div>
+            </span>
+            <ChevronRight size={18} className="muted" />
+          </button>
+        </div>
+        <p className="setting-note">Du hast noch keine Abos.</p>
       </div>
     );
   return (
@@ -307,8 +366,21 @@ export function SubscriptionsSection() {
 /** Card at the top of the settings: leads to the offer, or shows the membership. */
 export function PlusPromo() {
   const nav = useNavigate();
-  const { offered, active, state, offer } = usePlus();
-  if (!offered || !state || !offer) return null;
+  const { offered, active, state, offer, hidden } = usePlus();
+  if (hidden) return null;
+  if (!offered || !state || !offer)
+    return (
+      <button className="plus-promo" onClick={() => nav('/settings/plus')}>
+        <span className="orb">
+          <Crown size={24} strokeWidth={2.3} />
+        </span>
+        <span className="txt">
+          <div className="t">Verda Plus</div>
+          <div className="s">Premium-Sticker, App-Farben und mehr</div>
+        </span>
+        <span className="pill">Bald</span>
+      </button>
+    );
   return (
     <button className="plus-promo" onClick={() => nav('/settings/plus')}>
       <span className="orb">

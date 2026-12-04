@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDownToLine, Bell, Briefcase, Contact, Crown, Download, LayoutGrid, RefreshCw, Sparkles, Wifi, X, Zap } from 'lucide-react';
+import { ArrowDownToLine, Bell, Briefcase, Contact, Crown, Download, LayoutGrid, RefreshCw, ShieldCheck, Sparkles, Wifi, Wrench, X, Zap } from 'lucide-react';
 import { Modal } from './ui';
 import { toast } from '../lib/store';
 import { dismissUpdate, reloadForUpdate, splitNote, updateDismissed, useUpdate, type UpdateInfo } from '../lib/update';
@@ -12,6 +12,8 @@ function noteIcon(s: string): ReactNode {
   if (t.includes('widget')) return <LayoutGrid size={19} />;
   if (t.includes('business')) return <Briefcase size={19} />;
   if (t.includes('verbindung')) return <Wifi size={19} />;
+  if (t.includes('stabil')) return <ShieldCheck size={19} />;
+  if (t.includes('fehler')) return <Wrench size={19} />;
   if (t.includes('benachrichtig') || t.includes('anruf')) return <Bell size={19} />;
   if (t.includes('kontakt')) return <Contact size={19} />;
   if (t.includes('sofort') || t.includes('schnell') || t.includes('lade')) return <Zap size={19} />;
@@ -101,7 +103,7 @@ export function WhatsNewSheet({ version, notes, update, onClose }: { version: st
             const { title, text } = splitNote(n);
             return (
               <li key={i}>
-                <span className="ic">{noteIcon(n)}</span>
+                <span className="ic">{noteIcon(title ?? n)}</span>
                 <span>
                   {title && <b>{title}</b>}
                   <span>{text}</span>

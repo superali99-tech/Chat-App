@@ -507,7 +507,7 @@ const STICKER_TAB_KEY = 'verda.stickers.tab';
 
 export function StickerModal({ chatId, onClose }: { chatId: string; onClose: () => void }) {
   const plus = usePlus();
-  const packs = STICKER_PACKS.filter((p) => !p.premium || plus.offered);
+  const packs = STICKER_PACKS.filter((p) => !p.premium || !plus.hidden);
   const [tab, setTab] = useState<string>(() => {
     const t = localStorage.getItem(STICKER_TAB_KEY);
     return t && (t === 'mine' || t === 'ai' || packs.some((p) => p.id === t)) ? t : 'basics';

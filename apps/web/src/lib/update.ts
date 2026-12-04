@@ -72,6 +72,11 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.2.1': [
+    'Verda Plus: Jetzt immer in den Einstellungen – mit allen Vorteilen und deinen Abos auf einen Blick.',
+    'Stabiler: Hakt ein Bildschirm, lädt er auf Tippen neu, statt die ganze App anzuhalten.',
+    'Fehlerkorrekturen: Feinschliff bei Business-Konto, Widget und Stickern.',
+  ],
   '1.2.0': [
     'Verda Plus: Premium-Sticker, App-Farben, eigene Schnellreaktionen und mehr – 1 Monat kostenlos testen.',
     'Widget: Neue Nachrichten und deine letzten Anrufe direkt auf dem Startbildschirm.',

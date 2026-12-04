@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ErrorBoundary } from './ErrorBoundary';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { CircleDashed, MessageCircle, Phone, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
 import { useApp, useChats } from '../lib/store';
@@ -141,6 +142,7 @@ export default function Shell() {
           </div>
         )}
         <ConnectionNotice />
+        <ErrorBoundary resetKey={loc.pathname}>
         <Suspense fallback={<Fallback />}>
           <Routes>
             <Route path="/status/*" element={<StatusList />} />
@@ -154,9 +156,11 @@ export default function Shell() {
             <Route path="*" element={<ChatList />} />
           </Routes>
         </Suspense>
+        </ErrorBoundary>
       </section>
 
       <main className="main-pane">
+        <ErrorBoundary resetKey={loc.pathname}>
         <Suspense fallback={<Fallback />}>
           <Routes>
             <Route path="/chats/:chatId" element={<ChatView />} />
@@ -181,6 +185,7 @@ export default function Shell() {
             <Route path="*" element={<Welcome />} />
           </Routes>
         </Suspense>
+        </ErrorBoundary>
       </main>
 
       <nav className="bottom-nav" aria-label="Navigation">
@@ -192,9 +197,13 @@ export default function Shell() {
           </button>
         ))}
       </nav>
-      <CallLayer />
-      <PlusUpsellHost />
-      <StartSheets />
+      <ErrorBoundary variant="overlay">
+        <CallLayer />
+      </ErrorBoundary>
+      <ErrorBoundary variant="overlay" resetKey={loc.pathname}>
+        <PlusUpsellHost />
+        <StartSheets />
+      </ErrorBoundary>
     </div>
   );
 }

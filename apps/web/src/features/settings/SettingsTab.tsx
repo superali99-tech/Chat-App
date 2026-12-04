@@ -169,7 +169,7 @@ export default function SettingsTab() {
 
         {(q ? [list] : SECTION_GROUPS).map((sections, i) => (
           <div key={i} className="settings-group">
-            {sections.filter((s) => s.key !== 'subscriptions' || plus.offered).map((s) => (
+            {sections.filter((s) => s.key !== 'subscriptions' || !plus.hidden).map((s) => (
               <button key={s.key} className={`setting${active === s.key ? ' active' : ''}`} onClick={() => nav(`/settings/${s.key}`)}>
                 <span className="ic" style={tile(s.key)}>
                   {s.icon}

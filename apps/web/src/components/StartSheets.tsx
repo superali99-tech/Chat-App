@@ -7,7 +7,7 @@ import { Bell, Check, Contact } from 'lucide-react';
 import { Modal, Spinner } from './ui';
 import { WhatsNewSheet } from './UpdateCard';
 import { APP_VERSION, isNativeApp } from '../lib/config';
-import { RELEASE_NOTES, markVersionSeen, newerVersion, seenVersion } from '../lib/update';
+import { RELEASE_NOTES, markVersionSeen, newerVersion, seenVersion, splitNote } from '../lib/update';
 import { toast, useApp } from '../lib/store';
 import { syncDeviceContacts } from '../lib/contacts';
 import type { Permission } from '../lib/native';
@@ -29,6 +29,24 @@ async function permissionsToAsk(): Promise<boolean> {
   return c === 'prompt' || n === 'prompt';
 }
 
+/** The notes of every version after `seen` up to this one (an update can skip versions; no `seen`: an installation
+ * from before "Neu in Verda" existed, so everything is new to it). Oldest first, so the big features come before
+ * the fixes, and a topic ("Verda Plus: …") only once. */
+function notesSince(seen: string | null): string[] {
+  const titles = new Set<string>();
+  return Object.entries(RELEASE_NOTES)
+    .filter(([v]) => !newerVersion(v, APP_VERSION) && (seen === null || newerVersion(v, seen)))
+    .sort(([a], [b]) => (newerVersion(a, b) ? 1 : -1))
+    .flatMap(([, notes]) => notes)
+    .filter((n) => {
+      const title = splitNote(n).title;
+      if (!title) return true;
+      if (titles.has(title)) return false;
+      titles.add(title);
+      return true;
+    });
+}
+
 function rememberAsked() {
   let count = 0;
   try {
@@ -42,6 +60,8 @@ function rememberAsked() {
 export function StartSheets() {
   const phase = useApp((s) => s.phase);
   const [step, setStep] = useState<null | 'whatsnew' | 'permissions'>(null);
+  // the version whose news this installation showed last, before this start marks the current one as seen
+  const [seenAtStart] = useState(seenVersion);
 
   useEffect(() => {
     if (phase !== 'ready') return;
@@ -67,7 +87,7 @@ export function StartSheets() {
     setStep((await permissionsToAsk()) ? 'permissions' : null);
   };
 
-  if (step === 'whatsnew') return <WhatsNewSheet version={APP_VERSION} notes={RELEASE_NOTES[APP_VERSION] ?? []} onClose={() => void afterWhatsNew()} />;
+  if (step === 'whatsnew') return <WhatsNewSheet version={APP_VERSION} notes={notesSince(seenAtStart)} onClose={() => void afterWhatsNew()} />;
   if (step === 'permissions') return <PermissionSheet onClose={() => (rememberAsked(), setStep(null))} />;
   return null;
 }

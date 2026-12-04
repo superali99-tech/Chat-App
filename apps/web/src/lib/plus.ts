@@ -18,6 +18,9 @@ export function usePlus() {
   const config = useApp((s) => s.config);
   return {
     offered: !!config?.plus?.enabled && !!me?.plus,
+    /** the operator turned Verda Plus off (PLUS_ENABLED=false): hide it everywhere. A server without Plus yet
+     * (before its update) still shows it, with a note that it is coming. */
+    hidden: config?.plus?.enabled === false,
     active: !!me?.plus?.active,
     state: me?.plus ?? null,
     offer: config?.plus ?? null,
