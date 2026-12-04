@@ -27,6 +27,8 @@ export const config = {
   env: env.NODE_ENV ?? 'development',
   appName: env.APP_NAME ?? 'Verda',
   version: env.APP_VERSION ?? '1.0.0',
+  /** deployed git commit where the host provides it (Render) */
+  commit: (env.RENDER_GIT_COMMIT ?? '').slice(0, 7),
   port: num(env.PORT, 4000),
   host: env.HOST ?? '0.0.0.0',
   /** public URL of the web client (links in invites, call links, QR codes) */
@@ -54,6 +56,11 @@ export const config = {
     twilioMessagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID ?? '',
     /** expose the code in the API response — only allowed outside production */
     exposeDevCode: !isProd && bool(env.SMS_DEV_EXPOSE_CODE, true),
+    /**
+     * Private servers without SMS ('console'): a number that has no account yet gets its code in the app.
+     * Logins to existing accounts still need the code from the log, so nobody can sign in as someone else.
+     */
+    showSignupCode: bool(env.SMS_SHOW_SIGNUP_CODE, false),
   },
 
   mail: {

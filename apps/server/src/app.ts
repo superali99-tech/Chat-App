@@ -78,7 +78,7 @@ export async function buildApp() {
   app.get('/health', async () => {
     await one('SELECT 1');
     await redis.ping();
-    return { ok: true, version: config.version };
+    return { ok: true, version: config.version, ...(config.commit ? { commit: config.commit } : {}) };
   });
 
   /** Public client configuration: feature flags, maintenance, announcements, push keys. */
@@ -98,6 +98,7 @@ export async function buildApp() {
       announcements,
       integrations: {
         sms: config.sms.provider,
+        signupCodeInApp: config.sms.provider === 'console' && config.sms.showSignupCode,
         ai: aiAvailable(),
         aiWebSearch: aiAvailable() && config.ai.webSearch,
         gifs: !!config.gif.giphyApiKey,

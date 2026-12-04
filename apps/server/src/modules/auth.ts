@@ -59,7 +59,11 @@ export async function issueOtp(phone: string, purpose: 'login' | 'change_number'
     req.log.error({ err: sms.error }, 'sms delivery failed');
     throw badRequest('sms_failed', 'SMS konnte nicht gesendet werden');
   }
-  return { ok: true, expiresIn: 600, ...(config.sms.exposeDevCode && sms.provider === 'console' ? { devCode: code } : {}) };
+  // without SMS the code is shown in the app: in development, and on private servers for new registrations only
+  const show =
+    sms.provider === 'console' &&
+    (config.sms.exposeDevCode || (config.sms.showSignupCode && purpose === 'login' && !(await one(`SELECT 1 FROM users WHERE phone=$1`, [phone]))));
+  return { ok: true, expiresIn: 600, ...(show ? { devCode: code } : {}) };
 }
 
 export async function checkOtp(phone: string, purpose: string, code: string, req: FastifyRequest) {

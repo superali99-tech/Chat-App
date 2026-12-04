@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { io as connect, type Socket } from 'socket.io-client';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import * as C from '@verda/crypto';
 
@@ -178,6 +178,22 @@ describe('accounts', () => {
       }
     const other = await fetch(`${base}/me`, { method: 'OPTIONS', headers: { origin: 'https://evil.example', 'access-control-request-method': 'PATCH' } });
     expect(other.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('shows the code of a new registration in the app with SMS_SHOW_SIGNUP_CODE, never one for an existing account', async () => {
+    const { config } = await import('../src/config.js');
+    const saved = { ...config.sms };
+    const fresh = () => phoneNo(`3${randomInt(1e6, 1e7)}`);
+    try {
+      Object.assign(config.sms, { exposeDevCode: false, showSignupCode: true });
+      expect((await api(null, 'POST', '/auth/otp/request', { phone: fresh() })).devCode).toMatch(/^\d{6}$/);
+      expect((await api(null, 'POST', '/auth/otp/request', { phone: B.phone })).devCode).toBeUndefined();
+      expect((await api(null, 'GET', '/config')).integrations.signupCodeInApp).toBe(true);
+      Object.assign(config.sms, { showSignupCode: false });
+      expect((await api(null, 'POST', '/auth/otp/request', { phone: fresh() })).devCode).toBeUndefined();
+    } finally {
+      Object.assign(config.sms, saved);
+    }
   });
 
   it('finds users by exact phone number', async () => {

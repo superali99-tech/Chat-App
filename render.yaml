@@ -35,6 +35,11 @@ services:
         value: db
       - key: SMS_PROVIDER
         value: console
+      # Without SMS, a number that has no account yet sees its code in the app. Logins to existing accounts
+      # still need the code from the log, so nobody can sign in as someone else; anyone who knows the server's
+      # address can register a number that is not on it yet. Remove this once real SMS are set up.
+      - key: SMS_SHOW_SIGNUP_CODE
+        value: "true"
       - key: DB_POOL_MAX
         value: "10"
 
