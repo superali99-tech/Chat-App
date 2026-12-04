@@ -20,6 +20,7 @@ import { requireAuth } from '../lib/auth.js';
 import { rateLimited } from '../lib/redis.js';
 import { storePublicImage } from './media.js';
 import { requireFeature } from '../lib/features.js';
+import { hasPlus } from '../lib/plus.js';
 
 export const AI_PRIVACY_VERSION = '2026-12';
 export const aiAvailable = () => config.ai.apiKeyConfigured;
@@ -110,9 +111,18 @@ async function aiGate(userId: string, opts: { needConsent?: boolean } = {}) {
   if (opts.needConsent !== false && u.consent?.version !== AI_PRIVACY_VERSION)
     throw forbidden('ai_consent_required', 'Bitte bestätige zuerst die Datenschutzhinweise des KI-Assistenten.');
   const used = await one(`SELECT requests FROM ai_usage WHERE user_id=$1 AND day=current_date`, [userId]);
-  if ((used?.requests ?? 0) >= config.ai.dailyRequestLimit) throw tooMany('ai_daily_limit', `Tageslimit von ${config.ai.dailyRequestLimit} KI-Anfragen erreicht.`);
+  const limit = await aiDailyLimit(userId);
+  if ((used?.requests ?? 0) >= limit)
+    throw tooMany('ai_daily_limit', `Tageslimit von ${limit} KI-Anfragen erreicht.${limit === config.ai.dailyRequestLimit && config.plus.enabled ? ` Mit Verda Plus sind es ${limit * PLUS_AI_FACTOR} pro Tag.` : ''}`);
   if (await rateLimited(`ai:${userId}`, 20, 60)) throw tooMany('ai_rate_limited', 'Zu viele Anfragen – bitte kurz warten.');
   return { locale: u.locale as string };
+}
+
+/** Verda Plus members get this many times the daily AI requests */
+const PLUS_AI_FACTOR = 3;
+
+async function aiDailyLimit(userId: string) {
+  return config.ai.dailyRequestLimit * ((await hasPlus(userId)) ? PLUS_AI_FACTOR : 1);
 }
 
 async function trackUsage(userId: string, usage: { input_tokens?: number | null; output_tokens?: number | null } | undefined) {
@@ -242,7 +252,7 @@ export default async function aiRoutes(app: FastifyInstance) {
       webSearch: config.ai.webSearch,
       consent: s?.consent?.version === AI_PRIVACY_VERSION ? s.consent : null,
       privacyVersion: AI_PRIVACY_VERSION,
-      dailyLimit: config.ai.dailyRequestLimit,
+      dailyLimit: await aiDailyLimit(me),
       usedToday: used?.requests ?? 0,
     };
   });

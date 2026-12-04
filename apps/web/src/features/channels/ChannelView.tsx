@@ -26,14 +26,15 @@ import {
   Forward,
   Camera,
 } from 'lucide-react';
-import { absMedia, api, errorText, upload } from '../../lib/api';
+import { absMedia, api, errorText, upload, cachedGet } from '../../lib/api';
 import { on } from '../../lib/bus';
 import { dayLabel, timeShort } from '../../lib/format';
 import { toast, useApp, useChats } from '../../lib/store';
 import { report } from '../../lib/chatActions';
 import { sendContent } from '../../lib/messaging';
-import { Avatar, EmptyState, Menu, Modal, Spinner, Toggle, confirmDialog, promptDialog, useMenu } from '../../components/ui';
-import { EmojiPicker, QUICK_REACTIONS } from '../../components/EmojiPicker';
+import { Avatar, EmptyState, Menu, Modal, Spinner, Toggle, confirmDialog, promptDialog, useMenu, SkeletonList } from '../../components/ui';
+import { EmojiPicker } from '../../components/EmojiPicker';
+import { useQuickReactions } from '../../lib/plus';
 import { RichText } from '../chats/MessageBubble';
 import { PeoplePicker } from '../chats/NewChat';
 import { CHANNEL_PRIVACY, type Channel } from '../status/StatusTab';
@@ -128,9 +129,9 @@ function EditChannelModal({ c, onClose, onSaved }: { c: Channel; onClose: () => 
 }
 
 function StatsModal({ c, onClose }: { c: Channel; onClose: () => void }) {
-  const [s, setS] = useState<{ followerCount: number; newFollowers: { day: string; n: number }[]; posts: { id: string; text: string; type: string; views: number; shares: number; reactions: number; createdAt: string }[] } | null>(null);
+  const [s, setS] = useState<{ followerCount: number; newFollowers: { day: string; n: number }[]; posts: { id: string; text: string; type: string; views: number; shares: number; reactions: number; createdAt: string }[] } | null>(() => cachedGet(`/channels/${c.id}/stats`) ?? null);
   useEffect(() => {
-    api(`/channels/${c.id}/stats`)
+    api(`/channels/${c.id}/stats`, { cache: true })
       .then(setS)
       .catch((e) => toast(errorText(e), 'error'));
   }, [c.id]);
@@ -138,7 +139,7 @@ function StatsModal({ c, onClose }: { c: Channel; onClose: () => void }) {
   return (
     <Modal title="Kanalstatistik" onClose={onClose} wide>
       {!s ? (
-        <Spinner />
+        <SkeletonList rows={3} avatar={false} />
       ) : (
         <div className="col">
           <div className="stat-cards">
@@ -190,10 +191,10 @@ function StatsModal({ c, onClose }: { c: Channel; onClose: () => void }) {
 }
 
 function AdminsModal({ c, onClose }: { c: Channel; onClose: () => void }) {
-  const [list, setList] = useState<{ userId: string; role: string; displayName: string | null; avatarUrl: string | null }[] | null>(null);
+  const [list, setList] = useState<{ userId: string; role: string; displayName: string | null; avatarUrl: string | null }[] | null>(() => cachedGet(`/channels/${c.id}/admins`) ?? null);
   const [adding, setAdding] = useState<string[]>([]);
   const load = useCallback(() => {
-    api(`/channels/${c.id}/admins`)
+    api(`/channels/${c.id}/admins`, { cache: true })
       .then(setList)
       .catch((e) => toast(errorText(e), 'error'));
   }, [c.id]);
@@ -209,7 +210,7 @@ function AdminsModal({ c, onClose }: { c: Channel; onClose: () => void }) {
   };
   return (
     <Modal title="Kanal-Admins" onClose={onClose}>
-      {!list && <Spinner />}
+      {!list && <SkeletonList rows={2} />}
       {list?.map((a) => (
         <div key={a.userId} className="list-item" style={{ cursor: 'default' }}>
           <Avatar name={a.displayName ?? '?'} url={a.avatarUrl} id={a.userId} size={40} />
@@ -316,6 +317,7 @@ function ShareToChatModal({ c, post, onClose }: { c: Channel; post?: Post; onClo
 /* ───────────── posts ───────────── */
 
 function PostCard({ c, p, onChange, onShare }: { c: Channel; p: Post; onChange: (p: Post | null) => void; onShare: (p: Post) => void }) {
+  const quickReactions = useQuickReactions();
   const isAdmin = !!c.role;
   const [picker, setPicker] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -465,7 +467,7 @@ function PostCard({ c, p, onChange, onShare }: { c: Channel; p: Post; onChange: 
             {picker && (
               <div className="react-pop">
                 <div className="row" style={{ gap: 2 }}>
-                  {QUICK_REACTIONS.map((e) => (
+                  {quickReactions.map((e) => (
                     <button key={e} onClick={() => void react(e)} className={p.myReaction === e ? 'mine' : ''}>
                       {e}
                     </button>
@@ -592,12 +594,22 @@ function PostComposer({ c, onPosted }: { c: Channel; onPosted: (p: Post) => void
 
 /* ───────────── view ───────────── */
 
+function cachedChannel(channelId: string | undefined): Channel | null {
+  if (!channelId) return null;
+  return cachedGet<Channel>(`/channels/${encodeURIComponent(channelId)}`) ?? cachedGet<Channel[]>('/channels')?.find((x) => x.id === channelId || x.handle === channelId) ?? null;
+}
+
+function cachedPosts(c: Channel | null): Post[] | null {
+  return c ? cachedGet<Post[]>(`/channels/${c.id}/posts`) ?? null : null;
+}
+
 export default function ChannelView() {
   const { channelId = '' } = useParams();
   const nav = useNavigate();
-  const [c, setC] = useState<Channel | null>(null);
+  // the last known channel and posts at once, then fresh ones from the server
+  const [c, setC] = useState<Channel | null>(() => cachedChannel(channelId));
   const [error, setError] = useState('');
-  const [posts, setPosts] = useState<Post[] | null>(null);
+  const [posts, setPosts] = useState<Post[] | null>(() => cachedPosts(cachedChannel(channelId)));
   const [more, setMore] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [modal, setModal] = useState<null | 'info' | 'edit' | 'stats' | 'admins' | 'verify' | { share: Post | null }>(null);
@@ -606,20 +618,22 @@ export default function ChannelView() {
   const restricted = useApp((s) => !!s.me?.restrictions?.channelsDisabled);
 
   const loadPosts = useCallback(async (id: string) => {
-    const list = await api<Post[]>(`/channels/${id}/posts`);
+    const list = await api<Post[]>(`/channels/${id}/posts`, { cache: true });
     setPosts(list);
     setMore(list.length >= 50);
     requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight }));
   }, []);
 
   useEffect(() => {
-    setC(null);
-    setPosts(null);
+    const known = cachedChannel(channelId);
+    setC(known);
+    setPosts(cachedPosts(known));
+    if (known) requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight }));
     setError('');
-    api<Channel>(`/channels/${encodeURIComponent(channelId)}`)
+    api<Channel>(`/channels/${encodeURIComponent(channelId)}`, { cache: true })
       .then(async (ch) => {
         setC(ch);
-        await loadPosts(ch.id).catch(() => setPosts([]));
+        await loadPosts(ch.id).catch(() => setPosts((p) => p ?? []));
         if (ch.following) void api(`/channels/${ch.id}/follow`, { method: 'PATCH', body: { read: true } }).catch(() => {});
       })
       .catch((e) => setError(errorText(e)));
@@ -686,8 +700,8 @@ export default function ChannelView() {
     );
   if (!c)
     return (
-      <div className="center" style={{ flex: 1 }}>
-        <Spinner />
+      <div style={{ flex: 1, paddingTop: 70 }}>
+        <SkeletonList rows={4} />
       </div>
     );
 
@@ -722,7 +736,7 @@ export default function ChannelView() {
           <Info size={14} /> Kanäle sind öffentlich und nicht Ende-zu-Ende-verschlüsselt. Tippe für Details.
         </div>
         {loadingOlder && <Spinner size={18} />}
-        {!posts && <Spinner />}
+        {!posts && <SkeletonList rows={3} avatar={false} />}
         {posts && !posts.length && <EmptyState title="Noch keine Beiträge" text={c.role ? 'Schreibe den ersten Beitrag für deine Follower.' : undefined} />}
         {posts?.map((p) => {
           const day = dayLabel(Date.parse(p.createdAt));

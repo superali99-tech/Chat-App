@@ -1,4 +1,4 @@
-import { api, errorText } from './api';
+import { api, ApiError, errorText } from './api';
 import { useApp, useChats, toast } from './store';
 import type { ChatSummary, ChatMe, LocalMessage } from './types';
 import { allMessages, deleteMessages } from './db';
@@ -8,6 +8,7 @@ import { choiceDialog, confirmDialog } from '../components/ui';
 import { chatTitle, previewText, senderName } from './format';
 import { saveBlob } from './media';
 import { updateAppBadge } from './notify';
+import { hasPlus, openPlusUpsell, plusOffered } from './plus';
 
 export async function setChatState(chatId: string, patch: Partial<Record<keyof ChatMe | 'pinned', unknown>>) {
   try {
@@ -16,7 +17,9 @@ export async function setChatState(chatId: string, patch: Partial<Record<keyof C
     updateAppBadge();
     return c;
   } catch (e) {
-    toast(errorText(e), 'error');
+    // more pinned chats come with Verda Plus
+    if (e instanceof ApiError && e.code === 'pin_limit' && plusOffered() && !hasPlus()) openPlusUpsell('pins');
+    else toast(errorText(e), 'error');
     throw e;
   }
 }

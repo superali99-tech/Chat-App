@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, Circle, FileText, Image as ImageIcon, Plus, RefreshCw, Search, Send, Sparkles, Square, Trash2, Upload, Video, Pencil, MapPin, Radio } from 'lucide-react';
+import { Camera, Check, Circle, FileText, Heart, Image as ImageIcon, Plus, RefreshCw, Search, Send, Sparkles, Square, Trash2, Upload, Video, Pencil, MapPin, Radio } from 'lucide-react';
 import { Avatar, Modal, Spinner, Toggle } from '../../components/ui';
 import { api, absMedia, errorText } from '../../lib/api';
 import { sendMedia } from '../../lib/media';
@@ -12,6 +12,9 @@ import { currentPosition, startLiveShare } from '../../lib/live';
 import { duration, fileSize } from '../../lib/format';
 import { ImageEditor } from '../media/ImageEditor';
 import type { Content, ContactContent, EventContent, PollContent } from '../../lib/types';
+import { openPlusUpsell, usePlus } from '../../lib/plus';
+import { STICKER_PACKS, stickerUrl } from '../plus/stickers';
+import { PlusCrown } from '../plus/Plus';
 
 /* ───────────── media preview & send ───────────── */
 
@@ -500,8 +503,15 @@ function StickerThumb({ s, onClick }: { s: SavedSticker; onClick: () => void }) 
   );
 }
 
+const STICKER_TAB_KEY = 'verda.stickers.tab';
+
 export function StickerModal({ chatId, onClose }: { chatId: string; onClose: () => void }) {
-  const [tab, setTab] = useState<'mine' | 'ai'>('mine');
+  const plus = usePlus();
+  const packs = STICKER_PACKS.filter((p) => !p.premium || plus.offered);
+  const [tab, setTab] = useState<string>(() => {
+    const t = localStorage.getItem(STICKER_TAB_KEY);
+    return t && (t === 'mine' || t === 'ai' || packs.some((p) => p.id === t)) ? t : 'basics';
+  });
   const [list, setList] = useState<SavedSticker[]>([]);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
@@ -511,10 +521,24 @@ export function StickerModal({ chatId, onClose }: { chatId: string; onClose: () 
   useEffect(() => {
     void kv.get<SavedSticker[]>('stickers').then((l) => setList(l ?? []));
   }, []);
+  const choose = (t: string) => {
+    setTab(t);
+    localStorage.setItem(STICKER_TAB_KEY, t);
+  };
   const sendSticker = async (blob: Blob) => {
     onClose();
     try {
       await sendMedia(chatId, blob, { type: 'sticker' });
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  };
+  const sendPackSticker = async (packId: string, name: string, premium: boolean) => {
+    if (premium && !plus.active) return openPlusUpsell('stickers');
+    try {
+      const res = await fetch(stickerUrl(packId, name));
+      if (!res.ok) throw new Error('Sticker nicht gefunden');
+      await sendSticker(await res.blob());
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -534,20 +558,74 @@ export function StickerModal({ chatId, onClose }: { chatId: string; onClose: () 
       setBusy(false);
     }
   };
+  const pack = packs.find((p) => p.id === tab);
+  const locked = !!pack?.premium && !plus.active;
   return (
     <Modal title="Sticker" onClose={onClose} wide>
-      <div className="chips" style={{ padding: '0 0 10px' }}>
-        <button className={`chip${tab === 'mine' ? ' active' : ''}`} onClick={() => setTab('mine')}>
-          Meine Sticker
-        </button>
-        {aiOn && (
-          <button className={`chip${tab === 'ai' ? ' active' : ''}`} onClick={() => setTab('ai')}>
-            <Sparkles size={14} /> KI-Sticker
+      <div className="sticker-picker">
+        <div className="sticker-packs" role="tablist" aria-label="Stickerpakete">
+          <button role="tab" aria-selected={tab === 'mine'} className={tab === 'mine' ? 'active' : ''} onClick={() => choose('mine')} title="Meine Sticker" aria-label="Meine Sticker">
+            <Heart size={22} />
           </button>
+          {packs.map((p) => (
+            <button key={p.id} role="tab" aria-selected={tab === p.id} className={tab === p.id ? 'active' : ''} onClick={() => choose(p.id)} title={p.name} aria-label={p.name}>
+              <img src={stickerUrl(p.id, p.stickers[0])} alt="" />
+              {p.premium && !plus.active && <PlusCrown size={13} />}
+            </button>
+          ))}
+          {aiOn && (
+            <button role="tab" aria-selected={tab === 'ai'} className={tab === 'ai' ? 'active' : ''} onClick={() => choose('ai')} title="KI-Sticker" aria-label="KI-Sticker">
+              <Sparkles size={22} />
+            </button>
+          )}
+        </div>
+
+        {pack && (
+          <>
+            <div className="sticker-pack-head">
+              <div className="t">
+                <b>
+                  {pack.name} {pack.premium && <PlusCrown size={14} />}
+                </b>
+                <span>{locked ? 'Mit Verda Plus freischalten' : pack.description}</span>
+              </div>
+              {locked && (
+                <button className="btn small gold" onClick={() => openPlusUpsell('stickers')}>
+                  Freischalten
+                </button>
+              )}
+            </div>
+            <div className="sticker-grid packs">
+              {pack.stickers.map((name) => (
+                <button key={name} className={locked ? 'locked' : ''} onClick={() => void sendPackSticker(pack.id, name, pack.premium)} aria-label={`Sticker ${name}${locked ? ' (Verda Plus)' : ''}`}>
+                  <img src={stickerUrl(pack.id, name)} alt="" loading="lazy" />
+                  {locked && <PlusCrown size={14} />}
+                </button>
+              ))}
+            </div>
+            {pack.premium && <p className="sticker-credit">Fluent Emoji von Microsoft · MIT-Lizenz</p>}
+          </>
         )}
-        <button className="chip" onClick={() => file.current?.click()}>
-          <Upload size={14} /> Aus Bild erstellen
-        </button>
+
+        {tab === 'mine' && (
+          <>
+            <div className="sticker-pack-head">
+              <div className="t">
+                <b>Meine Sticker</b>
+                <span>Aus deinen Fotos{aiOn ? ' oder mit der KI' : ''} erstellt</span>
+              </div>
+              <button className="btn small secondary" onClick={() => file.current?.click()}>
+                <Upload size={15} /> Aus Bild
+              </button>
+            </div>
+            {!list.length && <p className="muted small">Noch keine eigenen Sticker. Erstelle welche aus deinen Fotos{aiOn ? ' oder mit der KI' : ''}.</p>}
+            <div className="sticker-grid">
+              {list.map((s) => (
+                <StickerThumb key={s.id} s={s} onClick={() => void sendSticker(s.blob)} />
+              ))}
+            </div>
+          </>
+        )}
         <input
           ref={file}
           type="file"
@@ -559,44 +637,35 @@ export function StickerModal({ chatId, onClose }: { chatId: string; onClose: () 
             const webp = await toStickerWebp(f);
             await saveSticker(webp);
             setList((await kv.get<SavedSticker[]>('stickers')) ?? []);
-            setTab('mine');
+            choose('mine');
           }}
         />
-      </div>
-      {tab === 'mine' && (
-        <>
-          {!list.length && <p className="muted small">Noch keine Sticker. Erstelle welche aus deinen Fotos{aiOn ? ' oder mit der KI' : ''}.</p>}
-          <div className="sticker-grid">
-            {list.map((s) => (
-              <StickerThumb key={s.id} s={s} onClick={() => void sendSticker(s.blob)} />
-            ))}
-          </div>
-        </>
-      )}
-      {tab === 'ai' && (
-        <>
-          <div className="row">
-            <input className="input" autoFocus placeholder="Motiv beschreiben, z. B. „fröhliche Katze mit Sonnenbrille“" value={prompt} maxLength={300} onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && prompt.trim().length > 1 && void generate()} />
-            <button className="btn" disabled={busy || prompt.trim().length < 2} onClick={generate}>
-              {busy ? <Spinner size={18} /> : <Sparkles size={18} />}
-            </button>
-          </div>
-          <p className="tiny muted">Nur deine Beschreibung wird an den KI-Dienst gesendet – keine Chatinhalte.</p>
-          {preview && (
-            <div className="center col" style={{ gap: 10 }}>
-              <img src={preview.url} alt="Sticker-Vorschau" style={{ width: 180, height: 180, objectFit: 'contain' }} />
-              <div className="row">
-                <button className="btn secondary" onClick={async () => (await saveSticker(preview.blob), setList((await kv.get<SavedSticker[]>('stickers')) ?? []), toast('Gespeichert', 'success'))}>
-                  Speichern
-                </button>
-                <button className="btn" onClick={async () => (await saveSticker(preview.blob), void sendSticker(preview.blob))}>
-                  <Send size={16} /> Senden
-                </button>
-              </div>
+
+        {tab === 'ai' && (
+          <>
+            <div className="row">
+              <input className="input" autoFocus placeholder="Motiv beschreiben, z. B. „fröhliche Katze mit Sonnenbrille“" value={prompt} maxLength={300} onChange={(e) => setPrompt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && prompt.trim().length > 1 && void generate()} />
+              <button className="btn" disabled={busy || prompt.trim().length < 2} onClick={generate}>
+                {busy ? <Spinner size={18} /> : <Sparkles size={18} />}
+              </button>
             </div>
-          )}
-        </>
-      )}
+            <p className="tiny muted">Nur deine Beschreibung wird an den KI-Dienst gesendet – keine Chatinhalte.</p>
+            {preview && (
+              <div className="center col" style={{ gap: 10 }}>
+                <img src={preview.url} alt="Sticker-Vorschau" style={{ width: 180, height: 180, objectFit: 'contain' }} />
+                <div className="row">
+                  <button className="btn secondary" onClick={async () => (await saveSticker(preview.blob), setList((await kv.get<SavedSticker[]>('stickers')) ?? []), toast('Gespeichert', 'success'))}>
+                    Speichern
+                  </button>
+                  <button className="btn" onClick={async () => (await saveSticker(preview.blob), void sendSticker(preview.blob))}>
+                    <Send size={16} /> Senden
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </Modal>
   );
 }

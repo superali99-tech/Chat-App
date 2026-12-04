@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, BadgeCheck, Ban, Briefcase, KeyRound, LogOut, RotateCcw, Search, Shield, ShieldAlert, Trash2, UserCog } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Ban, Briefcase, Crown, KeyRound, LogOut, RotateCcw, Search, Shield, ShieldAlert, Trash2, UserCog } from 'lucide-react';
 import { api, errorText } from '../../lib/api';
 import { emit } from '../../lib/bus';
 import { fmtDate, fmtDateTime, fmtNum, listTime } from '../../lib/format';
@@ -48,6 +48,16 @@ type DetailsResponse = Omit<UserRow, 'reports'> & {
   locale: string | null;
   deletionRequestedAt: string | null;
   twoStepEnabled: boolean;
+  plus: { active: boolean; until: string | null; source: string | null; cancelAtPeriodEnd: boolean; trialAvailable: boolean };
+  business: {
+    name: string;
+    status: 'pending_payment' | 'active' | 'suspended';
+    billing: Record<string, string | boolean> | null;
+    activatedAt: string | null;
+    activationSource: string | null;
+    paymentId: string | null;
+    createdAt: string;
+  } | null;
   devices: { id: string; name: string; platform: string; createdAt: string; lastActiveAt: string | null; revokedAt: string | null }[];
   counts: { chats: number; blockedBy: number; reports: number; passkeys: number };
   reports: { id: string; reason: string; details: string; status: string; createdAt: string }[];
@@ -55,6 +65,10 @@ type DetailsResponse = Omit<UserRow, 'reports'> & {
 };
 
 const LIMIT = 50;
+
+const PLUS_SOURCE: Record<string, string> = { trial: 'Testzeitraum', stripe: 'bezahltes Abo', admin: 'vom Team geschenkt' };
+const BUSINESS_STATUS: Record<string, string> = { pending_payment: 'wartet auf die Einrichtungsgebühr', active: 'aktiv', suspended: 'gesperrt' };
+const BUSINESS_SOURCE: Record<string, string> = { stripe: 'per Karte bezahlt', admin: 'vom Team freigeschaltet', free: 'kostenlos', legacy: 'vor der Gebühr erstellt' };
 
 export default function Users() {
   const nav = useNavigate();
@@ -233,6 +247,36 @@ export function UserDetail() {
     await run(() => api(`/admin/users/${u.id}/role`, { body: { role } }), 'Rolle geändert');
   };
 
+  const managePlus = async () => {
+    const days = await choiceDialog(
+      'Verda Plus',
+      [
+        { value: '30', label: u.plus.active ? 'Auf 1 Monat ab heute setzen' : '1 Monat schenken' },
+        { value: '365', label: u.plus.active ? 'Auf 1 Jahr ab heute setzen' : '1 Jahr schenken' },
+        ...(u.plus.active ? [{ value: '0', label: 'Verda Plus entziehen' }] : []),
+      ],
+      u.plus.active
+        ? `Aktiv bis ${fmtDate(u.plus.until)} (${PLUS_SOURCE[u.plus.source ?? ''] ?? 'unbekannt'}).${u.plus.source === 'stripe' ? ' Ein bezahltes Abo läuft bei Stripe weiter, bis es dort gekündigt wird.' : ''}`
+        : 'Die Person hat Verda Plus derzeit nicht. Ein Geschenk verlängert sich nicht von selbst.',
+    );
+    if (days === null) return;
+    await run(() => api(`/admin/users/${u.id}/plus`, { body: { days: Number(days) } }), days === '0' ? 'Verda Plus entzogen' : 'Verda Plus vergeben');
+  };
+
+  const manageBusiness = async () => {
+    const b = u.business!;
+    const action = b.status === 'active' ? 'suspend' : 'activate';
+    const ok = await confirmDialog(
+      action === 'activate' ? `„${b.name}“ freischalten?` : `„${b.name}“ sperren?`,
+      action === 'activate'
+        ? 'Nur freischalten, wenn die Einrichtungsgebühr bezahlt ist (z. B. per Überweisung). Profil, Katalog und alle Business-Funktionen gehen sofort online.'
+        : 'Profil und Katalog sind dann nicht mehr sichtbar, und die Business-Funktionen sind gesperrt, bis das Konto wieder freigeschaltet wird.',
+      { danger: action === 'suspend', confirmLabel: action === 'activate' ? 'Freischalten' : 'Sperren' },
+    );
+    if (!ok) return;
+    await run(() => api(`/admin/users/${u.id}/business`, { body: { action } }), action === 'activate' ? 'Business-Konto freigeschaltet' : 'Business-Konto gesperrt');
+  };
+
   const remove = async () => {
     const reason = await promptDialog('Konto löschen?', {
       text: 'Das Konto wird gesperrt und nach 30 Tagen endgültig gelöscht. Die Person wird sofort auf allen Geräten abgemeldet.\n\nBegründung (wird im Audit-Log gespeichert):',
@@ -273,6 +317,11 @@ export function UserDetail() {
                   <KeyRound size={12} /> Zwei-Schritt-Verifizierung
                 </span>
               )}
+              {u.plus.active && (
+                <span className="tag plus-tag">
+                  <Crown size={12} /> Verda Plus
+                </span>
+              )}
             </div>
             {u.about && <p style={{ margin: '10px 0 0' }}>{u.about}</p>}
           </div>
@@ -311,6 +360,16 @@ export function UserDetail() {
                 <BadgeCheck size={15} /> {u.verified ? 'Verifizierung entfernen' : 'Verifizieren'}
               </button>
             )}
+            {can('billing') && u.business && (
+              <button className={`btn small ${u.business.status === 'active' ? 'secondary' : 'primary'}`} disabled={busy} onClick={() => void manageBusiness()}>
+                <Briefcase size={15} /> {u.business.status === 'active' ? 'Business sperren' : 'Business freischalten'}
+              </button>
+            )}
+            {can('plus') && (
+              <button className="btn secondary small" disabled={busy} onClick={() => void managePlus()}>
+                <Crown size={15} /> Verda Plus
+              </button>
+            )}
             {can('roles') && (
               <button className="btn secondary small" disabled={busy} onClick={() => void changeRole()}>
                 <UserCog size={15} /> Rolle ändern
@@ -338,6 +397,13 @@ export function UserDetail() {
               ['Von anderen blockiert', fmtNum(u.counts.blockedBy)],
               ['Meldungen', fmtNum(u.counts.reports)],
               ['Passkeys', fmtNum(u.counts.passkeys)],
+              ['Verda Plus', u.plus.active ? `bis ${fmtDate(u.plus.until)} · ${PLUS_SOURCE[u.plus.source ?? ''] ?? '–'}${u.plus.cancelAtPeriodEnd ? ' · gekündigt' : ''}` : 'nein'],
+              ...(u.business
+                ? ([
+                    ['Business', `${u.business.name} · ${BUSINESS_STATUS[u.business.status] ?? u.business.status}`],
+                    ...(u.business.activatedAt ? [['Freigeschaltet', `${fmtDate(u.business.activatedAt)} · ${BUSINESS_SOURCE[u.business.activationSource ?? ''] ?? '–'}`]] : []),
+                  ] as [string, string][])
+                : []),
             ]}
           />
           <p className="tiny muted" style={{ marginBottom: 0 }}>
@@ -345,6 +411,24 @@ export function UserDetail() {
             protokolliert.
           </p>
         </Card>
+        {u.business?.billing && (
+          <Card title="Rechnungsdaten (Business)">
+            <KV
+              rows={[
+                ['Firma', String(u.business.billing.legalName ?? '–')],
+                ['Rechtsform', String(u.business.billing.legalForm ?? '–')],
+                ['Vertreten durch', String(u.business.billing.representative ?? '–')],
+                ['Anschrift', `${u.business.billing.street}, ${u.business.billing.zip} ${u.business.billing.city} (${u.business.billing.country})`],
+                ['Steuernummer', String(u.business.billing.taxNumber || '–')],
+                ['USt-IdNr.', String(u.business.billing.vatId || '–')],
+                ...(u.business.billing.registerNumber ? ([['Register', String(u.business.billing.registerNumber)]] as [string, string][]) : []),
+                ['Kleinunternehmen', u.business.billing.smallBusiness ? 'ja (§ 19 UStG)' : 'nein'],
+                ['E-Mail für Rechnungen', String(u.business.billing.billingEmail ?? '–')],
+                ...(u.business.paymentId ? ([['Zahlung (Stripe)', <span className="mono small">{u.business.paymentId}</span>]] as [string, ReactNode][]) : []),
+              ]}
+            />
+          </Card>
+        )}
         <Card title={`Geräte (${u.devices.filter((x) => !x.revokedAt).length} aktiv)`}>
           <div className="table-wrap">
             <table className="table compact">

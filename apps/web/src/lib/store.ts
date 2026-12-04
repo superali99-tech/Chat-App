@@ -1,10 +1,21 @@
 import { create } from 'zustand';
 import type { ChatDetails, ChatSummary, LocalMessage, Me, PublicProfile } from './types';
 
+export interface AppRelease {
+  version: string;
+  url: string;
+  notes: string[];
+  date: string | null;
+}
+
 export interface ServerConfig {
   appName: string;
   version: string;
   latestVersion: string;
+  /** newest Android app with what is new in it (from the server's release manifest) */
+  appRelease?: AppRelease | null;
+  /** Verda Plus offer */
+  plus?: { enabled: boolean; price: string; trialDays: number; payments: boolean };
   publicUrl: string;
   maintenance: { enabled: boolean; message?: string };
   features: Record<string, boolean>;

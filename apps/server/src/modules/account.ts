@@ -11,12 +11,13 @@ import { deleteMedia, mediaIdFromUrl, readUpload, storePublicImage } from './med
 import { toUser, toDevice } from '../realtime/io.js';
 import { redis } from '../lib/redis.js';
 import { notifyDevicesChanged } from './keys.js';
+import { plusState } from '../lib/plus.js';
 
 export async function meResponse(userId: string) {
   const u = await one(
     `SELECT u.id, u.phone, u.username, u.display_name, u.about, u.avatar_url, u.avatar_thumb_url, u.role, u.status, u.is_business,
             u.verified, u.locale, u.birth_year, u.contact_token, u.created_at, (u.two_step_pin_hash IS NOT NULL) AS two_step,
-            u.two_step_email, p.last_seen, p.online, p.profile_photo, p.about AS about_vis, p.status_audience, p.groups_add,
+            u.two_step_email, u.plus_until, u.plus_source, u.plus_trial_used, u.plus_cancel_at_period_end, p.last_seen, p.online, p.profile_photo, p.about AS about_vis, p.status_audience, p.groups_add,
             p.read_receipts, p.silence_unknown_callers, p.protect_ip_in_calls, p.disappearing_default, s.data AS settings
        FROM users u LEFT JOIN user_privacy p ON p.user_id=u.id LEFT JOIN user_settings s ON s.user_id=u.id WHERE u.id=$1`,
     [userId],
@@ -43,6 +44,7 @@ export async function meResponse(userId: string) {
     contactLink: `${config.publicUrl}/u/${u.contact_token}`,
     createdAt: u.created_at,
     twoStep: { enabled: u.two_step, email: u.two_step_email },
+    plus: plusState(u),
     privacy: {
       lastSeen: u.last_seen,
       online: u.online,

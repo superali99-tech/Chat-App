@@ -26,7 +26,27 @@ function tone(freq: number, start: number, dur: number, gain = 0.12, type: Oscil
   o.stop(a.currentTime + start + dur + 0.05);
 }
 
-export type ToneName = 'verda' | 'chime' | 'pop' | 'soft' | 'none';
+/** a tone whose pitch slides, for "bubble" */
+function glide(from: number, to: number, start: number, dur: number, gain = 0.1, type: OscillatorType = 'sine') {
+  const a = audio();
+  if (!a) return;
+  const o = a.createOscillator();
+  const g = a.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(from, a.currentTime + start);
+  o.frequency.exponentialRampToValueAtTime(to, a.currentTime + start + dur);
+  g.gain.setValueAtTime(0, a.currentTime + start);
+  g.gain.linearRampToValueAtTime(gain, a.currentTime + start + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + start + dur + 0.05);
+  o.connect(g).connect(a.destination);
+  o.start(a.currentTime + start);
+  o.stop(a.currentTime + start + dur + 0.1);
+}
+
+export type ToneName = 'verda' | 'chime' | 'pop' | 'soft' | 'crystal' | 'aurora' | 'harp' | 'bubble' | 'none';
+
+/** tones that come with Verda Plus */
+export const PREMIUM_TONES: ToneName[] = ['crystal', 'aurora', 'harp', 'bubble'];
 
 export function playMessageTone(name: ToneName = 'verda') {
   switch (name) {
@@ -41,6 +61,22 @@ export function playMessageTone(name: ToneName = 'verda') {
       return;
     case 'soft':
       tone(523, 0, 0.3, 0.07);
+      return;
+    case 'crystal':
+      tone(1568, 0, 0.5, 0.06);
+      tone(2093, 0.07, 0.5, 0.05);
+      tone(2637, 0.14, 0.65, 0.045);
+      return;
+    case 'aurora':
+      [523.25, 659.25, 783.99].forEach((f, i) => tone(f, i * 0.05, 0.9, 0.05));
+      tone(1046.5, 0.18, 0.8, 0.035);
+      return;
+    case 'harp':
+      [392, 493.88, 587.33, 783.99].forEach((f, i) => tone(f, i * 0.06, 0.45, 0.07, 'triangle'));
+      return;
+    case 'bubble':
+      glide(300, 900, 0, 0.12, 0.12);
+      glide(420, 1250, 0.14, 0.12, 0.1);
       return;
     default:
       tone(784, 0, 0.12, 0.12, 'triangle');

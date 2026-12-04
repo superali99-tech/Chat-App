@@ -105,6 +105,11 @@ export function adb() {
   return db;
 }
 
+/** The account whose database is open, if any. */
+export function currentDbUser() {
+  return db ? dbUser : null;
+}
+
 export function closeAccountDb() {
   db?.close();
   db = null;

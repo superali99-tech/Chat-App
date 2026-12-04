@@ -1,0 +1,96 @@
+/** "Neue Version herunterladen": what this installation can update to, and what is new. */
+import { useMemo } from 'react';
+import { APP_VERSION, isNativeApp } from './config';
+import { useApp, type ServerConfig } from './store';
+
+export function newerVersion(a: string, b: string) {
+  const pa = a.split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = b.split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+  }
+  return false;
+}
+
+export interface UpdateInfo {
+  version: string;
+  notes: string[];
+  /** the app to download (Android); without it, reloading updates the web app */
+  url?: string;
+}
+
+export function updateFrom(config: ServerConfig | null): UpdateInfo | null {
+  if (!config) return null;
+  if (isNativeApp()) {
+    // the newest release of the app (release.json on GitHub), else an update announcement with a download link
+    const r = config.appRelease;
+    if (r && newerVersion(r.version, APP_VERSION)) return { version: r.version, notes: r.notes, url: r.url };
+    const a = config.announcements?.find((x) => x.kind === 'update' && x.url && x.version && newerVersion(x.version, APP_VERSION));
+    return a ? { version: a.version!, notes: a.body ? [a.body] : [], url: a.url } : null;
+  }
+  if (config.latestVersion && newerVersion(config.latestVersion, APP_VERSION)) {
+    const a = config.announcements?.find((x) => x.kind === 'update' && x.version === config.latestVersion);
+    return { version: config.latestVersion, notes: a?.body ? [a.body] : [] };
+  }
+  return null;
+}
+
+export function useUpdate(): UpdateInfo | null {
+  const config = useApp((s) => s.config);
+  return useMemo(() => updateFrom(config), [config]);
+}
+
+/** Web: fetch the new files and reload. (The apps download the new APK through a link instead.) */
+export async function reloadForUpdate() {
+  const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+  await reg?.update().catch(() => {});
+  if (reg?.waiting) reg.waiting.postMessage('skip-waiting');
+  setTimeout(() => location.reload(), 300);
+}
+
+const DISMISS_KEY = 'verda.update.later';
+
+/** "Später" on Home hides the card for that version for three days; the settings keep showing it. */
+export function updateDismissed(version: string) {
+  try {
+    const d = JSON.parse(localStorage.getItem(DISMISS_KEY) || 'null') as { v: string; until: number } | null;
+    return !!d && d.v === version && d.until > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+export function dismissUpdate(version: string) {
+  localStorage.setItem(DISMISS_KEY, JSON.stringify({ v: version, until: Date.now() + 3 * 86_400_000 }));
+}
+
+/** A note "Titel: Text" is shown with its title in bold. */
+export function splitNote(note: string): { title: string | null; text: string } {
+  const i = note.indexOf(': ');
+  return i > 0 && i < 40 ? { title: note.slice(0, i), text: note.slice(i + 2) } : { title: null, text: note };
+}
+
+/** What is new in the versions of this app, shown once after updating (and in release.json). */
+export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.2.0': [
+    'Verda Plus: Premium-Sticker, App-Farben, eigene Schnellreaktionen und mehr – 1 Monat kostenlos testen.',
+    'Widget: Neue Nachrichten und deine letzten Anrufe direkt auf dem Startbildschirm.',
+    'Business-Konto: Mit Steuerdaten einrichten und Profil, Katalog, Bestellungen und Team freischalten.',
+    'Alles öffnet sofort: Seiten erscheinen ohne Ladekreis, Neues lädt im Hintergrund.',
+    'Benachrichtigungen: Verda meldet neue Nachrichten und Anrufe, auch wenn die App im Hintergrund ist.',
+    'Kontakte finden: Sieh auf einen Blick, wer aus deinem Adressbuch Verda nutzt.',
+    'Bessere Verbindung: Verda verbindet sich sofort neu, und Menüs öffnen immer gut erreichbar.',
+    'Updates in der App: Neue Versionen erscheinen auf dem Startbildschirm – mit allen Neuerungen.',
+  ],
+};
+
+const SEEN_KEY = 'verda.seenVersion';
+
+/** The version whose "Neu in Verda" this installation has shown (or skipped, on a fresh login). */
+export function seenVersion() {
+  return localStorage.getItem(SEEN_KEY);
+}
+
+export function markVersionSeen() {
+  localStorage.setItem(SEEN_KEY, APP_VERSION);
+}

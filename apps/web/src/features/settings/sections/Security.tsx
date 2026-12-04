@@ -4,7 +4,7 @@ import { toHex } from '@verda/crypto';
 import { biometricsAvailable, getLockConfig, hashSecret, registerBiometric, setLockConfig, verifySecret, type AppLockConfig } from '../../../lib/applock';
 import { myIdentity } from '../../../lib/e2ee';
 import { toast, useApp } from '../../../lib/store';
-import { Modal, SettingRow, Spinner, Toggle, confirmDialog, promptDialog } from '../../../components/ui';
+import { Modal, SettingRow, Toggle, confirmDialog, promptDialog } from '../../../components/ui';
 import { OtpInput } from '../../auth/AuthFlow';
 import { lockNow } from '../AppLock';
 import { Note, RadioList, saveSettings } from './common';
@@ -133,7 +133,7 @@ export default function SecuritySection() {
   const identity = myIdentity();
   const fp = identity ? toHex(identity.sign.pub).toUpperCase().match(/.{1,4}/g)!.join(' ') : null;
 
-  if (!cfg || !me) return <Spinner />;
+  if (!cfg || !me) return null; // read from this device in a moment
   return (
     <div className="settings-page">
       <div className="settings-group">

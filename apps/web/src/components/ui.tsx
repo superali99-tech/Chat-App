@@ -22,8 +22,26 @@ export function Avatar({ name, url, id, size = 46, online, ring, onClick }: { na
   );
 }
 
-export function Spinner({ size = 22 }: { size?: number }) {
-  return <div className="spinner" style={{ width: size, height: size }} role="status" aria-label="Lädt" />;
+/** `late`: appears only if the wait takes longer than half a second (most loads from the device are quicker). */
+export function Spinner({ size = 22, late }: { size?: number; late?: boolean }) {
+  return <div className={`spinner${late ? ' late' : ''}`} style={{ width: size, height: size }} role="status" aria-label="Lädt" />;
+}
+
+/** Placeholder rows while a list loads for the first time; fades in only if loading takes a moment. */
+export function SkeletonList({ rows = 3, avatar = true }: { rows?: number; avatar?: boolean }) {
+  return (
+    <div className="skeleton-list" role="status" aria-label="Lädt">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="skeleton-row">
+          {avatar && <span className="sk sk-avatar" />}
+          <span className="sk-lines">
+            <span className="sk" style={{ width: `${62 - ((i * 13) % 30)}%` }} />
+            <span className="sk" style={{ width: `${88 - ((i * 17) % 35)}%` }} />
+          </span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label?: string }) {
@@ -64,15 +82,38 @@ export interface MenuItem {
   hidden?: boolean;
 }
 
-export function Menu({ x, y, items, onClose, header }: { x: number; y: number; items: (MenuItem | 'sep')[]; onClose: () => void; header?: ReactNode }) {
+/** Height of the system bars the app is drawn behind (status bar, Android navigation bar), in CSS pixels. */
+export function safeInsets() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)';
+  document.body.appendChild(probe);
+  const s = getComputedStyle(probe);
+  const insets = { top: parseFloat(s.paddingTop) || 0, bottom: parseFloat(s.paddingBottom) || 0 };
+  probe.remove();
+  return insets;
+}
+
+/**
+ * A popup menu at (x, y). It stays clear of the status and navigation bars; when it does not fit below, it opens
+ * above `flip` (the top of the button or the point that opened it) instead of covering it.
+ */
+export function Menu({ x, y, flip, items, onClose, header }: { x: number; y: number; flip?: number; items: (MenuItem | 'sep')[]; onClose: () => void; header?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)) });
-  }, [x, y]);
+    const safe = safeInsets();
+    const minTop = safe.top + 8;
+    const maxBottom = window.innerHeight - safe.bottom - 8;
+    let top = y;
+    if (top + r.height > maxBottom) {
+      const above = (flip ?? y) - 6 - r.height;
+      top = above >= minTop ? above : maxBottom - r.height;
+    }
+    setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(minTop, top) });
+  }, [x, y, flip]);
   useEffect(() => {
     const close = (e: Event) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
@@ -121,16 +162,16 @@ export function Menu({ x, y, items, onClose, header }: { x: number; y: number; i
 
 /** state helper for context menus */
 export function useMenu<T = void>() {
-  const [menu, setMenu] = useState<{ x: number; y: number; data: T } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; flip: number; data: T } | null>(null);
   return {
     menu,
     open: (e: { clientX: number; clientY: number; preventDefault?: () => void }, data: T) => {
       e.preventDefault?.();
-      setMenu({ x: e.clientX, y: e.clientY, data });
+      setMenu({ x: e.clientX, y: e.clientY, flip: e.clientY, data });
     },
     openAt: (el: HTMLElement, data: T) => {
       const r = el.getBoundingClientRect();
-      setMenu({ x: r.right - 220, y: r.bottom + 4, data });
+      setMenu({ x: r.right - 220, y: r.bottom + 6, flip: r.top, data });
     },
     close: () => setMenu(null),
   };
@@ -152,7 +193,7 @@ export function QR({ value, size = 240 }: { value: string; size?: number }) {
   useEffect(() => {
     QRCode.toDataURL(value, { margin: 1, width: size * 2, errorCorrectionLevel: 'M', color: { dark: '#0b1411', light: '#ffffff' } }).then(setSrc);
   }, [value, size]);
-  return <div className="qr-box">{src ? <img src={src} alt="QR-Code" style={{ width: size, height: size }} /> : <Spinner />}</div>;
+  return <div className="qr-box">{src ? <img src={src} alt="QR-Code" style={{ width: size, height: size }} /> : <Spinner late />}</div>;
 }
 
 export function Toast() {

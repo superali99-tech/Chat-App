@@ -136,6 +136,32 @@ export const config = {
     webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? '',
   },
 
+  /** Verda Plus subscription */
+  plus: {
+    enabled: bool(env.PLUS_ENABLED, true),
+    /** free trial for accounts that never had one; 0 turns the trial off */
+    trialDays: num(env.PLUS_TRIAL_DAYS, 30),
+    /** price as shown in the app, e.g. "2,49 €"; the amount charged is the Stripe price below */
+    priceLabel: env.PLUS_PRICE_LABEL ?? '2,49 €',
+    /** Stripe price (recurring, monthly) of the subscription; with STRIPE_SECRET_KEY it enables paying in the app */
+    stripePriceId: env.STRIPE_PLUS_PRICE_ID ?? '',
+  },
+
+  /** Verda Business accounts: a one-time setup fee, paid with Stripe Checkout (or confirmed by an admin) */
+  business: {
+    /** false makes business accounts free again (they are active at once) */
+    feeEnabled: bool(env.BUSINESS_FEE_ENABLED, true),
+    /** the amount charged, in cents (EUR) */
+    feeCents: num(env.BUSINESS_FEE_CENTS, 3000),
+    /** the amount as shown in the app */
+    feeLabel: env.BUSINESS_FEE_LABEL ?? '30 €',
+  },
+
+  /** where the Android app learns about new versions: URL of a release.json (format in lib/appRelease.ts) */
+  appUpdate: {
+    manifestUrl: env.APP_UPDATE_MANIFEST_URL ?? '',
+  },
+
   admin: {
     /** phone numbers that are promoted to superadmin on registration/login */
     bootstrapPhones: list(env.ADMIN_PHONES),

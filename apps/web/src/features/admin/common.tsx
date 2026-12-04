@@ -55,7 +55,7 @@ export function useDebounced<T>(value: T, ms = 300): T {
 export function Loading() {
   return (
     <div className="center" style={{ padding: 40 }}>
-      <Spinner />
+      <Spinner late />
     </div>
   );
 }
@@ -179,6 +179,10 @@ export const AUDIT_ACTION: Record<string, string> = {
   'admin.user.logout': 'Sitzungen beendet',
   'admin.user.role': 'Rolle geändert',
   'admin.user.verify': 'Verifizierung geändert',
+  'admin.user.plus': 'Verda Plus vergeben',
+  'admin.user.plus_revoke': 'Verda Plus entzogen',
+  'admin.business.activate': 'Business-Konto freigeschaltet',
+  'admin.business.suspend': 'Business-Konto gesperrt',
   'admin.user.delete': 'Konto gelöscht',
   'admin.report.handle': 'Meldung bearbeitet',
   'admin.channel.update': 'Kanal geändert',

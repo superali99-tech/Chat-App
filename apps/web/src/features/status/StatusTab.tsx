@@ -26,14 +26,14 @@ import {
   Lock,
   Search,
 } from 'lucide-react';
-import { absMedia, api, errorText, upload } from '../../lib/api';
+import { absMedia, api, errorText, upload, cachedGet, ApiError } from '../../lib/api';
 import { on } from '../../lib/bus';
 import { listTime, profileName, timeShort } from '../../lib/format';
 import { toast, useApp, useChats } from '../../lib/store';
 import type { PublicProfile } from '../../lib/types';
 import { openDirectChat, report } from '../../lib/chatActions';
 import { sendContent } from '../../lib/messaging';
-import { Avatar, EmptyState, Menu, Modal, Spinner, Toggle, confirmDialog, useMenu } from '../../components/ui';
+import { Avatar, EmptyState, Menu, Modal, Spinner, Toggle, confirmDialog, useMenu, SkeletonList } from '../../components/ui';
 import { VoiceRecorder, type VoiceResult } from '../chats/VoiceRecorder';
 import { useT } from '../../i18n';
 import { useFeature } from '../../lib/features';
@@ -59,6 +59,13 @@ export interface StatusItem {
   viewCount?: number;
   likeCount?: number;
 }
+/** Status groups without the status that have expired. */
+function unexpired(groups: StatusGroup[] | undefined): StatusGroup[] | null {
+  if (!groups) return null;
+  const now = Date.now();
+  return groups.map((g) => ({ ...g, items: g.items.filter((i) => Date.parse(i.expiresAt) > now) })).filter((g) => g.items.length > 0);
+}
+
 export interface StatusGroup {
   userId: string;
   profile?: PublicProfile;
@@ -251,7 +258,7 @@ function ViewersModal({ statusId, onClose }: { statusId: string; onClose: () => 
   }, [statusId]);
   return (
     <Modal title={`Gesehen von ${list?.length ?? ''}`} onClose={onClose}>
-      {!list && <Spinner />}
+      {!list && <SkeletonList rows={2} />}
       {list && !list.length && <p className="muted">Noch niemand. Personen, die Lesebestätigungen deaktiviert haben, erscheinen hier nicht.</p>}
       {list?.map((v) => (
         <div key={v.userId} className="list-item" style={{ cursor: 'default' }}>
@@ -528,10 +535,10 @@ export function ChannelDirectoryModal({ onClose }: { onClose: () => void }) {
   const nav = useNavigate();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'popular' | 'new'>('popular');
-  const [list, setList] = useState<Channel[] | null>(null);
+  const [list, setList] = useState<Channel[] | null>(() => cachedGet<Channel[]>('/channels/directory', { sort: 'popular' }) ?? null);
   useEffect(() => {
     const id = setTimeout(() => {
-      api<Channel[]>('/channels/directory', { query: { q: query.trim() || undefined, sort } })
+      api<Channel[]>('/channels/directory', { query: { q: query.trim() || undefined, sort }, cache: !query.trim() })
         .then(setList)
         .catch((e) => toast(errorText(e), 'error'));
     }, 250);
@@ -560,7 +567,7 @@ export function ChannelDirectoryModal({ onClose }: { onClose: () => void }) {
           Neu
         </button>
       </div>
-      {!list && <Spinner />}
+      {!list && <SkeletonList rows={3} />}
       {list && !list.length && <p className="muted">Keine Kanäle gefunden.</p>}
       {list?.map((c) => (
         <div key={c.id} className="list-item" onClick={() => (onClose(), nav(`/channels/${c.id}`))}>
@@ -664,8 +671,9 @@ export default function StatusTab() {
   const channelsFlag = useFeature('channels');
   const statusOn = useFeature('status');
   const channelsDisabled = useApp((s) => !!s.me?.restrictions?.channelsDisabled) || !channelsFlag;
-  const [groups, setGroups] = useState<StatusGroup[] | null>(null);
-  const [channels, setChannels] = useState<Channel[] | null>(null);
+  // last known lists at once (without status that expired since), then fresh ones from the server
+  const [groups, setGroups] = useState<StatusGroup[] | null>(() => unexpired(cachedGet<StatusGroup[]>('/status')));
+  const [channels, setChannels] = useState<Channel[] | null>(() => cachedGet<Channel[]>('/channels') ?? null);
   const [viewer, setViewer] = useState<{ userId: string; list: StatusGroup[] } | null>(null);
   const [compose, setCompose] = useState<null | { kind: 'text' } | { kind: 'media'; file: File } | { kind: 'voice'; voice?: VoiceResult }>(null);
   const [modal, setModal] = useState<null | 'directory' | 'create' | 'privacy'>(null);
@@ -675,17 +683,17 @@ export default function StatusTab() {
 
   const load = useCallback(async () => {
     try {
-      const g = await api<StatusGroup[]>('/status');
+      const g = await api<StatusGroup[]>('/status', { cache: true });
       useChats.getState().setProfiles(g.map((x) => x.profile).filter(Boolean) as PublicProfile[]);
       setGroups(g);
     } catch (e) {
       setGroups((x) => x ?? []);
-      toast(errorText(e), 'error');
+      if (!(e instanceof ApiError && e.status === 0)) toast(errorText(e), 'error');
     }
   }, []);
   const loadChannels = useCallback(async () => {
     try {
-      setChannels(await api<Channel[]>('/channels'));
+      setChannels(await api<Channel[]>('/channels', { cache: true }));
     } catch {
       setChannels((x) => x ?? []);
     }
@@ -770,11 +778,7 @@ export default function StatusTab() {
           </button>
         </div>
         )}
-        {!groups && (
-          <div className="center" style={{ padding: 20 }}>
-            <Spinner />
-          </div>
-        )}
+        {!groups && <SkeletonList rows={3} />}
         {recent.length > 0 && <div className="section-title">Neue Updates</div>}
         {recent.map((g) => row(g, recent))}
         {viewed.length > 0 && <div className="section-title">Angesehen</div>}

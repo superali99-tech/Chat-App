@@ -2,7 +2,9 @@ import { create } from 'zustand';
 import { api } from './api';
 import { on } from './bus';
 import type { PublicProfile } from './types';
-import { useChats } from './store';
+import { useApp, useChats } from './store';
+import { isNativeApp } from './config';
+import { countryOfPhone } from './countries';
 
 export interface Contact {
   phone: string;
@@ -45,8 +47,38 @@ export async function searchUsers(term: string): Promise<PublicProfile[]> {
   return api<PublicProfile[]>('/users/search', { query: { q } });
 }
 
-/** Address-book import (Contact Picker API on Android/Chrome; vCard file elsewhere). */
+/**
+ * Android app: sends the address book to the server, which tells which numbers use Verda (needs the contacts
+ * permission; at most once a day unless forced). Returns how many contacts were synced and how many use Verda.
+ */
+export async function syncDeviceContacts(force = false): Promise<{ synced: number; registered: number } | null> {
+  const userId = useApp.getState().userId;
+  if (!isNativeApp() || !userId) return null;
+  const key = `verda.contactsSync:${userId}`;
+  if (!force && Date.now() - Number(localStorage.getItem(key) || 0) < 86_400_000) return null;
+  const native = await import('./native');
+  if ((await native.contactsPermission()) !== 'granted') return null;
+  const entries = (await native.readDeviceContacts())
+    .map((e) => ({ name: e.name.trim().slice(0, 100) || e.phone, phone: e.phone.replace(/[^\d+]/g, '') }))
+    .filter((e) => e.phone.length >= 3 && e.phone.length <= 32);
+  const unique = [...new Map(entries.map((e) => [e.phone, e])).values()].slice(0, 5000);
+  localStorage.setItem(key, String(Date.now()));
+  if (!unique.length) return { synced: 0, registered: 0 };
+  const r = await api<{ synced: number; registered: { phone: string; userId: string }[] }>('/contacts/sync', {
+    body: { contacts: unique, country: countryOfPhone(useApp.getState().me?.phone) },
+  });
+  await useContacts.getState().load().catch(() => {});
+  return { synced: r.synced, registered: r.registered.filter((x) => x.userId !== userId).length };
+}
+
+/** Address-book import (the phone's contacts in the Android app; Contact Picker API on Android/Chrome; vCard file elsewhere). */
 export async function importContacts(): Promise<number> {
+  if (isNativeApp()) {
+    const native = await import('./native');
+    const p = (await native.contactsPermission()) === 'granted' ? 'granted' : await native.requestContactsPermission();
+    if (p !== 'granted') throw new Error('Verda darf nicht auf deine Kontakte zugreifen. Erlaube es in den Android-Einstellungen → Apps → Verda → Berechtigungen.');
+    return (await syncDeviceContacts(true))?.synced ?? 0;
+  }
   const nav = navigator as any;
   let entries: { name: string; phone: string }[] = [];
   if (nav.contacts?.select) {

@@ -62,7 +62,7 @@ function OpenBadge({ b }: { b: PublicBusiness }) {
 export function BusinessInfo({ businessId, onCatalog }: { businessId: string; onCatalog: () => void }) {
   const b = useFetch(() => api<PublicBusiness>(`/business/${businessId}/profile`), [businessId]);
   const [week, setWeek] = useState(false);
-  if (!b.data) return b.error ? null : <div className="center" style={{ padding: 16 }}><Spinner /></div>;
+  if (!b.data) return b.error ? null : <div className="center" style={{ padding: 16 }}><Spinner late /></div>;
   const p = b.data;
   const tk = todayKey();
   const tz = p.hours.timezone && p.hours.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone ? p.hours.timezone : null;
@@ -234,7 +234,7 @@ export function CatalogModal({ businessId, onClose }: { businessId: string; onCl
 
   let body: ReactNode;
   if (catalog.error) body = <EmptyState icon={<Package size={36} />} title="Katalog nicht verfügbar" text={catalog.error} />;
-  else if (!catalog.data) body = <div className="center" style={{ padding: 40 }}><Spinner /></div>;
+  else if (!catalog.data) body = <div className="center" style={{ padding: 40 }}><Spinner late /></div>;
   else if (view.kind === 'product' && byId.get(view.id))
     body = (
       <ProductView
@@ -540,7 +540,7 @@ export function OrderDetailModal({ orderId, onClose, showChat }: { orderId: stri
       {o.error && !d && <p className="notice error">{o.error}</p>}
       {!d && !o.error && (
         <div className="center" style={{ padding: 30 }}>
-          <Spinner />
+          <Spinner late />
         </div>
       )}
       {d && (
@@ -628,7 +628,7 @@ export function MyOrders() {
   if (!list.data)
     return (
       <div className="center" style={{ padding: 40 }}>
-        <Spinner />
+        <Spinner late />
       </div>
     );
   if (!list.data.length) return <EmptyState icon={<ShoppingBag size={36} />} title="Noch keine Bestellungen" text="Bestellungen, die du über den Katalog eines Unternehmens aufgibst, findest du hier." />;

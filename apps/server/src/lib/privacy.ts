@@ -1,4 +1,5 @@
 import { q, one } from '../db.js';
+import { config } from '../config.js';
 import { isUserOnline } from '../realtime/io.js';
 
 export interface PublicProfile {
@@ -13,6 +14,8 @@ export interface PublicProfile {
   online?: boolean;
   isBusiness: boolean;
   verified: boolean;
+  /** has Verda Plus (shown as a small crown) */
+  plus: boolean;
   contactName: string | null;
   isContact: boolean;
   blocked: boolean; // viewer blocked this user
@@ -45,7 +48,7 @@ export async function profilesFor(viewerId: string, ids: string[], opts: { withO
   const viewerHidesLastSeen = viewer?.last_seen === 'nobody';
   const rows = await q(
     `SELECT u.id, u.phone, u.username, u.display_name, u.about, u.avatar_url, u.avatar_thumb_url, u.last_seen_at,
-            u.is_business, u.verified, u.status,
+            u.is_business, u.verified, u.status, coalesce(u.plus_until > now(), false) AS plus,
             coalesce(p.last_seen,'everyone') AS v_last_seen, coalesce(p.online,'everyone') AS v_online,
             coalesce(p.profile_photo,'everyone') AS v_photo, coalesce(p.about,'everyone') AS v_about,
             EXISTS(SELECT 1 FROM contacts c WHERE c.owner_id=u.id AND c.contact_user_id=$1) AS has_viewer,
@@ -76,6 +79,7 @@ export async function profilesFor(viewerId: string, ids: string[], opts: { withO
       lastSeenAt: lastSeenVisible && r.last_seen_at ? new Date(r.last_seen_at).toISOString() : null,
       isBusiness: r.is_business,
       verified: r.verified,
+      plus: config.plus.enabled && !deleted && r.plus,
       contactName: r.contact_name,
       isContact: r.contact_name !== null,
       blocked: r.viewer_blocked,

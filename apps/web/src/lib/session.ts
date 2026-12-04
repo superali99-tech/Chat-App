@@ -1,5 +1,5 @@
 /** Account session lifecycle: open local DB, keys, socket, realtime wiring; logout and account switching. */
-import { api, ApiError } from './api';
+import { api, ApiError, forgetApiCache, loadApiCache } from './api';
 import { activeAccountId, getAccount, listAccounts, removeAccount, setActiveAccount, upsertAccount } from './accounts';
 import { closeAccountDb, deleteAccountDb, kv, openAccountDb, allMessages, deleteMessages, adb } from './db';
 import { ensureRegistered, initKeystore, maybeRotateSignedPreKey, replenishPreKeys, forgetChatKeys } from './e2ee';
@@ -12,6 +12,9 @@ import { notifyReaction, notifyStatusLike, updateAppBadge } from './notify';
 import { initLiveShares } from './live';
 import { maybeAutoBackup, receiveLinkTransfer } from './history';
 import type { ChatSummary, Me } from './types';
+import { featureOn } from './features';
+import { apiBase } from './config';
+import { markVersionSeen } from './update';
 
 let unwire: (() => void)[] = [];
 let releaseTab: (() => void) | null = null;
@@ -48,10 +51,30 @@ async function suspendForOtherTab() {
   useApp.getState().set({ phase: 'other-tab' });
 }
 
+const CONFIG_KEY = 'verda.config';
+let configAt = 0;
+
+/** The server's configuration from the last start, so features and the update card show before it answers. */
+function restoreConfig() {
+  if (useApp.getState().config) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null') as { base: string; cfg: ServerConfig } | null;
+    if (saved?.base === apiBase() && saved.cfg) useApp.getState().set({ config: saved.cfg });
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function loadConfig(): Promise<ServerConfig | null> {
   try {
     const cfg = await api<ServerConfig>('/config', { auth: !!activeAccountId() });
     useApp.getState().set({ config: cfg, maintenance: cfg.maintenance?.enabled ? cfg.maintenance : null });
+    configAt = Date.now();
+    try {
+      localStorage.setItem(CONFIG_KEY, JSON.stringify({ base: apiBase(), cfg }));
+    } catch {
+      /* storage full */
+    }
     return cfg;
   } catch {
     return null;
@@ -95,6 +118,8 @@ export async function startSession(userId: string, opts: { steal?: boolean } = {
 
   await openAccountDb(userId);
   await initKeystore(userId, acc.deviceId);
+  await loadApiCache(userId);
+  prefetchedAt = 0;
 
   // cached state first (offline start), then network
   const cachedMe = await kv.get<Me>('me');
@@ -141,7 +166,34 @@ export async function startSession(userId: string, opts: { steal?: boolean } = {
   void initLiveShares().catch(() => {});
   void receiveLinkTransfer().catch(() => {});
   const backupTimer = setTimeout(() => void maybeAutoBackup(), 90_000);
-  unwire.push(() => clearTimeout(backupTimer));
+  const prefetchTimer = setTimeout(() => void prefetchPages(userId), 2000);
+  unwire.push(() => clearTimeout(backupTimer), () => clearTimeout(prefetchTimer));
+}
+
+let prefetchedAt = 0;
+
+/** Fetches what the other tabs and the settings show, in the background, so they open at once (see cachedGet). */
+async function prefetchPages(userId: string) {
+  if (Date.now() - prefetchedAt < 10 * 60_000) return;
+  prefetchedAt = Date.now();
+  const paths = [
+    ...(featureOn('status') || featureOn('channels') ? ['/status', '/channels'] : []),
+    '/calls',
+    ...(featureOn('communities') ? ['/communities'] : []),
+    ...(featureOn('ai') ? ['/ai/status', '/ai/conversations'] : []),
+    '/me/devices',
+    '/me/guardian',
+    '/blocks',
+    '/me/passkeys',
+    '/broadcast-lists',
+    '/notifications',
+    '/backups',
+    '/support/tickets',
+  ];
+  for (const path of paths) {
+    if (useApp.getState().userId !== userId) return;
+    await api(path, { cache: true, userId }).catch(() => {});
+  }
 }
 
 function wire(userId: string) {
@@ -217,6 +269,9 @@ function wire(userId: string) {
     }),
     on('ws:connect', () => {
       void refreshChats().catch(() => {});
+      void prefetchPages(userId);
+      // a long-running app learns about new versions and changed flags when it reconnects
+      if (Date.now() - configAt > 30 * 60_000) void loadConfig();
     }),
     on('reaction', notifyReaction),
     on('ws:status:liked', notifyStatusLike),
@@ -244,6 +299,7 @@ export async function logout(userId: string, opts: { remote?: boolean } = {}) {
   if (opts.remote !== false) await api('/auth/logout', { method: 'POST', userId }).catch(() => {});
   if (useApp.getState().userId === userId) teardown();
   await deleteAccountDb(userId);
+  forgetApiCache(userId);
   removeAccount(userId);
   const next = listAccounts()[0];
   if (next) await startSession(next.userId);
@@ -255,6 +311,7 @@ export async function switchAccount(userId: string) {
 }
 
 export async function boot() {
+  restoreConfig();
   const id = activeAccountId();
   if (!id) {
     await loadConfig();
@@ -291,6 +348,8 @@ export async function completeLogin(r: { accessToken: string; refreshToken: stri
   }
   await kv.set('deviceId', r.deviceId);
   closeAccountDb();
+  // a fresh login gets the setup (contacts, notifications), not "Neu in Verda"
+  markVersionSeen();
   await startSession(r.userId);
 }
 

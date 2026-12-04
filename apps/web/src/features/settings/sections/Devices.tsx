@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Globe, Laptop, LogOut, Monitor, Pencil, QrCode, Smartphone, Tablet } from 'lucide-react';
-import { api, errorText } from '../../../lib/api';
+import { api, errorText, cachedGet, ApiError } from '../../../lib/api';
 import { sendLinkTransfer } from '../../../lib/history';
 import { listTime } from '../../../lib/format';
 import { toast } from '../../../lib/store';
-import { Modal, SettingRow, Spinner, Toggle, confirmDialog, promptDialog } from '../../../components/ui';
+import { Modal, SettingRow, Spinner, Toggle, confirmDialog, promptDialog, SkeletonList } from '../../../components/ui';
 import { QrScanner } from '../../../components/QrScanner';
 import { Note } from './common';
 
@@ -129,15 +129,15 @@ function LinkFlow({ onClose, onLinked }: { onClose: () => void; onLinked: () => 
 }
 
 export default function DevicesSection() {
-  const [list, setList] = useState<Device[] | null>(null);
+  const [list, setList] = useState<Device[] | null>(() => cachedGet('/me/devices') ?? null);
   const [params, setParams] = useSearchParams();
   const [linking, setLinking] = useState(params.get('scan') === '1');
   const load = useCallback(() => {
-    api<Device[]>('/me/devices')
+    api<Device[]>('/me/devices', { cache: true })
       .then(setList)
       .catch((e) => {
-        toast(errorText(e), 'error');
-        setList([]);
+        if (!(e instanceof ApiError && e.status === 0)) toast(errorText(e), 'error');
+        setList((l) => l ?? []);
       });
   }, []);
   useEffect(load, [load]);
@@ -174,7 +174,7 @@ export default function DevicesSection() {
           <QrCode size={18} /> Gerät verknüpfen
         </button>
       </div>
-      {!list && <Spinner />}
+      {!list && <SkeletonList rows={2} />}
       {current && (
         <div className="settings-group">
           <div className="section-title">Dieses Gerät</div>

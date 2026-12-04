@@ -26,7 +26,8 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { Avatar, EmptyState, Menu, Modal, Spinner, choiceDialog, confirmDialog, type MenuItem } from '../../components/ui';
-import { QUICK_REACTIONS, EmojiPicker } from '../../components/EmojiPicker';
+import { EmojiPicker } from '../../components/EmojiPicker';
+import { useQuickReactions } from '../../lib/plus';
 import { MediaViewer } from '../../components/MediaViewer';
 import { allMessages, getMessage, loadMessages, searchMessages } from '../../lib/db';
 import { emit, on } from '../../lib/bus';
@@ -48,6 +49,7 @@ import { startCall } from '../calls/CallLayer';
 import type { ChatSummary, LocalMessage } from '../../lib/types';
 import { CatalogModal } from '../business/shop';
 import { useFeature } from '../../lib/features';
+import { PlusCrown } from '../plus/Plus';
 
 function upsertSorted(list: LocalMessage[], m: LocalMessage) {
   const rest = list.filter((x) => x.id !== m.id);
@@ -88,7 +90,7 @@ export default function ChatView() {
       <EmptyState title="Chat nicht gefunden" text="Dieser Chat existiert nicht oder du bist kein Mitglied mehr." />
     ) : (
       <div className="center" style={{ flex: 1 }}>
-        <Spinner />
+        <Spinner late />
       </div>
     );
   if (chat.me.locked && !unlocked)
@@ -108,6 +110,7 @@ export default function ChatView() {
 }
 
 function ChatScreen({ chat }: { chat: ChatSummary }) {
+  const quickReactions = useQuickReactions();
   const chatId = chat.id;
   const nav = useNavigate();
   const myId = useApp((s) => s.userId)!;
@@ -605,7 +608,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
               <Avatar name={title} url={avatar} id={chat.peer?.id ?? chatId} size={40} online={chat.type === 'direct' && !!presence?.online} />
               <div style={{ minWidth: 0, textAlign: 'left' }}>
                 <div className="name ellipsis" style={{ fontWeight: 600 }}>
-                  {title} {chat.peer?.verified && <ShieldCheck size={14} color="var(--brand)" />}
+                  {title} {chat.peer?.verified && <ShieldCheck size={14} color="var(--brand)" />} {chat.type === 'direct' && chat.peer?.plus && <PlusCrown size={13} />}
                 </div>
                 <div className={`tiny ellipsis ${typingUsers.length ? 'brand-text' : 'muted'}`}>{subtitle}</div>
               </div>
@@ -691,7 +694,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
           <div className="messages scroll" ref={scroller} onScroll={onScroll} role="log" aria-live="polite">
             {loading && (
               <div className="center" style={{ padding: 30 }}>
-                <Spinner />
+                <Spinner late />
               </div>
             )}
             {hasMore && !loading && (
@@ -744,7 +747,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
           header={
             !menuMsg.deletedForEveryone && menuMsg.type !== 'undecryptable' && !chat.me.left ? (
               <div className="emoji-row">
-                {QUICK_REACTIONS.map((e) => (
+                {quickReactions.map((e) => (
                   <button
                     key={e}
                     className={menuMsg.reactions?.[myId]?.emoji === e ? 'active' : ''}

@@ -42,6 +42,26 @@ services:
         value: "true"
       - key: DB_POOL_MAX
         value: "10"
+      # Where the Android app learns about new versions ("Neue Version herunterladen"): the release.json attached
+      # to the newest GitHub release of this repository (apps/server/src/lib/appRelease.ts). Empty: no update notice.
+      - key: APP_UPDATE_MANIFEST_URL
+        value: https://github.com/superali99-tech/Chat-App/releases/latest/download/release.json
+      # Verda Plus: the free trial and admin-granted Plus work without anything else. Paying for it needs a Stripe
+      # account; add these in the service's Environment settings (secret, so not in this file):
+      #   STRIPE_SECRET_KEY      secret API key (sk_live_… or sk_test_…)
+      #   STRIPE_PLUS_PRICE_ID   the monthly price of the Plus product (price_…)
+      #   STRIPE_WEBHOOK_SECRET  signing secret of a webhook to https://<server>/plus/stripe/webhook
+      #                          (events: checkout.session.completed, customer.subscription.*, invoice.paid)
+      - key: PLUS_PRICE_LABEL
+        value: "2,49 €"
+      # Verda Business: a one-time setup fee before a business account goes live (BUSINESS_FEE_ENABLED=false turns
+      # it off). Card payment uses the same Stripe account and webhook as Plus (add the webhook event
+      # checkout.session.async_payment_succeeded too); without Stripe an admin activates the account after a bank
+      # transfer (Administration → Nutzer → Business freischalten).
+      - key: BUSINESS_FEE_CENTS
+        value: "3000"
+      - key: BUSINESS_FEE_LABEL
+        value: "30 €"
 
   - type: keyvalue
     name: verda-keyvalue

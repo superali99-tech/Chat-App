@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { CircleDashed, Download, MessageCircle, Phone, RefreshCw, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
+import { CircleDashed, MessageCircle, Phone, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
 import { useApp, useChats } from '../lib/store';
 import { Avatar, Spinner } from './ui';
 import { useT } from '../i18n';
@@ -8,45 +8,48 @@ import ChatList from '../features/chats/ChatList';
 import ChatView from '../features/chats/ChatView';
 import { CallLayer } from '../features/calls/CallLayer';
 import { updateAppBadge } from '../lib/notify';
-import { APP_VERSION, isNativeApp } from '../lib/config';
+import { useUpdate } from '../lib/update';
+import { PlusUpsellHost } from '../features/plus/Plus';
+import { StartSheets } from './StartSheets';
 import { featureOn } from '../lib/features';
 import { AnnouncementBanner } from './Announcements';
 
-function newerVersion(a: string, b: string) {
-  const pa = a.split('.').map((x) => parseInt(x, 10) || 0);
-  const pb = b.split('.').map((x) => parseInt(x, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
-  }
-  return false;
-}
-
-async function reloadForUpdate() {
-  const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
-  await reg?.update().catch(() => {});
-  if (reg?.waiting) reg.waiting.postMessage('skip-waiting');
-  setTimeout(() => location.reload(), 300);
-}
-
-const StatusList = lazy(() => import('../features/status/StatusTab'));
-const ChannelView = lazy(() => import('../features/channels/ChannelView'));
-const CommunitiesList = lazy(() => import('../features/communities/CommunitiesTab'));
-const CommunityView = lazy(() => import('../features/communities/CommunityView'));
-const CallsList = lazy(() => import('../features/calls/CallsTab'));
-const AiList = lazy(() => import('../features/ai/AiTab'));
-const AiChat = lazy(() => import('../features/ai/AiChat'));
-const SettingsList = lazy(() => import('../features/settings/SettingsTab'));
-const SettingsPage = lazy(() => import('../features/settings/SettingsPage'));
+// the screens' code is loaded in the background after the start (see preloadScreens), so opening them doesn't wait
+const screens = {
+  status: () => import('../features/status/StatusTab'),
+  channel: () => import('../features/channels/ChannelView'),
+  communities: () => import('../features/communities/CommunitiesTab'),
+  community: () => import('../features/communities/CommunityView'),
+  calls: () => import('../features/calls/CallsTab'),
+  ai: () => import('../features/ai/AiTab'),
+  aiChat: () => import('../features/ai/AiChat'),
+  settings: () => import('../features/settings/SettingsTab'),
+  settingsPage: () => import('../features/settings/SettingsPage'),
+  join: () => import('../features/chats/JoinPage'),
+};
+const StatusList = lazy(screens.status);
+const ChannelView = lazy(screens.channel);
+const CommunitiesList = lazy(screens.communities);
+const CommunityView = lazy(screens.community);
+const CallsList = lazy(screens.calls);
+const AiList = lazy(screens.ai);
+const AiChat = lazy(screens.aiChat);
+const SettingsList = lazy(screens.settings);
+const SettingsPage = lazy(screens.settingsPage);
 const AdminApp = lazy(() => import('../features/admin/AdminApp'));
 const BusinessApp = lazy(() => import('../features/business/BusinessApp'));
-const JoinPage = lazy(() => import('../features/chats/JoinPage'));
+const JoinPage = lazy(screens.join);
+
+function preloadScreens() {
+  for (const load of Object.values(screens)) void load().catch(() => {});
+}
 
 const STAFF = ['support', 'moderator', 'admin', 'superadmin'];
 
 function Fallback() {
   return (
     <div className="center" style={{ flex: 1, height: '100%' }}>
-      <Spinner />
+      <Spinner late />
     </div>
   );
 }
@@ -79,8 +82,6 @@ export default function Shell() {
   const loc = useLocation();
   const nav = useNavigate();
   const me = useApp((s) => s.me);
-  const connected = useApp((s) => s.connected);
-  const syncing = useApp((s) => s.syncing);
   const maintenance = useApp((s) => s.maintenance);
   const config = useApp((s) => s.config);
   const chats = useChats((s) => s.chats);
@@ -92,6 +93,10 @@ export default function Shell() {
     [chats],
   );
   useEffect(() => updateAppBadge(), [chats]);
+  useEffect(() => {
+    const id = setTimeout(preloadScreens, 1200);
+    return () => clearTimeout(id);
+  }, []);
 
   const tabs: { key: string; path: string; label: string; icon: ReactNode; badge?: number }[] = [
     { key: 'chats', path: '/', label: t('Chats'), icon: <MessageCircle size={22} />, badge: unreadChats },
@@ -102,10 +107,8 @@ export default function Shell() {
   ];
   const isStaff = me && STAFF.includes(me.role);
 
-  const updateAvailable = !!config?.latestVersion && newerVersion(config.latestVersion, APP_VERSION);
-  // reloading doesn't update an installed app: it gets the download from the update announcement instead
-  const nativeApp = isNativeApp();
-  const updateUrl = nativeApp ? config?.announcements?.find((a) => a.kind === 'update' && a.url)?.url : undefined;
+  // a new version is shown as a card on Home and in the settings (UpdateCard), not as an announcement
+  const update = useUpdate();
 
   return (
     <div className={`shell${hasMain ? ' has-main' : ''}`}>
@@ -131,33 +134,13 @@ export default function Shell() {
       </nav>
 
       <section className="list-pane" aria-label="Liste">
-        {updateAvailable && !nativeApp && (
-          <button className="banner info" style={{ width: '100%', border: 0, cursor: 'pointer' }} onClick={() => void reloadForUpdate()}>
-            <RefreshCw size={16} /> Neue Version {config!.latestVersion} verfügbar – tippen zum Aktualisieren
-          </button>
-        )}
-        {updateAvailable && updateUrl && (
-          <a className="banner info" href={updateUrl} target="_blank" rel="noreferrer">
-            <Download size={16} /> Neue Version {config!.latestVersion} verfügbar – tippen zum Herunterladen
-          </a>
-        )}
-        {/* in the apps an update announcement without a download link stays visible with its text */}
-        <AnnouncementBanner skipUpdates={updateAvailable && (!nativeApp || !!updateUrl)} />
+        <AnnouncementBanner skipUpdates={!!update} />
         {maintenance && (
           <div className="banner">
             <Wrench size={16} /> {maintenance.message || 'Wartungsarbeiten – einige Funktionen sind vorübergehend nicht verfügbar.'}
           </div>
         )}
-        {!connected && (
-          <div className="banner error">
-            <WifiOff size={16} /> {navigator.onLine ? t('Verbinde …') : t('Keine Verbindung')} – Nachrichten werden gesendet, sobald du wieder online bist.
-          </div>
-        )}
-        {connected && syncing && (
-          <div className="banner info">
-            <Spinner size={14} /> {t('Synchronisiere …')}
-          </div>
-        )}
+        <ConnectionNotice />
         <Suspense fallback={<Fallback />}>
           <Routes>
             <Route path="/status/*" element={<StatusList />} />
@@ -210,6 +193,37 @@ export default function Shell() {
         ))}
       </nav>
       <CallLayer />
+      <PlusUpsellHost />
+      <StartSheets />
+    </div>
+  );
+}
+
+/**
+ * Shown under the header only when the connection has been gone for a moment, so short drops (coming back from the
+ * background, switching networks) go unnoticed. A server that was asleep needs up to a minute to start.
+ */
+function ConnectionNotice() {
+  const t = useT();
+  const connected = useApp((s) => s.connected);
+  const [since, setSince] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (connected) return setSince(null);
+    setSince(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [connected]);
+  if (connected || since === null || now - since < 2500) return null;
+  const offline = !navigator.onLine;
+  const slow = now - since > 9000;
+  return (
+    <div className={`conn-notice${offline ? ' offline' : ''}`} role="status">
+      {offline ? <WifiOff size={16} /> : <span className="dots" aria-hidden="true"><i /><i /><i /></span>}
+      <span>
+        <b>{offline ? t('Kein Internet') : t('Verbinde …')}</b>{' '}
+        {offline ? 'Nachrichten werden gesendet, sobald du wieder online bist.' : slow ? 'Der Server startet gerade – das kann bis zu einer Minute dauern.' : ''}
+      </span>
     </div>
   );
 }

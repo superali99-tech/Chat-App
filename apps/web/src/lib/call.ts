@@ -13,6 +13,7 @@ import { notificationSettings } from './notify';
 import { toast, useApp, useChats } from './store';
 import { socketEndpoint } from './config';
 import { chatTitle, profileName } from './format';
+import { clearSystemNotice, showSystemNotice } from './systemNotice';
 
 export interface CallInfo {
   id: string;
@@ -740,17 +741,18 @@ export function wireCalls() {
       const ring = notificationSettings().calls;
       if (S().phase === 'idle' && ring) startRinging(false);
       else if (ring) navigator.vibrate?.([200, 100, 200]);
-      if (document.visibilityState !== 'visible' && 'Notification' in window && Notification.permission === 'granted')
-        void navigator.serviceWorker?.getRegistration().then((reg) =>
-          reg?.showNotification(inc.chat?.type === 'group' ? (inc.chat.name ?? 'Gruppenanruf') : (inc.caller.displayName ?? 'Anruf'), {
-            body: inc.call.media === 'video' ? 'Eingehender Videoanruf' : 'Eingehender Sprachanruf',
-            tag: `call-${inc.call.id}`,
-            requireInteraction: true,
-            data: { url: `/calls?accept=${inc.call.id}` },
-          } as NotificationOptions),
-        );
+      if (document.visibilityState !== 'visible' && ring)
+        void showSystemNotice({
+          title: inc.chat?.type === 'group' ? (inc.chat.name ?? 'Gruppenanruf') : (inc.caller.displayName ?? 'Anruf'),
+          body: inc.call.media === 'video' ? 'Eingehender Videoanruf – tippen zum Annehmen' : 'Eingehender Sprachanruf – tippen zum Annehmen',
+          tag: `call-${inc.call.id}`,
+          url: `/calls?accept=${inc.call.id}`,
+          channel: 'calls',
+          sticky: true,
+        });
     }),
     on('ws:call:handled', (d: { callId: string; deviceId?: string }) => {
+      void clearSystemNotice(`call-${d.callId}`);
       if (d.deviceId && d.deviceId === useApp.getState().deviceId) return;
       if (S().incoming.some((i) => i.call.id === d.callId)) {
         useCall.setState({ incoming: S().incoming.filter((i) => i.call.id !== d.callId) });
@@ -758,6 +760,7 @@ export function wireCalls() {
       }
     }),
     on('ws:call:ended', (d: { callId: string; reason: string }) => {
+      void clearSystemNotice(`call-${d.callId}`);
       if (S().incoming.some((i) => i.call.id === d.callId)) {
         useCall.setState({ incoming: S().incoming.filter((i) => i.call.id !== d.callId) });
         if (!S().incoming.length && S().phase === 'idle') stopRinging();

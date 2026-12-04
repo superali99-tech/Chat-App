@@ -10,6 +10,9 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@capacitor-community/contacts':
+        specifier: 8.0.0
+        version: 8.0.0(@capacitor/core@8.6.3)
       '@capacitor/android':
         specifier: 8.6.3
         version: 8.6.3(@capacitor/core@8.6.3)
@@ -19,6 +22,9 @@ importers:
       '@capacitor/core':
         specifier: 8.6.3
         version: 8.6.3
+      '@capacitor/local-notifications':
+        specifier: 8.3.1
+        version: 8.3.1(@capacitor/core@8.6.3)
     devDependencies:
       '@capacitor/cli':
         specifier: 8.6.3
@@ -132,12 +138,18 @@ importers:
 
   apps/web:
     dependencies:
+      '@capacitor-community/contacts':
+        specifier: 8.0.0
+        version: 8.0.0(@capacitor/core@8.6.3)
       '@capacitor/app':
         specifier: 8.1.2
         version: 8.1.2(@capacitor/core@8.6.3)
       '@capacitor/core':
         specifier: 8.6.3
         version: 8.6.3
+      '@capacitor/local-notifications':
+        specifier: 8.3.1
+        version: 8.3.1(@capacitor/core@8.6.3)
       '@fontsource-variable/inter':
         specifier: 5.3.0
         version: 5.3.0
@@ -310,6 +322,11 @@ packages:
     resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
     engines: {node: '>=6.9.0'}
 
+  '@capacitor-community/contacts@8.0.0':
+    resolution: {integrity: sha512-ST9DNZnbgMpFaICx0LLw95ZCNihNMrWfuc9MyeKZFnFYAfnFGa9gSGrRBLp7EEVtor8ZaiQrFOTiUgHu+/2GaQ==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+
   '@capacitor/android@8.6.3':
     resolution: {integrity: sha512-hTRLGYBUr7UoFSvn+1dnTwgPV7q0FgcTAVA6Y2i0wYzEkq3vR3oSaIs6ERO8WiqeIAupbbL74iG3OwM7BA1bcQ==}
     peerDependencies:
@@ -327,6 +344,11 @@ packages:
 
   '@capacitor/core@8.6.3':
     resolution: {integrity: sha512-WJ/DM2OTriEED5sI4jUyJU0NL3QJ/YenS2+SepW/nghMA5ixFJhm8NqGWdqDYYg+eRtJkjD8PcXtIxy4zTP0PA==}
+
+  '@capacitor/local-notifications@8.3.1':
+    resolution: {integrity: sha512-F7zu/+p/mIR958YP4axOkeI5hBKRaXDyYjbNPrAil2wWfd7OxScPSTvP9t85NpQ0eULVRu0/sntoxOg6ck477A==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
@@ -2947,6 +2969,10 @@ snapshots:
 
   '@babel/runtime@7.29.17': {}
 
+  '@capacitor-community/contacts@8.0.0(@capacitor/core@8.6.3)':
+    dependencies:
+      '@capacitor/core': 8.6.3
+
   '@capacitor/android@8.6.3(@capacitor/core@8.6.3)':
     dependencies:
       '@capacitor/core': 8.6.3
@@ -2981,6 +3007,10 @@ snapshots:
   '@capacitor/core@8.6.3':
     dependencies:
       tslib: 2.9.1
+
+  '@capacitor/local-notifications@8.3.1(@capacitor/core@8.6.3)':
+    dependencies:
+      '@capacitor/core': 8.6.3
 
   '@emnapi/runtime@1.11.3':
     dependencies:

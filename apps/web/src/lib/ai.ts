@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, cachedGet } from './api';
 import { confirmDialog } from '../components/ui';
 import { toast, useApp } from './store';
 
@@ -24,8 +24,13 @@ export const AI_NOTICE =
 let cached: { at: number; s: AiStatus } | null = null;
 
 export async function aiStatus(force = false): Promise<AiStatus> {
-  if (!cached || force || Date.now() - cached.at > 60_000) cached = { at: Date.now(), s: await api<AiStatus>('/ai/status') };
+  if (!cached || force || Date.now() - cached.at > 60_000) cached = { at: Date.now(), s: await api<AiStatus>('/ai/status', { cache: true }) };
   return cached.s;
+}
+
+/** The last known AI status, to show at once while it is fetched again. */
+export function lastAiStatus(): AiStatus | null {
+  return cached?.s ?? cachedGet<AiStatus>('/ai/status') ?? null;
 }
 
 export async function setAiConsent(accept: boolean) {

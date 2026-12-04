@@ -34,9 +34,9 @@ import {
   ScanLine,
   Check,
 } from 'lucide-react';
-import { Avatar, Menu, Modal, QR, Section, SettingRow, Spinner, Toggle, choiceDialog, confirmDialog, promptDialog, type MenuItem } from '../../components/ui';
+import { Avatar, Menu, Modal, QR, Section, SettingRow, Spinner, Toggle, choiceDialog, confirmDialog, promptDialog, type MenuItem, SkeletonList } from '../../components/ui';
 import { QrScanner } from '../../components/QrScanner';
-import { api, errorText } from '../../lib/api';
+import { api, errorText, cachedGet } from '../../lib/api';
 import { useApp, useChats, toast } from '../../lib/store';
 import { chatTitle, disappearingLabel, lastSeenText, listTime, mentionText, previewText, profileName, senderName, URL_RE } from '../../lib/format';
 import { blockUser, deleteChat, leaveGroup, muteDialog, openDirectChat, report, setChatState } from '../../lib/chatActions';
@@ -49,6 +49,7 @@ import { PeoplePicker } from './NewChat';
 import { startCall } from '../calls/CallLayer';
 import type { ChatDetails, ChatSummary, DeviceKeyInfo, LocalMessage, PublicProfile } from '../../lib/types';
 import { BusinessInfo, CatalogModal } from '../business/shop';
+import { PlusCrown } from '../plus/Plus';
 
 /* ───────────── shared dialogs ───────────── */
 
@@ -146,7 +147,7 @@ export function SafetyNumberModal({ peerId, onClose }: { peerId: string; onClose
   return (
     <Modal title="Verschlüsselung verifizieren" onClose={onClose}>
       {err && <p className="danger-text">{err}</p>}
-      {!sn && !err && <Spinner />}
+      {!sn && !err && <SkeletonList rows={2} avatar={false} />}
       {sn && (
         <>
           <div className="qr-box">
@@ -220,12 +221,12 @@ export function UserProfileModal({ userId, onClose }: { userId: string; onClose:
   return (
     <Modal title="Profil" onClose={onClose}>
       {!p ? (
-        <Spinner />
+        <SkeletonList rows={1} />
       ) : (
         <div className="col center" style={{ gap: 6, textAlign: 'center' }}>
           <Avatar name={profileName(p)} url={p.avatarUrl} id={p.id} size={110} />
           <h3 style={{ margin: '8px 0 0' }}>
-            {profileName(p)} {p.verified && <ShieldCheck size={16} color="var(--brand)" />}
+            {profileName(p)} {p.verified && <ShieldCheck size={16} color="var(--brand)" />} {p.plus && <PlusCrown size={15} />}
           </h3>
           {p.phone && <div className="muted">{p.phone}</div>}
           {p.username && <div className="muted small">@{p.username}</div>}
@@ -350,7 +351,7 @@ function StarredModal({ chatId, onClose, onJump }: { chatId: string; onClose: ()
   }, [chatId]);
   return (
     <Modal title="Markierte Nachrichten" onClose={onClose}>
-      {!list && <Spinner />}
+      {!list && <SkeletonList rows={2} avatar={false} />}
       {list && !list.length && <p className="muted small">Markiere Nachrichten über das Nachrichtenmenü, um sie hier schnell wiederzufinden.</p>}
       {list?.map((m) => (
         <button key={m.id} className="list-item" onClick={() => (onClose(), onJump(m.id))}>
@@ -370,10 +371,10 @@ function StarredModal({ chatId, onClose, onJump }: { chatId: string; onClose: ()
 /* ───────────── group management ───────────── */
 
 function InviteModal({ chat, onClose }: { chat: ChatSummary; onClose: () => void }) {
-  const [link, setLink] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(() => cachedGet<{ link: string }>(`/chats/${chat.id}/invite`)?.link ?? null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    api<{ link: string }>(`/chats/${chat.id}/invite`)
+    api<{ link: string }>(`/chats/${chat.id}/invite`, { cache: true })
       .then((r) => setLink(r.link))
       .catch((e) => setErr(errorText(e)));
   }, [chat.id]);
@@ -385,7 +386,7 @@ function InviteModal({ chat, onClose }: { chat: ChatSummary; onClose: () => void
   return (
     <Modal title="Per Link einladen" onClose={onClose}>
       {err && <p className="danger-text">{err}</p>}
-      {!link && !err && <Spinner />}
+      {!link && !err && <SkeletonList rows={2} avatar={false} />}
       {link && (
         <>
           <div className="qr-box">
@@ -417,8 +418,8 @@ function InviteModal({ chat, onClose }: { chat: ChatSummary; onClose: () => void
 }
 
 function RequestsModal({ chat, onClose }: { chat: ChatSummary; onClose: () => void }) {
-  const [list, setList] = useState<{ userId: string; requestedAt: string; profile?: PublicProfile }[] | null>(null);
-  const load = () => api(`/chats/${chat.id}/requests`).then(setList).catch((e) => toast(errorText(e), 'error'));
+  const [list, setList] = useState<{ userId: string; requestedAt: string; profile?: PublicProfile }[] | null>(() => cachedGet(`/chats/${chat.id}/requests`) ?? null);
+  const load = () => api(`/chats/${chat.id}/requests`, { cache: true }).then(setList).catch((e) => toast(errorText(e), 'error'));
   useEffect(() => {
     void load();
   }, [chat.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -432,7 +433,7 @@ function RequestsModal({ chat, onClose }: { chat: ChatSummary; onClose: () => vo
   };
   return (
     <Modal title="Beitrittsanfragen" onClose={onClose}>
-      {!list && <Spinner />}
+      {!list && <SkeletonList rows={2} />}
       {list && !list.length && <p className="muted small">Keine offenen Anfragen.</p>}
       {list?.map((r) => (
         <div key={r.userId} className="list-item" style={{ cursor: 'default' }}>
@@ -668,6 +669,7 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
           <h3 style={{ margin: '10px 0 0' }} className="row">
             {title}
             {peer?.verified && <ShieldCheck size={16} color="var(--brand)" />}
+            {peer?.plus && <PlusCrown size={15} />}
             {canEditInfo && (
               <button className="icon-btn" onClick={() => void editField('name')} aria-label="Namen ändern">
                 <Pencil size={15} />
@@ -826,7 +828,7 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
         </Section>
       </div>
 
-      {memberMenu && <Menu x={memberMenu.x} y={memberMenu.y} items={memberItems(memberMenu.userId)} onClose={() => setMemberMenu(null)} />}
+      {memberMenu && <Menu x={memberMenu.x} y={memberMenu.y} flip={memberMenu.y} items={memberItems(memberMenu.userId)} onClose={() => setMemberMenu(null)} />}
       {modal === 'media' && <MediaGallery chatId={chat.id} onClose={() => setModal(null)} onJump={onJump} />}
       {modal === 'starred' && <StarredModal chatId={chat.id} onClose={() => setModal(null)} onJump={onJump} />}
       {modal === 'invite' && <InviteModal chat={chat} onClose={() => setModal(null)} />}

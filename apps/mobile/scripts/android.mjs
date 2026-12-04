@@ -9,11 +9,12 @@
  *
  * Needs JDK 21 and the Android SDK (ANDROID_HOME). android/ is generated and not committed: everything Verda
  * changes in it (permissions, icons, splash screen, version) is applied here, so it can be recreated any time.
+ * Verda's own native code (MainActivity, the home-screen widget) lives in native/ and is copied in.
  * VERDA_API_URL builds in a default server; without it the app asks for the server address on first start.
  * --skip-web reuses the existing web build.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -68,6 +69,11 @@ writeFileSync(
   `window.__VERDA_CONFIG__ = window.__VERDA_CONFIG__ || { apiUrl: ${JSON.stringify(process.env.VERDA_API_URL ?? '')} };\n`,
 );
 
+/* ───────────── Verda's own native code: MainActivity and the home-screen widget ───────────── */
+
+cpSync(join(mobile, 'native/java'), join(main, 'java'), { recursive: true });
+cpSync(join(mobile, 'native/res'), res, { recursive: true });
+
 /* ───────────── manifest ───────────── */
 
 const PERMISSIONS = `    <!-- Verda: calls, voice and video messages, photos, location sharing, vibration -->
@@ -83,8 +89,24 @@ const PERMISSIONS = `    <!-- Verda: calls, voice and video messages, photos, lo
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 `;
 
+// the home-screen widget with the latest chats and calls (native/java/app/verda/messenger)
+const WIDGET = `        <receiver android:name=".VerdaWidgetProvider" android:exported="false" android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/verda_widget" />
+        </receiver>
+        <service android:name=".VerdaWidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
+`;
+
+// the address book, to show which contacts use Verda (asked for in the app; notifications come with their plugin)
+const CONTACTS_PERMISSION = `    <uses-permission android:name="android.permission.READ_CONTACTS" />
+`;
+
 edit(join(main, 'AndroidManifest.xml'), (s, anchor) => {
   if (!s.includes('android.permission.CAMERA')) s = s.replace(anchor('</manifest>'), `${PERMISSIONS}</manifest>`);
+  if (!s.includes('android.permission.READ_CONTACTS')) s = s.replace(anchor('</manifest>'), `${CONTACTS_PERMISSION}</manifest>`);
+  if (!s.includes('VerdaWidgetProvider')) s = s.replace(anchor('    </application>'), `${WIDGET}    </application>`);
   if (!s.includes('android:allowBackup="false"')) {
     // The private keys stay out of Android's cloud backup (Verda has its own encrypted backup). Servers in the
     // local network usually run without a certificate, so plain http is allowed: the user chooses the server.
@@ -154,6 +176,28 @@ for (const [density, f] of Object.entries(DENSITIES)) {
   mkdirSync(join(res, `drawable-${density}`), { recursive: true });
   writeFileSync(join(res, `drawable-${density}`, 'splash_logo.png'), await render(logo, Math.round(96 * f)));
 }
+
+// small icon of notifications (white silhouette; Android tints it): the speech bubble of the logo
+const glyphPath = readFileSync(join(web, 'public/logo-mono.svg'), 'utf8').match(/ d="([^"]+)"/)?.[1] ?? fail('public/logo-mono.svg: path not found');
+writeResource(
+  'drawable/ic_stat_verda.xml',
+  `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FFFFFFFF" android:pathData="${glyphPath}" />
+</vector>
+`,
+);
+
+// logo in the widget's header: the speech bubble on a brand-coloured circle
+writeResource(
+  'drawable/widget_logo.xml',
+  `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="28dp" android:height="28dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="#FF0F8F5F" android:pathData="M256,0A256,256 0,1 1,256 512A256,256 0,1 1,256 0Z" />
+    <group android:scaleX="0.62" android:scaleY="0.62" android:translateX="97.28" android:translateY="97.28">
+        <path android:fillColor="#FFFFFFFF" android:pathData="${glyphPath}" />
+    </group>
+</vector>
+`,
+);
 
 const ADAPTIVE_ICON = `<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">

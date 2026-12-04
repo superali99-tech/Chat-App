@@ -515,7 +515,7 @@ export function CallScreen({ onLeft }: { onLeft?: () => void }) {
           <PhoneOff size={24} />
         </button>
       </div>
-      {more.menu && <Menu x={more.menu.x} y={more.menu.y} items={items} onClose={more.close} />}
+      {more.menu && <Menu x={more.menu.x} y={more.menu.y} flip={more.menu.flip} items={items} onClose={more.close} />}
       {modal === 'add' && <AddPeopleModal onClose={() => setModal(null)} />}
       {modal === 'link' && <LinkModal onClose={() => setModal(null)} />}
       {modal === 'effects' && <EffectsModal onClose={() => setModal(null)} />}

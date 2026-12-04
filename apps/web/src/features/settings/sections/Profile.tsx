@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AtSign, Camera, Copy, Info, Phone, QrCode, RefreshCw, ScanLine, Share2, Trash2, User } from 'lucide-react';
+import { AtSign, Camera, Copy, Crown, Info, Phone, QrCode, RefreshCw, ScanLine, Share2, Trash2, User } from 'lucide-react';
 import { api, errorText } from '../../../lib/api';
 import { refreshMe } from '../../../lib/session';
 import { toast, useApp } from '../../../lib/store';
@@ -56,7 +56,7 @@ export function MyQrModal({ onClose }: { onClose: () => void }) {
       <div className="col" style={{ alignItems: 'center', gap: 14 }}>
         <Avatar name={me?.displayName ?? '?'} url={me?.avatarUrl} id={me?.id} size={64} />
         <div style={{ fontWeight: 600, fontSize: 17 }}>{me?.displayName}</div>
-        <div className="qr-frame">{link ? <QR value={link} size={230} /> : <Spinner />}</div>
+        <div className="qr-frame">{link ? <QR value={link} size={230} /> : <Spinner late />}</div>
         <p className="small muted center" style={{ margin: 0, maxWidth: 320 }}>
           Wer diesen Code scannt, kann dich als Kontakt hinzufügen und dir schreiben – ohne deine Telefonnummer zu kennen.
         </p>
@@ -80,6 +80,7 @@ export function MyQrModal({ onClose }: { onClose: () => void }) {
 }
 
 export default function ProfileSection() {
+  const plusActive = useApp((s) => !!s.me?.plus?.active);
   const me = useApp((s) => s.me);
   const nav = useNavigate();
   const [name, setName] = useState(me?.displayName ?? '');
@@ -156,7 +157,7 @@ export default function ProfileSection() {
     if (v !== null) setAbout(v.slice(0, 140));
   };
 
-  if (!me) return <Spinner />;
+  if (!me) return null;
   return (
     <div className="settings-page">
       <div className="profile-hero">
@@ -175,6 +176,14 @@ export default function ProfileSection() {
             if (f) setEdit(f);
           }}
         />
+        {plusActive && (
+          <div className="col" style={{ alignItems: 'center', gap: 6, marginTop: 12 }}>
+            <span className="tag plus-tag" style={{ padding: '4px 11px', fontSize: 12.5 }}>
+              <Crown size={13} strokeWidth={2.5} /> Verda Plus
+            </span>
+            <span className="tiny muted">Deine Kontakte sehen eine Krone neben deinem Namen.</span>
+          </div>
+        )}
       </div>
 
       <div className="settings-group form-group">

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, Megaphone, MessageCircle, Paperclip, Pencil, Phone, Plus, Search, Send, Star, StarOff, Trash2, UserPlus } from 'lucide-react';
-import { api, errorText } from '../../../lib/api';
+import { api, errorText, cachedGet, ApiError } from '../../../lib/api';
 import { starredMessages } from '../../../lib/db';
 import { chatTitle, listTime, previewText, profileName, senderName } from '../../../lib/format';
 import { setStarred, sendContent } from '../../../lib/messaging';
@@ -11,7 +11,7 @@ import { openDirectChat } from '../../../lib/chatActions';
 import { startCall } from '../../calls/CallLayer';
 import { toast, useChats } from '../../../lib/store';
 import type { LocalMessage } from '../../../lib/types';
-import { Avatar, EmptyState, Menu, Modal, Spinner, confirmDialog, promptDialog, useMenu } from '../../../components/ui';
+import { Avatar, EmptyState, Menu, Modal, Spinner, confirmDialog, promptDialog, useMenu, SkeletonList } from '../../../components/ui';
 import { AddContactModal, PeoplePicker } from '../../chats/NewChat';
 import { Note } from './common';
 
@@ -51,7 +51,7 @@ export function StarredSection() {
           </button>
         )}
       </div>
-      {!list && <Spinner />}
+      {!list && <SkeletonList rows={3} avatar={false} />}
       {list && !list.length && <EmptyState icon={<Star size={36} />} title="Keine markierten Nachrichten" text="Halte eine Nachricht gedrückt (oder Rechtsklick) und wähle „Markieren“, um sie hier wiederzufinden." />}
       <div className="settings-group">
         {shown.map((m) => (
@@ -181,17 +181,17 @@ function SendBroadcastModal({ list, onClose }: { list: BroadcastList; onClose: (
 }
 
 export function BroadcastsSection() {
-  const [lists, setLists] = useState<BroadcastList[] | null>(null);
+  const [lists, setLists] = useState<BroadcastList[] | null>(() => cachedGet('/broadcast-lists') ?? null);
   const [edit, setEdit] = useState<BroadcastList | null | 'new'>(null);
   const [send, setSend] = useState<BroadcastList | null>(null);
   const profiles = useChats((s) => s.profiles);
   const menu = useMenu<BroadcastList>();
   const load = useCallback(() => {
-    api<BroadcastList[]>('/broadcast-lists')
+    api<BroadcastList[]>('/broadcast-lists', { cache: true })
       .then(setLists)
       .catch((e) => {
-        toast(errorText(e), 'error');
-        setLists([]);
+        if (!(e instanceof ApiError && e.status === 0)) toast(errorText(e), 'error');
+        setLists((l) => l ?? []);
       });
   }, []);
   useEffect(load, [load]);
@@ -211,7 +211,7 @@ export function BroadcastsSection() {
           <div className="preview">Eine Nachricht an mehrere Kontakte auf einmal</div>
         </div>
       </button>
-      {!lists && <Spinner />}
+      {!lists && <SkeletonList rows={2} />}
       {lists?.map((l) => (
         <div key={l.id} className="list-item" role="button" tabIndex={0} onClick={() => setSend(l)} onContextMenu={(e) => menu.open(e, l)}>
           <div className="avatar center" style={{ width: 46, height: 46, borderRadius: '50%', background: 'var(--brand-soft)', color: 'var(--brand)' }}>
@@ -348,7 +348,7 @@ export function ContactsSection() {
           </button>
         )}
       </div>
-      {!loaded && <Spinner />}
+      {!loaded && <SkeletonList rows={4} />}
       {loaded && !list.length && <EmptyState title="Noch keine Kontakte" text="Füge Kontakte hinzu oder importiere dein Adressbuch, um zu sehen, wer Verda nutzt." />}
       <div className="settings-group">
         {shown.map((c) => (

@@ -1,0 +1,87 @@
+/* Verda Business: what it offers, the setup with company and tax details, and the activation by the setup fee */
+.biz-landing, .biz-wizard { width: 100%; max-width: 640px; margin: 0 auto; padding-bottom: 4px; }
+.biz-hero2 { position: relative; overflow: hidden; isolation: isolate; margin: 12px 14px 0; padding: 32px 22px 26px; border-radius: 28px; text-align: center; color: #fff; background: radial-gradient(130% 100% at 50% 0%, #138a9c 0%, #0b5563 46%, #041f26 100%); box-shadow: 0 24px 48px -26px rgba(8, 80, 94, 0.95); animation: fade-up 0.35s var(--ease) backwards; }
+.biz-hero2::before { content: ''; position: absolute; left: 50%; top: -40px; width: 300px; height: 240px; transform: translateX(-50%); background: radial-gradient(circle, rgba(103, 232, 249, 0.32), transparent 62%); z-index: -1; }
+.biz-hero2 .orb { display: grid; place-items: center; width: 80px; height: 80px; margin: 0 auto 14px; border-radius: 28px; background: linear-gradient(135deg, #a5f3fc 0%, #22d3ee 40%, #0891b2 100%); color: #053b45; box-shadow: 0 18px 36px -14px rgba(34, 211, 238, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.45); }
+.biz-hero2 h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.03em; }
+.biz-hero2 h1 em { font-style: normal; background: linear-gradient(135deg, #cffafe, #67e8f9 50%, #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.biz-hero2 p { margin: 10px auto 0; max-width: 340px; color: rgba(255, 255, 255, 0.84); line-height: 1.5; font-size: 15px; }
+.biz-hero2.small { padding: 26px 20px 22px; }
+.biz-hero2.small .orb { width: 70px; height: 70px; border-radius: 24px; }
+.biz-hero2.small h1 { font-size: 24px; }
+.biz-hero2.muted-hero { background: radial-gradient(130% 100% at 50% 0%, #52606d 0%, #1f2933 60%, #0b0f14 100%); }
+.biz-hero2.muted-hero .orb { background: linear-gradient(135deg, #e2e8f0, #94a3b8); color: #1e293b; box-shadow: none; }
+
+.biz-price { display: flex; align-items: center; gap: 16px; margin: 14px 14px 0; padding: 18px 20px; border-radius: 22px; background: var(--bg-elev); border: 1px solid var(--border); box-shadow: var(--shadow); }
+.biz-price .amount { font-size: 34px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; }
+.biz-price .per { margin-top: 6px; font-size: 12.5px; color: var(--text-2); }
+.biz-price ul { list-style: none; margin: 0 0 0 auto; padding: 0 0 0 16px; border-left: 1px solid var(--border); display: grid; gap: 7px; font-size: 13px; }
+.biz-price li { display: flex; align-items: center; gap: 7px; }
+.biz-price li svg { color: var(--brand); flex: none; }
+@media (max-width: 380px) {
+  .biz-price { flex-direction: column; align-items: flex-start; }
+  .biz-price ul { width: 100%; margin: 0; padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--border); }
+}
+
+.biz-section-title { margin: 24px 20px 10px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-2); }
+.biz-perks { list-style: none; margin: 0 14px; padding: 4px 6px; border-radius: 22px; background: var(--bg-elev); border: 1px solid var(--border); }
+.biz-perks li { display: flex; align-items: center; gap: 14px; padding: 11px 8px; }
+.biz-perks li + li { border-top: 1px solid var(--border); }
+.biz-perks .ic { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 14px; color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.biz-perks b { display: block; font-size: 15px; }
+.biz-perks li > span:last-child > span { display: block; margin-top: 2px; font-size: 13px; color: var(--text-2); line-height: 1.4; }
+
+.biz-how { list-style: none; margin: 0 14px; padding: 0; display: grid; gap: 8px; }
+.biz-how li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--bg-elev); border: 1px solid var(--border); font-size: 14.5px; font-weight: 550; }
+.biz-how li span { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-weight: 800; font-size: 13px; }
+
+/* the setup, step by step */
+.biz-steps { display: flex; gap: 6px; margin: 12px 16px 0; }
+.biz-steps span { flex: 1; height: 5px; border-radius: 3px; background: var(--bg-input); transition: background 0.3s var(--ease); }
+.biz-steps span.done, .biz-steps span.current { background: var(--brand); }
+.biz-step-head { display: flex; align-items: flex-start; gap: 14px; margin: 18px 18px 14px; animation: fade-up 0.25s var(--ease) backwards; }
+.biz-step-head .ic { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 16px; background: var(--brand-soft); color: var(--brand); }
+.biz-step-head .n { font-size: 12px; font-weight: 700; color: var(--brand); letter-spacing: 0.02em; }
+.biz-step-head h2 { margin: 2px 0 0; font-size: 22px; letter-spacing: -0.02em; }
+.biz-step-head p { margin: 4px 0 0; color: var(--text-2); font-size: 14px; }
+.biz-card { margin: 0 14px; padding: 18px 16px 4px; border-radius: 22px; background: var(--bg-elev); border: 1px solid var(--border); animation: fade-up 0.3s var(--ease) backwards; }
+.biz-card.compact { margin-top: 14px; padding: 8px 14px; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field-row.zip { grid-template-columns: 112px 1fr; }
+@media (max-width: 420px) { .field-row:not(.zip) { grid-template-columns: 1fr; gap: 0; } }
+.field.invalid .input, .field.invalid .select { border-color: var(--danger); }
+.field .error-text { margin: 0; font-size: 12.5px; }
+.biz-check { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 2px 0 16px; padding: 12px 14px; border-radius: 16px; background: var(--bg-input); cursor: pointer; }
+.biz-check > span { display: grid; gap: 2px; }
+.biz-check .toggle { flex: none; }
+
+.biz-summary { margin: 0 0 14px; display: grid; gap: 10px; }
+.biz-summary > div { display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'dt btn' 'dd btn'; gap: 3px 8px; padding: 12px 6px 12px 14px; border-radius: 16px; background: var(--bg-input); }
+.biz-summary dt { grid-area: dt; display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.biz-summary dd { grid-area: dd; margin: 0; font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; }
+.biz-summary dd span { display: block; margin-top: 2px; font-weight: 400; font-size: 13px; color: var(--text-2); }
+.biz-summary .icon-btn { grid-area: btn; align-self: center; }
+.biz-fee-row { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 14px; border-radius: 16px; background: color-mix(in srgb, var(--brand) 10%, var(--bg-elev)); border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); }
+.biz-fee-row .ic { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--grad); color: #fff; }
+.biz-fee-row .grow { display: grid; gap: 1px; }
+.biz-fee-row .amount { font-size: 22px; letter-spacing: -0.02em; white-space: nowrap; }
+.biz-cta { margin-top: 10px; }
+.biz-cta .btn.large { gap: 8px; }
+.biz-cta-row { display: flex; justify-content: center; gap: 4px; }
+
+/* waiting for the fee */
+.biz-checklist { list-style: none; margin: 14px 14px 0; padding: 4px 14px; border-radius: 20px; background: var(--bg-elev); border: 1px solid var(--border); }
+.biz-checklist li { display: flex; align-items: center; gap: 12px; padding: 12px 0; font-size: 14.5px; font-weight: 550; }
+.biz-checklist li + li { border-top: 1px solid var(--border); }
+.biz-checklist li > svg { flex: none; color: var(--brand); }
+.biz-checklist li.done { color: var(--text-2); font-weight: 500; }
+.biz-checklist li.done > svg { width: 22px; height: 22px; padding: 4px; box-sizing: border-box; border-radius: 50%; background: var(--brand); color: #fff; }
+.biz-kv { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; font-size: 14px; }
+.biz-kv + .biz-kv { border-top: 1px solid var(--border); }
+.biz-kv > svg { margin-top: 2px; color: var(--text-3); flex: none; }
+.biz-kv > span > span { display: block; margin-top: 2px; }
+
+.biz-welcome { padding: 18px 20px 14px; text-align: center; display: grid; gap: 10px; }
+.biz-welcome .orb { width: 76px; height: 76px; margin: 0 auto 4px; display: grid; place-items: center; border-radius: 26px; background: linear-gradient(135deg, #a5f3fc, #22d3ee 45%, #0891b2); color: #053b45; box-shadow: 0 16px 30px -14px rgba(34, 211, 238, 0.9); animation: pop-in 0.45s var(--ease) backwards; }
+.biz-welcome h3 { margin: 0; font-size: 22px; letter-spacing: -0.02em; }
+.biz-welcome p { margin: 0 0 6px; color: var(--text-2); line-height: 1.5; }

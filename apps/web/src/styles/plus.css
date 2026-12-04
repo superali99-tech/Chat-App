@@ -1,0 +1,228 @@
+/* ───────────── Verda Plus, update notice, what's new, permissions ───────────── */
+
+/* App colours (Verda Plus). Same lightness steps as the green, so white text on --grad and
+   the sent bubbles keeps its contrast; in dark mode --brand is light and --on-brand dark. */
+:root[data-accent='ocean'] {
+  --brand: #1a5fd0; --brand-strong: #164fb0; --brand-soft: rgba(37, 110, 230, 0.12); --accent: #60a5fa;
+  --grad: linear-gradient(135deg, #2b7de9 0%, #1d64d8 50%, #1b4fb0 100%); --grad-out: linear-gradient(135deg, #1f68d6 0%, #1b50b0 100%);
+  --bg-active: rgba(37, 110, 230, 0.12); --bubble-out: #1f68d6;
+}
+:root[data-theme='dark'][data-accent='ocean'] {
+  --brand: #6aa8ff; --brand-strong: #4f95f7; --brand-soft: rgba(106, 168, 255, 0.14); --on-brand: #04122b; --accent: #93c5fd;
+  --grad: linear-gradient(135deg, #2a78e0 0%, #1d5fc8 50%, #1a4aa6 100%); --grad-out: linear-gradient(135deg, #1d5fc4 0%, #1a479e 100%);
+  --bg-active: rgba(106, 168, 255, 0.12); --bubble-out: #1d5fc4;
+}
+:root[data-accent='violet'] {
+  --brand: #6d3ae0; --brand-strong: #5b2bc4; --brand-soft: rgba(124, 58, 237, 0.12); --accent: #a78bfa;
+  --grad: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 50%, #6528d6 100%); --grad-out: linear-gradient(135deg, #7340e6 0%, #5b2bc4 100%);
+  --bg-active: rgba(124, 58, 237, 0.12); --bubble-out: #7340e6;
+}
+:root[data-theme='dark'][data-accent='violet'] {
+  --brand: #b49cff; --brand-strong: #a184fb; --brand-soft: rgba(180, 156, 255, 0.14); --on-brand: #1a0b3d; --accent: #c4b5fd;
+  --grad: linear-gradient(135deg, #8455f0 0%, #7136e0 50%, #5d26c6 100%); --grad-out: linear-gradient(135deg, #6c3cdc 0%, #5427b8 100%);
+  --bg-active: rgba(180, 156, 255, 0.12); --bubble-out: #6c3cdc;
+}
+:root[data-accent='rose'] {
+  --brand: #c8246b; --brand-strong: #a81d59; --brand-soft: rgba(219, 39, 119, 0.12); --accent: #f472b6;
+  --grad: linear-gradient(135deg, #e44686 0%, #d22a73 50%, #b81c5f 100%); --grad-out: linear-gradient(135deg, #d02a72 0%, #b01b5b 100%);
+  --bg-active: rgba(219, 39, 119, 0.12); --bubble-out: #d02a72;
+}
+:root[data-theme='dark'][data-accent='rose'] {
+  --brand: #ff8fbf; --brand-strong: #fb74ae; --brand-soft: rgba(255, 143, 191, 0.14); --on-brand: #3d0a22; --accent: #f9a8d4;
+  --grad: linear-gradient(135deg, #de4281 0%, #c8266c 50%, #ad1b59 100%); --grad-out: linear-gradient(135deg, #c4286b 0%, #a31a55 100%);
+  --bg-active: rgba(255, 143, 191, 0.12); --bubble-out: #c4286b;
+}
+:root[data-accent='sunset'] {
+  --brand: #c2410c; --brand-strong: #a8380a; --brand-soft: rgba(234, 88, 12, 0.12); --accent: #fb923c;
+  --grad: linear-gradient(135deg, #ea6a12 0%, #d9540b 50%, #c2410c 100%); --grad-out: linear-gradient(135deg, #cf4e0b 0%, #b23c0a 100%);
+  --bg-active: rgba(234, 88, 12, 0.12); --bubble-out: #c94a0a;
+}
+:root[data-theme='dark'][data-accent='sunset'] {
+  --brand: #ffa067; --brand-strong: #fb8c4a; --brand-soft: rgba(255, 160, 103, 0.14); --on-brand: #3a1503; --accent: #fdba74;
+  --grad: linear-gradient(135deg, #e5650f 0%, #d1500b 50%, #b93e0b 100%); --grad-out: linear-gradient(135deg, #c44a0b 0%, #a7390a 100%);
+  --bg-active: rgba(255, 160, 103, 0.12); --bubble-out: #c44a0b;
+}
+:root[data-accent='gold'] {
+  --brand: #946508; --brand-strong: #7d5506; --brand-soft: rgba(176, 125, 12, 0.13); --accent: #fbbf24;
+  --grad: linear-gradient(135deg, #bf8c14 0%, #a7760b 50%, #8c6007 100%); --grad-out: linear-gradient(135deg, #9f6f08 0%, #835a06 100%);
+  --bg-active: rgba(176, 125, 12, 0.13); --bubble-out: #9a6a06;
+}
+:root[data-theme='dark'][data-accent='gold'] {
+  --brand: #f5c542; --brand-strong: #eab308; --brand-soft: rgba(245, 197, 66, 0.14); --on-brand: #2a1d00; --accent: #fde68a;
+  --grad: linear-gradient(135deg, #b8860f 0%, #9e700a 50%, #845b07 100%); --grad-out: linear-gradient(135deg, #966808 0%, #7b5406 100%);
+  --bg-active: rgba(245, 197, 66, 0.12); --bubble-out: #966808;
+}
+:root[data-accent='graphite'] {
+  --brand: #334155; --brand-strong: #1e293b; --brand-soft: rgba(51, 65, 85, 0.1); --accent: #94a3b8;
+  --grad: linear-gradient(135deg, #556378 0%, #3b4a5f 50%, #283548 100%); --grad-out: linear-gradient(135deg, #3f4e63 0%, #2a3649 100%);
+  --bg-active: rgba(51, 65, 85, 0.1); --bubble-out: #3b4a5f;
+}
+:root[data-theme='dark'][data-accent='graphite'] {
+  --brand: #cbd5e1; --brand-strong: #b4c0d0; --brand-soft: rgba(203, 213, 225, 0.12); --on-brand: #0f172a; --accent: #e2e8f0;
+  --grad: linear-gradient(135deg, #5a687d 0%, #445367 50%, #323f52 100%); --grad-out: linear-gradient(135deg, #46556a 0%, #333f52 100%);
+  --bg-active: rgba(203, 213, 225, 0.1); --bubble-out: #46556a;
+}
+
+/* gold of Verda Plus: crown, badges, buttons */
+:root { --gold-grad: linear-gradient(135deg, #fde68a 0%, #fbbf24 38%, #f59e0b 70%, #d97706 100%); --gold-ink: #3b2300; }
+
+.plus-crown { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: 50%; background: var(--gold-grad); color: var(--gold-ink); vertical-align: -0.2em; flex: none; box-shadow: 0 2px 6px -2px rgba(217, 119, 6, 0.6); }
+.plus-crown svg { width: 64%; height: 64%; }
+.plus-tag, .tag.plus-tag { background: var(--gold-grad); color: var(--gold-ink); }
+.btn.gold { background: var(--gold-grad); color: var(--gold-ink); box-shadow: 0 12px 26px -12px rgba(217, 119, 6, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.btn.gold:hover { filter: brightness(1.04); }
+a.btn { text-decoration: none; }
+.btn.block { width: 100%; }
+.btn.large { height: 54px; border-radius: 27px; font-size: 16px; }
+
+/* settings: the card that leads to Verda Plus */
+.plus-promo { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; width: calc(100% - 28px); margin: 12px 14px; padding: 16px 16px 16px 18px; border: 0; border-radius: var(--radius); text-align: left; color: #fff; background: radial-gradient(120% 140% at 0% 0%, #1f9a6e 0%, #0b5c46 48%, #06261f 100%); box-shadow: 0 14px 30px -16px rgba(6, 60, 44, 0.9); }
+.plus-promo::after { content: ''; position: absolute; right: -30px; top: -40px; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, rgba(251, 191, 36, 0.32), transparent 65%); pointer-events: none; }
+.plus-promo .orb { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 16px; background: var(--gold-grad); color: var(--gold-ink); box-shadow: 0 10px 20px -8px rgba(245, 158, 11, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+.plus-promo .txt { flex: 1; min-width: 0; }
+.plus-promo .t { font-size: 16.5px; font-weight: 750; letter-spacing: -0.015em; }
+.plus-promo .s { font-size: 13px; color: rgba(255, 255, 255, 0.78); margin-top: 2px; line-height: 1.35; }
+.plus-promo .pill { flex: none; position: relative; z-index: 1; padding: 6px 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.22); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.plus-promo:active { transform: scale(0.985); }
+
+/* Verda Plus page */
+.plus-page { padding-bottom: 8px; }
+.plus-hero { position: relative; overflow: hidden; margin: 12px 14px 0; padding: 34px 22px 28px; border-radius: 28px; text-align: center; color: #fff; background: radial-gradient(130% 100% at 50% 0%, #1f9a6e 0%, #0b5c46 46%, #05211b 100%); box-shadow: 0 24px 50px -26px rgba(4, 50, 36, 0.95); isolation: isolate; }
+.plus-hero::before { content: ''; position: absolute; left: 50%; top: 6px; width: 260px; height: 220px; transform: translateX(-50%); background: radial-gradient(circle, rgba(251, 191, 36, 0.34), transparent 62%); z-index: -1; }
+.plus-hero .orb { display: grid; place-items: center; width: 86px; height: 86px; margin: 0 auto 16px; border-radius: 30px; background: var(--gold-grad); color: var(--gold-ink); box-shadow: 0 20px 40px -14px rgba(245, 158, 11, 0.85), inset 0 2px 0 rgba(255, 255, 255, 0.55); animation: float 4.5s ease-in-out infinite; }
+.plus-hero h1 { margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -0.035em; }
+.plus-hero h1 em { font-style: normal; background: var(--gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.plus-hero p { margin: 10px auto 0; max-width: 320px; color: rgba(255, 255, 255, 0.82); line-height: 1.5; font-size: 15px; }
+.plus-hero .status { display: inline-flex; align-items: center; gap: 6px; margin-top: 16px; padding: 7px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.2); font-size: 13px; font-weight: 650; }
+.plus-hero .floater { position: absolute; width: 58px; height: 58px; object-fit: contain; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.35)); animation: float 5s ease-in-out infinite; z-index: -1; opacity: 0.95; }
+.plus-hero .floater.f1 { left: 12px; top: 22px; rotate: -12deg; animation-delay: -1s; }
+.plus-hero .floater.f2 { right: 14px; top: 30px; rotate: 10deg; animation-delay: -2.5s; }
+.plus-hero .floater.f3 { left: 22px; bottom: 18px; width: 46px; height: 46px; animation-delay: -3.5s; }
+.plus-hero .floater.f4 { right: 24px; bottom: 22px; width: 48px; height: 48px; animation-delay: -0.5s; }
+/* on phones the lower stickers would cover the text: only the two beside the crown stay */
+@media (max-width: 560px) { .plus-hero .floater.f3, .plus-hero .floater.f4 { display: none; } }
+@media (max-width: 380px) { .plus-hero .floater { width: 44px; height: 44px; } }
+
+.plus-section-title { margin: 22px 20px 10px; font-size: 13px; font-weight: 750; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+.plus-features { display: grid; gap: 10px; margin: 0 14px; }
+@media (min-width: 720px) { .plus-features { grid-template-columns: 1fr 1fr; } }
+.plus-feature { display: flex; align-items: flex-start; gap: 14px; width: 100%; padding: 15px 16px; border: 0; border-radius: 20px; background: var(--bg-elev); color: var(--text); text-align: left; box-shadow: var(--shadow); animation: fade-up 0.4s var(--ease) backwards; }
+.plus-feature:nth-child(2) { animation-delay: 0.04s; } .plus-feature:nth-child(3) { animation-delay: 0.08s; } .plus-feature:nth-child(4) { animation-delay: 0.12s; }
+.plus-feature:nth-child(5) { animation-delay: 0.16s; } .plus-feature:nth-child(6) { animation-delay: 0.2s; } .plus-feature:nth-child(7) { animation-delay: 0.24s; }
+.plus-feature .ic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 15px; background: var(--tile); color: #fff; box-shadow: 0 8px 16px -10px var(--tile); }
+.plus-feature .ic svg { width: 22px; height: 22px; }
+.plus-feature b { display: block; font-size: 15.5px; font-weight: 680; letter-spacing: -0.01em; }
+.plus-feature span.d { display: block; margin-top: 3px; color: var(--text-2); font-size: 13.5px; line-height: 1.42; }
+.plus-feature .peek { display: flex; gap: 4px; margin-top: 9px; }
+.plus-feature .peek img { width: 38px; height: 38px; object-fit: contain; }
+.plus-feature .go { flex: none; align-self: center; color: var(--text-3); }
+.plus-swatches { display: flex; gap: 6px; margin-top: 9px; }
+.plus-swatches i { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35); }
+
+.plus-legal { margin: 18px 20px 6px; color: var(--text-3); font-size: 12px; line-height: 1.5; }
+.plus-manage { margin: 14px; }
+.plus-cta { position: sticky; bottom: 0; z-index: 2; padding: 22px 16px calc(14px + var(--safe-bottom)); background: linear-gradient(to top, var(--bg-pane) 62%, color-mix(in srgb, var(--bg-pane) 0%, transparent)); display: grid; gap: 8px; }
+.plus-cta .fine { text-align: center; font-size: 12.5px; color: var(--text-2); }
+.plus-cta .btn.secondary { height: 46px; }
+
+/* "Mit Verda Plus freischalten" */
+.plus-upsell { text-align: center; padding: 8px 6px 4px; }
+.plus-upsell .orb { display: grid; place-items: center; width: 72px; height: 72px; margin: 4px auto 14px; border-radius: 26px; background: var(--gold-grad); color: var(--gold-ink); box-shadow: 0 16px 32px -14px rgba(245, 158, 11, 0.9), inset 0 2px 0 rgba(255, 255, 255, 0.55); animation: pop-in 0.4s var(--ease) backwards; }
+.plus-upsell h3 { margin: 0 0 6px; font-size: 21px; font-weight: 780; letter-spacing: -0.02em; }
+.plus-upsell p { margin: 0 auto 18px; max-width: 340px; color: var(--text-2); line-height: 1.5; }
+.plus-upsell .peek { display: flex; justify-content: center; gap: 6px; margin: -4px 0 16px; }
+.plus-upsell .peek img { width: 52px; height: 52px; object-fit: contain; animation: pop-in 0.4s var(--ease) backwards; }
+.plus-upsell .peek img:nth-child(2) { animation-delay: 0.05s; } .plus-upsell .peek img:nth-child(3) { animation-delay: 0.1s; } .plus-upsell .peek img:nth-child(4) { animation-delay: 0.15s; }
+.plus-upsell .actions { display: grid; gap: 8px; }
+
+/* new version: card on Home and in the settings */
+.update-card { position: relative; overflow: hidden; margin: 4px 14px 12px; padding: 16px; border-radius: 24px; color: #fff; background: var(--grad); box-shadow: 0 16px 34px -18px color-mix(in srgb, var(--brand) 90%, #000); animation: fade-up 0.4s var(--ease) backwards; isolation: isolate; }
+.update-card::before { content: ''; position: absolute; right: -50px; top: -70px; width: 190px; height: 190px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.22), transparent 66%); z-index: -1; }
+.update-card::after { content: ''; position: absolute; left: -40px; bottom: -80px; width: 170px; height: 170px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.1), transparent 70%); z-index: -1; }
+.update-card .head { display: flex; align-items: center; gap: 12px; }
+.update-card .orb { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 16px; background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.28); backdrop-filter: blur(6px); }
+.update-card .orb svg { animation: nudge 2.4s var(--ease) infinite; }
+@keyframes nudge { 0%, 60%, 100% { transform: translateY(0); } 75% { transform: translateY(3px); } 88% { transform: translateY(-1px); } }
+.update-card .titles { flex: 1; min-width: 0; }
+.update-card .t { display: flex; align-items: center; gap: 8px; font-size: 16.5px; font-weight: 750; letter-spacing: -0.015em; }
+.update-card .new { padding: 2px 8px; border-radius: 999px; background: #fff; color: var(--brand-strong); font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; }
+:root[data-theme='dark'] .update-card .new { color: #0a5c40; }
+.update-card .s { margin-top: 2px; font-size: 13px; color: rgba(255, 255, 255, 0.84); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.update-card .x { flex: none; align-self: flex-start; display: grid; place-items: center; width: 30px; height: 30px; margin: -6px -6px 0 0; border: 0; border-radius: 50%; background: transparent; color: rgba(255, 255, 255, 0.8); }
+.update-card .x:hover { background: rgba(255, 255, 255, 0.14); }
+.update-card .notes { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: 13.5px; color: rgba(255, 255, 255, 0.92); }
+.update-card .notes li { display: flex; gap: 8px; align-items: flex-start; line-height: 1.38; }
+.update-card .notes li svg { flex: none; margin-top: 2px; opacity: 0.9; }
+.update-card .actions { display: flex; gap: 8px; margin-top: 14px; }
+.update-card .actions .btn { height: 42px; padding: 0 18px; font-size: 14.5px; box-shadow: none; }
+.update-card .actions .primary { flex: 1; background: #fff; color: var(--brand-strong); }
+:root[data-theme='dark'] .update-card .actions .primary { color: #0a5c40; }
+.update-card .actions .glass { background: rgba(255, 255, 255, 0.16); color: #fff; border: 1px solid rgba(255, 255, 255, 0.26); }
+.update-card.compact .notes { display: none; }
+
+/* what's new */
+.whatsnew { padding: 6px 4px 2px; }
+.whatsnew .hero { position: relative; overflow: hidden; margin: 0 0 16px; padding: 26px 18px 22px; border-radius: 24px; color: #fff; text-align: center; background: var(--grad); isolation: isolate; }
+.whatsnew .hero::before { content: ''; position: absolute; inset: -40% -20% auto auto; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 255, 255, 0.24), transparent 65%); z-index: -1; }
+.whatsnew .hero .ver { display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.26); font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; }
+.whatsnew .hero h3 { margin: 12px 0 4px; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+.whatsnew .hero p { margin: 0; color: rgba(255, 255, 255, 0.85); font-size: 14px; }
+.whatsnew ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.whatsnew li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 18px; background: var(--bg-input); animation: fade-up 0.35s var(--ease) backwards; }
+.whatsnew li:nth-child(2) { animation-delay: 0.05s; } .whatsnew li:nth-child(3) { animation-delay: 0.1s; } .whatsnew li:nth-child(4) { animation-delay: 0.15s; } .whatsnew li:nth-child(5) { animation-delay: 0.2s; } .whatsnew li:nth-child(6) { animation-delay: 0.25s; }
+.whatsnew li .ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--brand-soft); color: var(--brand); }
+.whatsnew li b { display: block; font-weight: 680; }
+.whatsnew li span { display: block; margin-top: 2px; color: var(--text-2); font-size: 13.5px; line-height: 1.42; }
+.whatsnew .actions { display: grid; gap: 8px; margin-top: 16px; }
+.whatsnew .fine { margin: 2px 0 0; text-align: center; color: var(--text-3); font-size: 12px; line-height: 1.45; }
+
+/* asking for contacts and notifications */
+.perm-sheet { padding: 6px 4px 2px; }
+.perm-sheet .hero { text-align: center; padding: 6px 10px 18px; }
+.perm-sheet .icons { position: relative; width: 120px; height: 84px; margin: 4px auto 12px; }
+.perm-sheet .icons span { position: absolute; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 22px; color: #fff; box-shadow: 0 14px 28px -14px rgba(0, 0, 0, 0.5); animation: pop-in 0.45s var(--ease) backwards; }
+.perm-sheet .icons span:first-child { left: 0; top: 14px; background: linear-gradient(135deg, #22d3ee, #0891b2); rotate: -8deg; }
+.perm-sheet .icons span:last-child { right: 0; top: 0; background: linear-gradient(135deg, #fb7185, #e11d48); rotate: 8deg; animation-delay: 0.08s; }
+.perm-sheet h3 { margin: 0 0 6px; font-size: 22px; font-weight: 800; letter-spacing: -0.025em; }
+.perm-sheet .hero p { margin: 0 auto; max-width: 340px; color: var(--text-2); line-height: 1.5; }
+.perm-card { display: flex; align-items: center; gap: 14px; padding: 14px; margin-bottom: 10px; border-radius: 20px; background: var(--bg-input); }
+.perm-card .ic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 15px; color: #fff; }
+.perm-card .txt { flex: 1; min-width: 0; }
+.perm-card b { display: block; font-weight: 680; }
+.perm-card .txt span { display: block; margin-top: 2px; color: var(--text-2); font-size: 13px; line-height: 1.4; }
+.perm-card .done { display: inline-flex; align-items: center; gap: 4px; color: var(--brand); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.perm-card .btn { flex: none; }
+.perm-sheet .actions { display: grid; gap: 6px; margin-top: 8px; }
+.perm-sheet .fine { margin: 4px 0 0; text-align: center; color: var(--text-3); font-size: 12px; line-height: 1.45; }
+
+/* sticker picker with packs */
+.sticker-picker { display: flex; flex-direction: column; gap: 10px; }
+.sticker-packs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; }
+.sticker-packs button { position: relative; flex: none; display: grid; place-items: center; width: 50px; height: 50px; border: 0; border-radius: 16px; background: var(--bg-input); color: var(--text-2); transition: background 0.2s, transform 0.12s var(--ease); }
+.sticker-packs button img { width: 34px; height: 34px; object-fit: contain; }
+.sticker-packs button.active { background: var(--brand-soft); box-shadow: inset 0 0 0 2px var(--brand); color: var(--brand); }
+.sticker-packs button:active { transform: scale(0.94); }
+.sticker-packs .plus-crown { position: absolute; right: -2px; top: -2px; font-size: 13px; }
+.sticker-pack-head { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
+.sticker-pack-head .t { flex: 1; min-width: 0; }
+.sticker-pack-head b { display: flex; align-items: center; gap: 6px; font-size: 15.5px; font-weight: 700; }
+.sticker-pack-head span { display: block; color: var(--text-2); font-size: 12.5px; margin-top: 1px; }
+.sticker-grid.packs { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); max-height: 46vh; }
+.sticker-grid button { position: relative; }
+.sticker-grid button.locked img { opacity: 0.92; }
+.sticker-grid button .plus-crown { position: absolute; right: 4px; top: 4px; font-size: 14px; }
+.sticker-grid button:active img { transform: scale(0.9); }
+.sticker-grid img { transition: transform 0.15s var(--ease); }
+.sticker-credit { margin: 0; color: var(--text-3); font-size: 11.5px; }
+
+/* app colour picker */
+.accent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+.accent-grid button { position: relative; display: grid; justify-items: center; gap: 8px; padding: 12px 6px 10px; border: 0; border-radius: 18px; background: var(--bg-input); color: var(--text); font-size: 12.5px; font-weight: 600; }
+.accent-grid button.on { box-shadow: inset 0 0 0 2px var(--brand); background: var(--brand-soft); }
+.accent-grid .dot { width: 42px; height: 42px; border-radius: 50%; box-shadow: 0 8px 16px -8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35); display: grid; place-items: center; color: #fff; }
+.accent-grid .plus-crown { position: absolute; right: 8px; top: 8px; font-size: 13px; }
+
+/* quick reactions editor */
+.reaction-slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 12px; }
+.reaction-slots button { aspect-ratio: 1; border: 0; border-radius: 16px; background: var(--bg-input); font-size: 26px; line-height: 1; }
+.reaction-slots button.on { box-shadow: inset 0 0 0 2px var(--brand); background: var(--brand-soft); }

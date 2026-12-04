@@ -15,6 +15,8 @@ import { redis } from '../lib/redis.js';
 import { broadcast, getIO, onlineUserCount, toUser } from '../realtime/io.js';
 import { pushToUsers } from './push.js';
 import { invalidateFlags } from '../lib/features.js';
+import { PLUS_COLUMNS, plusState, setPlus } from '../lib/plus.js';
+import { activateBusiness, suspendBusiness } from './business.js';
 
 const id = z.object({ id: z.string().uuid() });
 const page = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) });
@@ -44,7 +46,7 @@ export default async function adminRoutes(app: FastifyInstance) {
              (SELECT count(*) FROM chats WHERE type='group')::int AS groups,
              (SELECT count(*) FROM communities)::int AS communities,
              (SELECT count(*) FROM channels)::int AS channels,
-             (SELECT count(*) FROM business_profiles)::int AS businesses,
+             (SELECT count(*) FROM business_profiles WHERE status='active')::int AS businesses,
              (SELECT count(*) FROM statuses WHERE expires_at > now())::int AS live_statuses,
              (SELECT count(*) FROM calls WHERE status='active')::int AS active_calls,
              (SELECT count(*) FROM reports WHERE status IN ('open','in_review'))::int AS open_reports,
@@ -119,11 +121,13 @@ export default async function adminRoutes(app: FastifyInstance) {
     const u = await one(
       `SELECT id, phone, username, display_name AS "displayName", about, avatar_url AS "avatarUrl", role, status, status_reason AS "statusReason",
               restricted_until AS "restrictedUntil", is_business AS "isBusiness", verified, locale, created_at AS "createdAt", last_seen_at AS "lastSeenAt",
-              deletion_requested_at AS "deletionRequestedAt", two_step_pin_hash IS NOT NULL AS "twoStepEnabled"
+              deletion_requested_at AS "deletionRequestedAt", two_step_pin_hash IS NOT NULL AS "twoStepEnabled", ${PLUS_COLUMNS}
          FROM users WHERE id=$1`,
       [userId],
     );
     if (!u) throw notFound();
+    const { plus_until, plus_source, plus_trial_used, plus_cancel_at_period_end, ...user } = u;
+    const plus = plusState({ plus_until, plus_source, plus_trial_used, plus_cancel_at_period_end });
     const devices = await q(
       `SELECT id, name, platform, created_at AS "createdAt", last_active_at AS "lastActiveAt", revoked_at AS "revokedAt" FROM devices WHERE user_id=$1 ORDER BY created_at DESC`,
       [userId],
@@ -142,8 +146,12 @@ export default async function adminRoutes(app: FastifyInstance) {
     const security = await q(`SELECT type, ip, user_agent AS "userAgent", details, created_at AS "createdAt" FROM security_events WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`, [
       userId,
     ]);
+    const biz = await one(
+      `SELECT name, status, billing, activated_at AS "activatedAt", activation_source AS "activationSource", stripe_payment_id AS "paymentId", created_at AS "createdAt" FROM business_profiles WHERE user_id=$1`,
+      [userId],
+    );
     await audit(req, 'admin.user.view', { type: 'user', id: userId });
-    return { ...u, devices, counts, reports, security };
+    return { ...user, plus, business: biz, devices, counts, reports, security };
   });
 
   app.post('/admin/users/:id/status', { preHandler: requirePerm('users.ban'), config: { summary: 'Ban, restrict or reactivate an account' } }, async (req) => {
@@ -182,6 +190,24 @@ export default async function adminRoutes(app: FastifyInstance) {
     await revokeSessions({ userId }); // new tokens carry the new role
     toUser(userId, 'session:revoked', { reason: 'role_changed' });
     await audit(req, 'admin.user.role', { type: 'user', id: userId }, { role });
+    return { ok: true };
+  });
+
+  app.post('/admin/users/:id/plus', { preHandler: requirePerm('plus'), config: { summary: 'Give Verda Plus for some days, or take it away (days 0)' } }, async (req) => {
+    const { id: userId } = parse(id, req.params);
+    const { days } = parse(z.object({ days: z.number().int().min(0).max(3650) }), req.body);
+    if (!(await one(`SELECT 1 FROM users WHERE id=$1`, [userId]))) throw notFound();
+    await setPlus(userId, days > 0 ? new Date(Date.now() + days * 86_400_000) : null, 'admin');
+    await audit(req, days > 0 ? 'admin.user.plus' : 'admin.user.plus_revoke', { type: 'user', id: userId }, { days });
+    return { ok: true };
+  });
+
+  app.post('/admin/users/:id/business', { preHandler: requirePerm('billing'), config: { summary: 'Activate a business account (fee paid another way) or suspend it' } }, async (req) => {
+    const { id: userId } = parse(id, req.params);
+    const { action } = parse(z.object({ action: z.enum(['activate', 'suspend']) }), req.body);
+    const ok = action === 'activate' ? await activateBusiness(userId, 'admin') : await suspendBusiness(userId);
+    if (!ok && !(await one(`SELECT 1 FROM business_profiles WHERE user_id=$1`, [userId]))) throw notFound();
+    await audit(req, action === 'activate' ? 'admin.business.activate' : 'admin.business.suspend', { type: 'user', id: userId });
     return { ok: true };
   });
 

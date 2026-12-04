@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bug, FileText, HelpCircle, Inbox, Info, LifeBuoy, MessageSquarePlus, Scale, Send, ShieldCheck, UserPlus, Users } from 'lucide-react';
-import { api, errorText } from '../../../lib/api';
+import { api, ApiError, cachedGet, errorText } from '../../../lib/api';
 import { APP_VERSION, platform } from '../../../lib/config';
 import { on, emit } from '../../../lib/bus';
 import { listTime } from '../../../lib/format';
 import { refreshMe } from '../../../lib/session';
 import { toast, useApp } from '../../../lib/store';
-import { EmptyState, Modal, SettingRow, Spinner, Toggle, confirmDialog } from '../../../components/ui';
+import { EmptyState, Modal, SettingRow, SkeletonList, Spinner, Toggle, confirmDialog } from '../../../components/ui';
 import { CHANNEL_PRIVACY } from '../../status/StatusTab';
 import { AI_NOTICE } from '../../../lib/ai';
 import { Note } from './common';
@@ -22,15 +22,15 @@ interface GuardianLink {
 
 export function FamilySection() {
   const me = useApp((s) => s.me);
-  const [data, setData] = useState<{ guardians: GuardianLink[]; children: GuardianLink[] } | null>(null);
+  // shown at once (last known state, or none), then refreshed from the server
+  const [data, setData] = useState<{ guardians: GuardianLink[]; children: GuardianLink[] }>(() => cachedGet('/me/guardian') ?? { guardians: [], children: [] });
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => {
-    api('/me/guardian')
+    api('/me/guardian', { cache: true })
       .then(setData)
       .catch((e) => {
-        toast(errorText(e), 'error');
-        setData({ guardians: [], children: [] });
+        if (!(e instanceof ApiError && e.status === 0)) toast(errorText(e), 'error');
       });
   }, []);
   useEffect(load, [load]);
@@ -56,7 +56,7 @@ export function FamilySection() {
   const R = { aiDisabled: false, contactsOnly: false, channelsDisabled: false };
   const STATUS: Record<string, string> = { pending: 'Ausstehend', active: 'Aktiv', revoked: 'Beendet' };
 
-  if (!data || !me) return <Spinner />;
+  if (!me) return null;
   return (
     <div className="settings-page">
       <Note>
@@ -141,25 +141,25 @@ interface Notification {
 }
 
 export function InboxSection() {
-  const [list, setList] = useState<Notification[] | null>(null);
+  const [list, setList] = useState<Notification[] | null>(() => cachedGet('/notifications') ?? null);
   const load = useCallback(() => {
-    api<Notification[]>('/notifications')
+    api<Notification[]>('/notifications', { cache: true })
       .then((l) => {
         setList(l);
         if (l.some((n) => !n.readAt && !n.system)) void api('/notifications/read', { body: {} }).then(() => emit('notifications:changed'));
       })
       .catch((e) => {
-        toast(errorText(e), 'error');
-        setList([]);
+        if (!(e instanceof ApiError && e.status === 0)) toast(errorText(e), 'error');
+        setList((l) => l ?? []);
       });
   }, []);
   useEffect(() => {
     load();
-    return on('notifications:changed', () => void api<Notification[]>('/notifications').then(setList).catch(() => {}));
+    return on('notifications:changed', () => void api<Notification[]>('/notifications', { cache: true }).then(setList).catch(() => {}));
   }, [load]);
   return (
     <div className="settings-page">
-      {!list && <Spinner />}
+      {!list && <SkeletonList rows={3} avatar={false} />}
       {list && !list.length && <EmptyState icon={<Inbox size={36} />} title="Keine Mitteilungen" text="Hier erscheinen Hinweise zu deinem Konto, Verifizierungen, Meldungen und Ankündigungen." />}
       <div className="settings-group">
         {list?.map((n) => (
@@ -240,10 +240,10 @@ function NewTicketModal({ kind: initial, onClose, onCreated }: { kind: Ticket['k
 }
 
 function TicketModal({ id, onClose }: { id: string; onClose: () => void }) {
-  const [t, setT] = useState<Ticket | null>(null);
+  const [t, setT] = useState<Ticket | null>(() => cachedGet(`/support/tickets/${id}`) ?? null);
   const [reply, setReply] = useState('');
   const load = useCallback(() => {
-    api<Ticket>(`/support/tickets/${id}`)
+    api<Ticket>(`/support/tickets/${id}`, { cache: true })
       .then(setT)
       .catch((e) => toast(errorText(e), 'error'));
   }, [id]);
@@ -260,7 +260,7 @@ function TicketModal({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Modal title={t?.subject ?? 'Anfrage'} onClose={onClose} wide>
       {!t ? (
-        <Spinner />
+        <SkeletonList rows={2} avatar={false} />
       ) : (
         <div className="col">
           <div className="tiny muted">
@@ -314,14 +314,14 @@ Du kannst unter „Konto → Kontodaten anfordern“ alle gespeicherten Daten he
 export function HelpSection() {
   const me = useApp((s) => s.me);
   const config = useApp((s) => s.config);
-  const [tickets, setTickets] = useState<Ticket[] | null>(null);
+  const [tickets, setTickets] = useState<Ticket[] | null>(() => cachedGet('/support/tickets') ?? null);
   const [create, setCreate] = useState<Ticket['kind'] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [text, setText] = useState<null | 'privacy' | 'about' | 'faq'>(null);
   const load = useCallback(() => {
-    api<Ticket[]>('/support/tickets')
+    api<Ticket[]>('/support/tickets', { cache: true })
       .then(setTickets)
-      .catch(() => setTickets([]));
+      .catch(() => setTickets((l) => l ?? []));
   }, []);
   useEffect(load, [load]);
   useEffect(() => on('ws:support:reply', load), [load]);

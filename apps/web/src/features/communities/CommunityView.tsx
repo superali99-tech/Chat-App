@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Camera, Copy, EllipsisVertical, Flag, Link2, LogOut, Megaphone, Pencil, Plus, RefreshCw, Share2, Trash2, UserPlus, Users, Shield, X } from 'lucide-react';
-import { api, errorText, upload } from '../../lib/api';
+import { api, errorText, upload, cachedGet } from '../../lib/api';
 import { on } from '../../lib/bus';
 import { profileName } from '../../lib/format';
 import { toast, useApp, useChats } from '../../lib/store';
 import type { ChatSummary, PublicProfile } from '../../lib/types';
 import { report } from '../../lib/chatActions';
-import { Avatar, Menu, Modal, QR, Spinner, Toggle, confirmDialog, useMenu } from '../../components/ui';
+import { Avatar, Menu, Modal, QR, Toggle, confirmDialog, useMenu, SkeletonList } from '../../components/ui';
 import { NewGroupModal, PeoplePicker } from '../chats/NewChat';
 import type { Community } from './CommunitiesTab';
 
@@ -64,12 +64,12 @@ function EditModal({ c, onClose, onSaved }: { c: Community; onClose: () => void;
 
 function MembersModal({ c, onClose, onChanged }: { c: Community; onClose: () => void; onChanged: () => void }) {
   const myId = useApp((s) => s.userId);
-  const [list, setList] = useState<{ userId: string; role: string; profile?: PublicProfile }[] | null>(null);
+  const [list, setList] = useState<{ userId: string; role: string; profile?: PublicProfile }[] | null>(() => cachedGet(`/communities/${c.id}/members`) ?? null);
   const [adding, setAdding] = useState<string[] | null>(null);
   const isAdmin = c.role === 'admin' || c.role === 'owner';
   const menu = useMenu<{ userId: string; role: string }>();
   const load = useCallback(() => {
-    api(`/communities/${c.id}/members`)
+    api(`/communities/${c.id}/members`, { cache: true })
       .then((l) => {
         useChats.getState().setProfiles(l.map((x: any) => x.profile).filter(Boolean));
         setList(l);
@@ -126,7 +126,7 @@ function MembersModal({ c, onClose, onChanged }: { c: Community; onClose: () => 
             </button>
           )}
           {!isAdmin && <p className="small muted">Aus Datenschutzgründen sehen Mitglieder nur die Admins der Community.</p>}
-          {!list && <Spinner />}
+          {!list && <SkeletonList rows={3} />}
           {list?.map((m) => (
             <div key={m.userId} className="list-item" onClick={(e) => isAdmin && m.userId !== myId && m.role !== 'owner' && menu.open(e, m)}>
               <Avatar name={profileName(m.profile)} url={m.profile?.avatarThumbUrl} id={m.userId} size={40} />
@@ -231,10 +231,17 @@ function LinkGroupsModal({ c, onClose, onDone }: { c: Community; onClose: () => 
   );
 }
 
+
+function cachedCommunity(communityId: string | undefined): Community | null {
+  if (!communityId) return null;
+  return cachedGet<Community>(`/communities/${communityId}`) ?? cachedGet<Community[]>('/communities')?.find((x) => x.id === communityId) ?? null;
+}
+
 export default function CommunityView() {
   const { communityId = '' } = useParams();
   const nav = useNavigate();
-  const [c, setC] = useState<Community | null>(null);
+  // the last known community at once, then a fresh one from the server
+  const [c, setC] = useState<Community | null>(() => cachedCommunity(communityId));
   const [error, setError] = useState('');
   const [modal, setModal] = useState<null | 'edit' | 'members' | 'invite' | 'newGroup' | 'link'>(null);
   const menu = useMenu();
@@ -242,13 +249,13 @@ export default function CommunityView() {
 
   const load = useCallback(async () => {
     try {
-      setC(await api<Community>(`/communities/${communityId}`));
+      setC(await api<Community>(`/communities/${communityId}`, { cache: true }));
     } catch (e) {
       setError(errorText(e));
     }
   }, [communityId]);
   useEffect(() => {
-    setC(null);
+    setC(cachedCommunity(communityId));
     setError('');
     void load();
     const offs = [on('ws:community:update', () => void load()), on('ws:chat:update', () => void load())];
@@ -267,8 +274,8 @@ export default function CommunityView() {
     );
   if (!c)
     return (
-      <div className="center" style={{ flex: 1 }}>
-        <Spinner />
+      <div style={{ flex: 1, paddingTop: 70 }}>
+        <SkeletonList rows={4} />
       </div>
     );
 
@@ -425,7 +432,7 @@ export default function CommunityView() {
         />
       )}
       {groupMenu.menu && (
-        <Menu x={groupMenu.menu.x} y={groupMenu.menu.y} onClose={groupMenu.close} items={[{ label: 'Aus Community entfernen', icon: <X size={18} />, danger: true, onClick: () => void unlink(groupMenu.menu!.data) }]} />
+        <Menu x={groupMenu.menu.x} y={groupMenu.menu.y} flip={groupMenu.menu.flip} onClose={groupMenu.close} items={[{ label: 'Aus Community entfernen', icon: <X size={18} />, danger: true, onClick: () => void unlink(groupMenu.menu!.data) }]} />
       )}
       {modal === 'edit' && <EditModal c={c} onClose={() => setModal(null)} onSaved={() => void load()} />}
       {modal === 'members' && <MembersModal c={c} onClose={() => setModal(null)} onChanged={() => void load()} />}

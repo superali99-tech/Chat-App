@@ -84,6 +84,18 @@ export function connectSocket(userId: string) {
   return s;
 }
 
+/** Back in the foreground or online again: connect at once instead of waiting for the next retry. */
+function reconnectNow() {
+  const s = socket;
+  if (!s || s.connected || document.visibilityState === 'hidden') return;
+  s.disconnect();
+  s.connect();
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', reconnectNow);
+  document.addEventListener('visibilitychange', reconnectNow);
+}
+
 export function disconnectSocket() {
   socket?.removeAllListeners();
   socket?.disconnect();

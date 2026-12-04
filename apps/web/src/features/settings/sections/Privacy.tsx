@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Ban, Clock, Eye, Image as ImageIcon, Info, Lock, PhoneOff, CircleDashed, Users, CheckCheck, ShieldCheck, Sparkles, UserPlus } from 'lucide-react';
-import { api, errorText } from '../../../lib/api';
+import { api, ApiError, cachedGet, errorText } from '../../../lib/api';
 import { blockUser } from '../../../lib/chatActions';
 import { disappearingLabel, listTime, profileName } from '../../../lib/format';
 import { toast, useApp, useChats } from '../../../lib/store';
 import type { Me, PublicProfile } from '../../../lib/types';
-import { Avatar, Modal, SettingRow, Spinner, Toggle } from '../../../components/ui';
+import { Avatar, Modal, SettingRow, SkeletonList, Spinner, Toggle } from '../../../components/ui';
 import { PeoplePicker } from '../../chats/NewChat';
 import { Note, RadioList, savePrivacy } from './common';
 
@@ -138,15 +138,15 @@ function DisappearingEditor({ onClose }: { onClose: () => void }) {
 }
 
 function BlockedModal({ onClose }: { onClose: () => void }) {
-  const [list, setList] = useState<{ userId: string; blockedAt: string; profile?: PublicProfile }[] | null>(null);
+  const [list, setList] = useState<{ userId: string; blockedAt: string; profile?: PublicProfile }[] | null>(() => cachedGet('/blocks') ?? null);
   const [adding, setAdding] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
   const load = useCallback(() => {
-    api('/blocks')
+    api('/blocks', { cache: true })
       .then(setList)
       .catch((e) => {
-        toast(errorText(e), 'error');
-        setList([]);
+        if (!(e instanceof ApiError && e.status === 0)) toast(errorText(e), 'error');
+        setList((l) => l ?? []);
       });
   }, []);
   useEffect(load, [load]);
@@ -183,7 +183,7 @@ function BlockedModal({ onClose }: { onClose: () => void }) {
           <div className="name">Hinzufügen</div>
         </div>
       </button>
-      {!list && <Spinner />}
+      {!list && <SkeletonList rows={2} />}
       {list && !list.length && <p className="muted small">Keine blockierten Kontakte.</p>}
       {list?.map((b) => (
         <div key={b.userId} className="list-item">
@@ -206,14 +206,14 @@ export default function PrivacySection() {
   const me = useApp((s) => s.me);
   const nav = useNavigate();
   const [edit, setEdit] = useState<null | 'lastSeen' | 'profilePhoto' | 'about' | 'groupsAdd' | 'status' | 'disappearing' | 'blocked'>(null);
-  const [blockedCount, setBlockedCount] = useState<number | null>(null);
+  const [blockedCount, setBlockedCount] = useState<number | null>(() => cachedGet<unknown[]>('/blocks')?.length ?? null);
   useEffect(() => {
     if (edit === null)
-      api<unknown[]>('/blocks')
+      api<unknown[]>('/blocks', { cache: true })
         .then((l) => setBlockedCount(l.length))
         .catch(() => {});
   }, [edit]);
-  if (!me) return <Spinner />;
+  if (!me) return null;
   const p = me.privacy;
 
   return (

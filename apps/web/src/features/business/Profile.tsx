@@ -3,11 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, BadgeCheck, Clock, Copy, LocateFixed, MapPin, Plus, Trash2, X } from 'lucide-react';
 import { api, errorText } from '../../lib/api';
 import { fmtDate } from '../../lib/format';
-import { toast } from '../../lib/store';
+import { toast, useApp } from '../../lib/store';
 import { Spinner, Toggle, confirmDialog } from '../../components/ui';
 import { Card, LoadError, Loading, useLoad } from '../admin/common';
 import { useBiz } from './BusinessApp';
-import { CATEGORIES, DAYS, hasHours, slotsText, type BusinessProfile, type DayKey, type Hours, type Slot } from './types';
+import { CATEGORIES, DAYS, hasHours, slotsText, type Billing, type BusinessProfile, type DayKey, type Hours, type Slot } from './types';
+import { AddressFields, LEGAL_FORMS, TaxFields, billingErrors, emptyBilling } from './Setup';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -64,8 +65,10 @@ export default function ProfilePage() {
     email: p.email?.trim() && !EMAIL_RE.test(p.email.trim()) ? 'Bitte eine gültige E-Mail-Adresse eingeben.' : null,
     hours: DAYS.map(([k]) => dayError(p.hours[k])).find(Boolean) ?? null,
   };
-  const invalid = Object.values(errors).some(Boolean);
+  const billingErr = p.billing ? billingErrors(p.billing) : {};
+  const invalid = Object.values(errors).some(Boolean) || Object.keys(billingErr).length > 0;
   const dirty = JSON.stringify(p) !== JSON.stringify(profile);
+  const setBilling = (patch: Partial<Billing>) => setP((x) => (x?.billing ? { ...x, billing: { ...x.billing, ...patch } } : x));
 
   const save = async () => {
     setBusy(true);
@@ -193,6 +196,24 @@ export default function ProfilePage() {
           {busy && <Spinner size={16} />} Speichern
         </button>
       </div>
+
+      <Card title="Rechnungsdaten und Steuern">
+        {p.billing ? (
+          <>
+            <TaxFields b={p.billing} set={setBilling} errors={billingErr} legalForms={LEGAL_FORMS} />
+            <AddressFields b={p.billing} set={setBilling} errors={billingErr} />
+          </>
+        ) : (
+          <>
+            <p className="small muted" style={{ marginTop: 0 }}>
+              Für Rechnungen und das Impressum: Name laut Gewerbeanmeldung, Anschrift und Steuernummer oder USt-IdNr.
+            </p>
+            <button className="btn secondary small" onClick={() => set({ billing: emptyBilling(useApp.getState().me?.displayName ?? '') })}>
+              Angaben hinzufügen
+            </button>
+          </>
+        )}
+      </Card>
 
       <Card title="Business-Modus beenden">
         <p className="small muted" style={{ marginTop: 0 }}>

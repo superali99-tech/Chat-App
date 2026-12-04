@@ -29,3 +29,17 @@ export function guessCountry(): string {
 export function flag(iso: string) {
   return iso.replace(/./g, (c) => String.fromCodePoint(127397 + c.charCodeAt(0)));
 }
+
+/** Country of a phone number in international format (+49… → DE), for reading national numbers of the address book. */
+export function countryOfPhone(phone: string | null | undefined): string {
+  const digits = (phone ?? '').replace(/[^\d+]/g, '');
+  if (!digits.startsWith('+')) return guessCountry();
+  const preferred: Record<string, string> = { '1': 'US', '7': 'RU', '44': 'GB' };
+  for (let len = 4; len >= 1; len--) {
+    const dial = digits.slice(1, 1 + len);
+    if (preferred[dial]) return preferred[dial];
+    const c = COUNTRIES.find((x) => x.dial === dial);
+    if (c) return c.iso;
+  }
+  return guessCountry();
+}

@@ -12,6 +12,7 @@ import { AccessibilitySection, AiSection, ChatsSection, NotificationsSection, St
 import { BroadcastsSection, ContactsSection, StarredSection } from './sections/Lists';
 import { FamilySection, HelpSection, InboxSection } from './sections/Help';
 import { MyOrders as OrdersSection } from '../business/shop';
+import { PlusSection, SubscriptionsSection } from '../plus/Plus';
 
 const DevicesSection = lazy(() => import('./sections/Devices'));
 const BackupsSection = lazy(() => import('./sections/Backups'));
@@ -35,6 +36,8 @@ const PAGES: Record<string, ComponentType> = {
   family: FamilySection,
   inbox: InboxSection,
   help: HelpSection,
+  subscriptions: SubscriptionsSection,
+  plus: PlusSection,
 };
 
 export default function SettingsPage() {
@@ -42,11 +45,13 @@ export default function SettingsPage() {
   const nav = useNavigate();
   const { section = '' } = useParams();
   const Page = PAGES[section];
-  const title = section === 'profile' ? 'Profil' : SECTIONS.find((s) => s.key === section)?.title ?? 'Einstellungen';
+  const title = section === 'profile' ? 'Profil' : section === 'plus' ? 'Verda Plus' : SECTIONS.find((s) => s.key === section)?.title ?? 'Einstellungen';
+  // Verda Plus opens from many places (stickers, colours, Abos): back returns there
+  const back = () => (section === 'plus' && (window.history.state?.idx ?? 0) > 0 ? nav(-1) : nav('/settings'));
   return (
     <div className="settings-main">
       <div className="pane-header">
-        <button className="icon-btn back-btn" onClick={() => nav('/settings')} aria-label="Zurück">
+        <button className="icon-btn back-btn" onClick={back} aria-label="Zurück">
           <ArrowLeft size={20} />
         </button>
         <h2>{t(title)}</h2>
@@ -55,7 +60,7 @@ export default function SettingsPage() {
         <Suspense
           fallback={
             <div className="center" style={{ padding: 40 }}>
-              <Spinner />
+              <Spinner late />
             </div>
           }
         >

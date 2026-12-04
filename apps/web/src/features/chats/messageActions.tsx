@@ -19,7 +19,7 @@ import {
   Trash2,
   Check,
 } from 'lucide-react';
-import { Avatar, Modal, Spinner, choiceDialog, type MenuItem } from '../../components/ui';
+import { Avatar, Modal, Spinner, choiceDialog, type MenuItem, SkeletonList } from '../../components/ui';
 import { api, errorText } from '../../lib/api';
 import {
   EDIT_WINDOW_MS,
@@ -233,7 +233,7 @@ export function MessageInfoModal({ m, onClose }: { m: LocalMessage; onClose: () 
         <div className="q-text" style={{ whiteSpace: 'normal' }}>{previewText(m)}</div>
       </div>
       {err && <p className="muted small">{err}</p>}
-      {!info && !err && <Spinner />}
+      {!info && !err && <SkeletonList rows={2} />}
       {info && (
         <>
           <p className="tiny muted">Gesendet: {new Date(info.sentAt).toLocaleString()}</p>

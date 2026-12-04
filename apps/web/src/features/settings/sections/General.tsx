@@ -7,6 +7,7 @@ import {
   Contrast,
   FileText,
   Globe,
+  LayoutGrid,
   HardDrive,
   Image as ImageIcon,
   Keyboard,
@@ -18,6 +19,7 @@ import {
   PhoneCall,
   Play,
   ShieldCheck,
+  SmilePlus,
   Smartphone,
   Sparkles,
   Trash2,
@@ -29,17 +31,20 @@ import {
   Zap,
 } from 'lucide-react';
 import { api, errorText } from '../../../lib/api';
-import { AI_NOTICE, aiStatus, setAiConsent, type AiStatus } from '../../../lib/ai';
+import { AI_NOTICE, aiStatus, setAiConsent, type AiStatus, lastAiStatus } from '../../../lib/ai';
 import { setChatState } from '../../../lib/chatActions';
 import { clearMediaForChat, storageUsage } from '../../../lib/db';
 import { chatTitle, fileSize } from '../../../lib/format';
 import { defaultNotificationSettings, notificationSettings, type NotificationSettings } from '../../../lib/notify';
 import { disablePush, enablePush, pushSupported, type PushResult } from '../../../lib/push';
-import { playMessageTone, type ToneName } from '../../../lib/sound';
+import { PREMIUM_TONES, playMessageTone, type ToneName } from '../../../lib/sound';
+import { ACCENTS, openPlusUpsell, useAccent, usePlus, useQuickReactions } from '../../../lib/plus';
+import { isNativeApp } from '../../../lib/config';
+import { AccentModal, PlusCrown, ReactionsModal } from '../../plus/Plus';
 import { toast, useApp, useChats, useUi } from '../../../lib/store';
 import { emit } from '../../../lib/bus';
 import { LANGUAGES } from '../../../i18n';
-import { Modal, SettingRow, Spinner, Toggle, confirmDialog } from '../../../components/ui';
+import { Modal, SettingRow, Spinner, Toggle, confirmDialog, SkeletonList } from '../../../components/ui';
 import { WallpaperPicker } from '../../chats/ChatInfo';
 import { Note, RadioList, saveSettings } from './common';
 
@@ -48,7 +53,7 @@ import { Note, RadioList, saveSettings } from './common';
 export function AiSection() {
   const nav = useNavigate();
   const me = useApp((s) => s.me);
-  const [s, setS] = useState<AiStatus | null>(null);
+  const [s, setS] = useState<AiStatus | null>(lastAiStatus);
   const [notice, setNotice] = useState(false);
   const load = useCallback(() => {
     aiStatus(true)
@@ -70,7 +75,7 @@ export function AiSection() {
     toast('KI-Verlauf gelöscht', 'success');
   };
 
-  if (!s) return <Spinner />;
+  if (!s) return <SkeletonList rows={3} />;
   return (
     <div className="settings-page">
       {!s.available && (
@@ -134,7 +139,11 @@ export function ChatsSection() {
   const ui = useUi();
   const [wp, setWp] = useState(false);
   const [lang, setLang] = useState(false);
+  const [plusModal, setPlusModal] = useState<null | 'accent' | 'reactions'>(null);
   const chats = useChats((s) => s.chats);
+  const plus = usePlus();
+  const accent = useAccent();
+  const reactions = useQuickReactions();
 
   const archiveAll = async () => {
     const list = Object.values(chats).filter((c) => !c.me.archived && !c.me.locked);
@@ -150,7 +159,7 @@ export function ChatsSection() {
       .catch(() => {});
   };
 
-  if (!me) return <Spinner />;
+  if (!me) return null;
   return (
     <div className="settings-page">
       <div className="settings-group">
@@ -176,12 +185,48 @@ export function ChatsSection() {
             </div>
           </span>
         </div>
+        {plus.offered && (
+          <SettingRow
+            icon={<Palette size={20} />}
+            title={
+              <span className="row" style={{ gap: 6 }}>
+                App-Farbe {!plus.active && <PlusCrown size={13} />}
+              </span>
+            }
+            sub={ACCENTS.find((a) => a.id === accent)?.name}
+            onClick={() => setPlusModal('accent')}
+          />
+        )}
         <SettingRow icon={<Wallpaper size={20} />} title="Standard-Chathintergrund" sub={me.settings?.wallpaper ? 'Eigene Auswahl' : 'Standard'} onClick={() => setWp(true)} />
         <SettingRow icon={<Globe size={20} />} title="App-Sprache" sub={LANGUAGES.find((l) => l.code === ui.lang)?.name} onClick={() => setLang(true)} />
+        {isNativeApp() && (
+          <SettingRow
+            icon={<LayoutGrid size={20} />}
+            title="Widget für den Startbildschirm"
+            sub="Neue Nachrichten und Anrufe auf einen Blick"
+            onClick={async () => {
+              const { pinWidget } = await import('../../../lib/widget');
+              if ((await pinWidget()) === 'requested') toast('Bestätige jetzt „Hinzufügen“ – das Widget erscheint auf deinem Startbildschirm.');
+              else toast('Halte eine freie Stelle auf dem Startbildschirm gedrückt, tippe auf „Widgets“ und wähle „Verda“.');
+            }}
+          />
+        )}
       </div>
 
       <div className="settings-group">
         <div className="section-title">Chateinstellungen</div>
+        {plus.offered && (
+          <SettingRow
+            icon={<SmilePlus size={20} />}
+            title={
+              <span className="row" style={{ gap: 6 }}>
+                Schnellreaktionen {!plus.active && <PlusCrown size={13} />}
+              </span>
+            }
+            sub={reactions.join(' ')}
+            onClick={() => (plus.active ? setPlusModal('reactions') : openPlusUpsell('reactions'))}
+          />
+        )}
         <SettingRow icon={<Keyboard size={20} />} title="Eingabetaste sendet" sub="Mit der Eingabetaste senden, Umschalt+Eingabe für neue Zeile" right={<Toggle on={ui.enterToSend} onChange={(v) => ui.set({ enterToSend: v })} label="Eingabetaste sendet" />} />
         <SettingRow
           icon={<Link2 size={20} />}
@@ -213,6 +258,8 @@ export function ChatsSection() {
           <WallpaperPicker value={me.settings?.wallpaper ?? null} onChange={(v) => void saveSettings({ wallpaper: v })} />
         </Modal>
       )}
+      {plusModal === 'accent' && <AccentModal onClose={() => setPlusModal(null)} />}
+      {plusModal === 'reactions' && <ReactionsModal onClose={() => setPlusModal(null)} />}
       {lang && (
         <Modal title="App-Sprache" onClose={() => setLang(false)}>
           <RadioList name="lang" value={ui.lang} options={LANGUAGES.map((l) => ({ value: l.code, label: l.name }))} onChange={(v) => void setLanguage(v as 'de' | 'en')} />
@@ -225,11 +272,58 @@ export function ChatsSection() {
 
 /* ───────────── Benachrichtigungen ───────────── */
 
+/** Android app: the system's notification permission and a test. */
+function AppNotificationsGroup() {
+  const [perm, setPerm] = useState<'granted' | 'denied' | 'prompt' | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void import('../../../lib/native').then((n) => n.notificationPermission()).then(setPerm);
+  }, []);
+  const allow = async () => {
+    setBusy(true);
+    const p = await (await import('../../../lib/native')).requestNotificationPermission();
+    setBusy(false);
+    setPerm(p);
+    if (p === 'granted') toast('Benachrichtigungen sind aktiviert', 'success');
+  };
+  const test = async () => {
+    const { showSystemNotice } = await import('../../../lib/systemNotice');
+    await showSystemNotice({ title: 'Verda', body: 'So sehen Benachrichtigungen von Verda aus.', tag: 'test', url: '/settings/notifications', channel: 'messages' });
+    toast('Test-Benachrichtigung gesendet');
+  };
+  return (
+    <div className="settings-group">
+      <div className="section-title">Benachrichtigungen (dieses Gerät)</div>
+      <SettingRow
+        icon={<BellRing size={20} />}
+        title="Benachrichtigungen erlauben"
+        sub={perm === 'granted' ? 'Aktiv – für Nachrichten und Anrufe' : perm === 'denied' ? 'Blockiert – in den Android-Einstellungen erlauben' : 'Nicht erlaubt'}
+        right={
+          perm === 'granted' ? (
+            <span className="tag brand">Aktiv</span>
+          ) : perm === 'prompt' ? (
+            <button className="btn small" disabled={busy} onClick={() => void allow()}>
+              {busy ? <Spinner size={14} /> : 'Erlauben'}
+            </button>
+          ) : undefined
+        }
+      />
+      {perm === 'granted' && <SettingRow icon={<Bell size={20} />} title="Test-Benachrichtigung anzeigen" onClick={() => void test()} />}
+      {perm === 'denied' && <Note>Android fragt nicht noch einmal. Öffne Einstellungen → Apps → Verda → Benachrichtigungen und schalte sie dort ein.</Note>}
+      <Note>Verda meldet neue Nachrichten und Anrufe, solange die App im Hintergrund läuft. Hat Android die App beendet, siehst du neue Nachrichten beim nächsten Öffnen.</Note>
+    </div>
+  );
+}
+
 const TONES: { value: ToneName; label: string }[] = [
   { value: 'verda', label: 'Verda' },
   { value: 'chime', label: 'Glocke' },
   { value: 'pop', label: 'Pop' },
   { value: 'soft', label: 'Sanft' },
+  { value: 'crystal', label: 'Kristall' },
+  { value: 'aurora', label: 'Aurora' },
+  { value: 'harp', label: 'Harfe' },
+  { value: 'bubble', label: 'Blubb' },
   { value: 'none', label: 'Kein Ton' },
 ];
 
@@ -243,6 +337,8 @@ export function NotificationsSection() {
   const set = (patch: Partial<NotificationSettings>) => void saveSettings({ notifications: { ...n, ...patch } });
   const native = !!(window as any).verdaNative?.registerPush;
   const pushConfigured = native || !!config?.vapidPublicKey;
+  const plus = usePlus();
+  const app = isNativeApp();
 
   const enable = async () => {
     setBusy(true);
@@ -264,9 +360,12 @@ export function NotificationsSection() {
       .catch((e) => toast(errorText(e), 'error'));
   };
 
-  if (!me) return <Spinner />;
+  if (!me) return null;
   return (
     <div className="settings-page">
+      {app ? (
+        <AppNotificationsGroup />
+      ) : (
       <div className="settings-group">
         <div className="section-title">Push-Benachrichtigungen (dieses Gerät)</div>
         {!pushConfigured && <Note>Der Server hat keine Push-Zugangsdaten konfiguriert (VAPID-Schlüssel bzw. FCM/APNs). Benachrichtigungen erscheinen nur, solange Verda geöffnet ist.</Note>}
@@ -292,6 +391,7 @@ export function NotificationsSection() {
         )}
         {perm === 'granted' && <SettingRow icon={<Bell size={20} />} title="Test-Benachrichtigung senden" onClick={() => void test()} />}
       </div>
+      )}
 
       <div className="settings-group">
         <div className="section-title">Nachrichten</div>
@@ -318,12 +418,27 @@ export function NotificationsSection() {
           <RadioList
             name="tone"
             value={n[tonePick]}
-            options={TONES}
+            options={TONES.filter((t) => plus.offered || !PREMIUM_TONES.includes(t.value)).map((t) => ({
+              value: t.value,
+              label: PREMIUM_TONES.includes(t.value) ? (
+                <span className="row" style={{ gap: 6 }}>
+                  {t.label} <PlusCrown size={13} />
+                </span>
+              ) : (
+                t.label
+              ),
+            }))}
             onChange={(v) => {
-              set({ [tonePick]: v } as Partial<NotificationSettings>);
               playMessageTone(v);
+              if (PREMIUM_TONES.includes(v) && !plus.active) {
+                setTonePick(null);
+                openPlusUpsell('tones');
+                return;
+              }
+              set({ [tonePick]: v } as Partial<NotificationSettings>);
             }}
           />
+          {plus.offered && !plus.active && <Note>Töne mit Krone gehören zu Verda Plus – tippe darauf, um sie anzuhören.</Note>}
         </Modal>
       )}
     </div>
@@ -365,7 +480,7 @@ export function StorageSection() {
   };
   const total = usage?.reduce((a, b) => a + b.bytes, 0) ?? 0;
 
-  if (!me) return <Spinner />;
+  if (!me) return null;
   return (
     <div className="settings-page">
       <div className="settings-group">
@@ -404,7 +519,7 @@ export function StorageSection() {
           </div>
         ) : null}
         {persisted === false && <SettingRow icon={<ShieldCheck size={20} />} title="Speicher dauerhaft machen" sub="Verhindert, dass der Browser Chats und Schlüssel bei Speicherknappheit löscht" onClick={() => void persist()} />}
-        {!usage && <Spinner />}
+        {!usage && <SkeletonList rows={2} />}
         {usage && !usage.length && <Note>Keine heruntergeladenen Medien auf diesem Gerät.</Note>}
         {usage?.map((u) => (
           <SettingRow

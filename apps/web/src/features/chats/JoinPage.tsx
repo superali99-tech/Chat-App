@@ -98,7 +98,7 @@ export default function JoinPage({ kind }: { kind: Kind }) {
 
   return (
     <div className="welcome" style={{ justifyContent: 'center' }}>
-      {!p && !error && <Spinner />}
+      {!p && !error && <Spinner late />}
       {error && (
         <div className="col" style={{ alignItems: 'center' }}>
           <Link2 size={44} />

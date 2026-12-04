@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, Fingerprint, KeyRound, Mail, Phone, Plus, Trash2, UserX } from 'lucide-react';
-import { api, errorText } from '../../../lib/api';
+import { api, cachedGet, errorText } from '../../../lib/api';
 import { logout, refreshMe } from '../../../lib/session';
 import { toast, useApp } from '../../../lib/store';
 import { COUNTRIES, flag, guessCountry } from '../../../lib/countries';
 import { createPasskey, passkeysSupported } from '../../../lib/webauthn';
 import { listTime } from '../../../lib/format';
-import { Modal, SettingRow, Spinner, Toggle, confirmDialog, promptDialog } from '../../../components/ui';
+import { Modal, SettingRow, Spinner, Toggle, confirmDialog, promptDialog, SkeletonList } from '../../../components/ui';
 import { OtpInput } from '../../auth/AuthFlow';
 import { Note } from './common';
 
@@ -260,13 +260,13 @@ export default function AccountSection() {
   const [twoStep, setTwoStep] = useState<null | 'enable' | 'change'>(null);
   const [changeNumber, setChangeNumber] = useState(() => location.hash === '#phone');
   const [del, setDel] = useState(false);
-  const [passkeys, setPasskeys] = useState<Passkey[] | null>(null);
+  const [passkeys, setPasskeys] = useState<Passkey[] | null>(() => cachedGet('/me/passkeys') ?? null);
   const [exporting, setExporting] = useState(false);
 
   const loadPasskeys = useCallback(() => {
-    api<Passkey[]>('/me/passkeys')
+    api<Passkey[]>('/me/passkeys', { cache: true })
       .then(setPasskeys)
-      .catch(() => setPasskeys([]));
+      .catch(() => setPasskeys((l) => l ?? []));
   }, []);
   useEffect(loadPasskeys, [loadPasskeys]);
 
@@ -321,7 +321,7 @@ export default function AccountSection() {
     }
   };
 
-  if (!me) return <Spinner />;
+  if (!me) return null;
   return (
     <div className="settings-page">
       <div className="settings-group">
@@ -339,7 +339,7 @@ export default function AccountSection() {
 
       <div className="settings-group">
         <div className="section-title">Passkeys</div>
-        {passkeys === null && <Spinner />}
+        {passkeys === null && <SkeletonList rows={1} />}
         {passkeys?.map((p) => (
           <SettingRow
             key={p.id}

@@ -146,7 +146,7 @@ export const PERMISSIONS: Record<string, string[]> = {
   moderator: ['tickets', 'stats.view', 'users.view', 'reports', 'channels.moderate', 'users.ban', 'verification'],
   admin: [
     'tickets', 'stats.view', 'users.view', 'reports', 'channels.moderate', 'users.ban', 'verification',
-    'announcements', 'push.broadcast', 'flags', 'maintenance', 'audit.view', 'security.view', 'domains',
+    'announcements', 'push.broadcast', 'flags', 'maintenance', 'audit.view', 'security.view', 'domains', 'plus', 'billing',
   ],
   superadmin: ['*'],
 };

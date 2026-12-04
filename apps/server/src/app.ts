@@ -28,6 +28,8 @@ import adminRoutes from './modules/admin.js';
 import supportRoutes from './modules/support.js';
 import utilRoutes from './modules/util.js';
 import backupRoutes from './modules/backups.js';
+import plusRoutes from './modules/plus.js';
+import { latestAppRelease } from './lib/appRelease.js';
 import { flagsFor } from './lib/features.js';
 
 export async function buildApp() {
@@ -92,6 +94,14 @@ export async function buildApp() {
       appName: config.appName,
       version: config.version,
       latestVersion: latest?.version ?? config.version,
+      /** the newest Android app (from APP_UPDATE_MANIFEST_URL), for "Neue Version herunterladen" */
+      appRelease: await latestAppRelease(),
+      plus: {
+        enabled: config.plus.enabled,
+        price: config.plus.priceLabel,
+        trialDays: config.plus.trialDays,
+        payments: !!config.stripe.secretKey && !!config.plus.stripePriceId,
+      },
       publicUrl: config.publicUrl,
       maintenance: await maintenanceState(),
       features: flags,
@@ -132,6 +142,7 @@ export async function buildApp() {
   await app.register(supportRoutes);
   await app.register(utilRoutes);
   await app.register(backupRoutes);
+  await app.register(plusRoutes);
 
   return app;
 }

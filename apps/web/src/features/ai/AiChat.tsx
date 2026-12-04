@@ -1,13 +1,13 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Copy, Forward, Globe, ImagePlus, Pencil, Send, Sparkles, Square, Trash2, User, X, EllipsisVertical } from 'lucide-react';
-import { accessToken, api, baseFor, errorText } from '../../lib/api';
+import { accessToken, api, baseFor, errorText, cachedGet } from '../../lib/api';
 import { ensureAiConsent } from '../../lib/ai';
 import { emit } from '../../lib/bus';
 import { toast, useChats } from '../../lib/store';
 import { sendContent } from '../../lib/messaging';
 import { chatTitle } from '../../lib/format';
-import { Avatar, Menu, Modal, Spinner, confirmDialog, promptDialog, useMenu } from '../../components/ui';
+import { Avatar, Menu, Modal, confirmDialog, promptDialog, useMenu, SkeletonList } from '../../components/ui';
 import { openLink } from '../chats/MessageBubble';
 
 interface AiMessage {
@@ -256,10 +256,16 @@ export default function AiChat() {
   const scrollDown = (smooth = false) => requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }));
 
   useEffect(() => {
-    setMessages(null);
+    // the last known conversation at once, then the current one from the server
+    const known = cachedGet<{ title: string; messages: AiMessage[] }>(`/ai/conversations/${convId}`);
+    setMessages(known?.messages ?? null);
+    if (known) {
+      setTitle(known.title);
+      scrollDown();
+    }
     setError('');
     abortRef.current?.abort();
-    api<{ title: string; messages: AiMessage[] }>(`/ai/conversations/${convId}`)
+    api<{ title: string; messages: AiMessage[] }>(`/ai/conversations/${convId}`, { cache: true })
       .then((c) => {
         setTitle(c.title);
         setMessages(c.messages);
@@ -358,7 +364,7 @@ export default function AiChat() {
         </button>
       </div>
       <div className="scroll ai-list" ref={listRef}>
-        {!messages && <Spinner />}
+        {!messages && <SkeletonList rows={3} avatar={false} />}
         {messages && !messages.length && (
           <div className="col" style={{ alignItems: 'center', textAlign: 'center', padding: '40px 20px', gap: 14 }}>
             <Sparkles size={44} color="var(--brand)" />

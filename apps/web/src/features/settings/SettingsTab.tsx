@@ -6,6 +6,7 @@ import {
   Briefcase,
   CloudUpload,
   Contact,
+  Crown,
   HardDrive,
   HelpCircle,
   Inbox,
@@ -32,6 +33,9 @@ import { APP_VERSION } from '../../lib/config';
 import { Avatar, confirmDialog } from '../../components/ui';
 import { useT } from '../../i18n';
 import { MyQrModal } from './sections/Profile';
+import { PlusCrown, PlusPromo } from '../plus/Plus';
+import { UpdateCard } from '../../components/UpdateCard';
+import { usePlus } from '../../lib/plus';
 
 const STAFF = ['support', 'moderator', 'admin', 'superadmin'];
 
@@ -46,6 +50,7 @@ export const SECTIONS: { key: string; title: string; sub: string; icon: ReactNod
   { key: 'backups', title: 'Chat-Backup', sub: 'Verschlüsselte Sicherung und Wiederherstellung', icon: <CloudUpload size={21} />, words: 'backup sicherung wiederherstellen' },
   { key: 'devices', title: 'Verknüpfte Geräte', sub: 'Computer, Tablet und Browser verbinden', icon: <Laptop size={21} />, words: 'gerät qr verknüpfen abmelden' },
   { key: 'accessibility', title: 'Bedienungshilfen', sub: 'Schriftgröße, Kontrast, Animationen', icon: <Accessibility size={21} />, words: 'schrift kontrast animation barrierefrei' },
+  { key: 'subscriptions', title: 'Abos', sub: 'Verda Plus – Premium-Vorteile ansehen', icon: <Crown size={21} />, words: 'plus premium abo abonnement sticker farben krone' },
   { key: 'orders', title: 'Meine Bestellungen', sub: 'Bestellungen bei Unternehmen', icon: <ShoppingBag size={21} />, words: 'bestellung kauf einkauf warenkorb business' },
   { key: 'starred', title: 'Markierte Nachrichten', sub: 'Alle markierten Nachrichten', icon: <Star size={21} />, words: 'stern favoriten' },
   { key: 'broadcasts', title: 'Broadcast-Listen', sub: 'Eine Nachricht an mehrere Kontakte', icon: <Megaphone size={21} />, words: 'broadcast verteiler' },
@@ -68,6 +73,7 @@ const TINT: Record<string, string> = {
   devices: '#0d9488',
   accessibility: '#8b5cf6',
   orders: '#ea580c',
+  subscriptions: '#d97706',
   starred: '#ca8a04',
   broadcasts: '#ec4899',
   contacts: '#0891b2',
@@ -83,7 +89,7 @@ const tile = (key: string) => ({ '--tile': TINT[key] ?? 'var(--brand)', '--tile-
 const GROUPS = [
   ['account', 'privacy', 'security', 'ai'],
   ['chats', 'notifications', 'storage', 'backups', 'devices', 'accessibility'],
-  ['orders', 'starred', 'broadcasts', 'contacts', 'family'],
+  ['subscriptions', 'orders', 'starred', 'broadcasts', 'contacts', 'family'],
   ['inbox', 'help'],
 ];
 const SECTION_GROUPS = GROUPS.map((_, i) =>
@@ -103,6 +109,7 @@ export default function SettingsTab() {
   const [qr, setQr] = useState(false);
   const active = loc.pathname.startsWith('/admin') ? 'admin' : loc.pathname.startsWith('/business') ? 'business' : (loc.pathname.split('/')[2] ?? '');
   const accounts = listAccounts();
+  const plus = usePlus();
 
   const list = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -131,7 +138,10 @@ export default function SettingsTab() {
             <div className={`setting profile-card${active === 'profile' ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => nav('/settings/profile')} onKeyDown={(e) => e.key === 'Enter' && nav('/settings/profile')}>
               <Avatar name={me?.displayName ?? '?'} url={me?.avatarThumbUrl ?? me?.avatarUrl} id={me?.id} size={62} />
               <span className="txt">
-                <div style={{ fontSize: 18, fontWeight: 600 }}>{me?.displayName}</div>
+                <div style={{ fontSize: 18, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <span className="ellipsis">{me?.displayName}</span>
+                  {plus.active && <PlusCrown size={15} />}
+                </div>
                 <div className="sub ellipsis">{me?.about || 'Info hinzufügen'}</div>
                 {me?.username && <div className="sub">@{me.username}</div>}
               </span>
@@ -150,9 +160,16 @@ export default function SettingsTab() {
           </div>
         )}
 
+        {!q && (
+          <>
+            <UpdateCard place="settings" />
+            <PlusPromo />
+          </>
+        )}
+
         {(q ? [list] : SECTION_GROUPS).map((sections, i) => (
           <div key={i} className="settings-group">
-            {sections.map((s) => (
+            {sections.filter((s) => s.key !== 'subscriptions' || plus.offered).map((s) => (
               <button key={s.key} className={`setting${active === s.key ? ' active' : ''}`} onClick={() => nav(`/settings/${s.key}`)}>
                 <span className="ic" style={tile(s.key)}>
                   {s.icon}

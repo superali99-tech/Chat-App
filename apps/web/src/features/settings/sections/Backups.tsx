@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloudDownload, CloudUpload, Download, FileUp, KeyRound, Repeat, Trash2 } from 'lucide-react';
 import { generateRecoveryKey } from '@verda/crypto';
-import { api, errorText } from '../../../lib/api';
+import { api, errorText, cachedGet } from '../../../lib/api';
 import {
   createBackup,
   exportBackupFile,
@@ -16,7 +16,7 @@ import {
 import { fileSize, listTime } from '../../../lib/format';
 import { saveBlob } from '../../../lib/media';
 import { toast, useApp } from '../../../lib/store';
-import { Modal, SettingRow, Spinner, Toggle, confirmDialog } from '../../../components/ui';
+import { Modal, SettingRow, Spinner, Toggle, confirmDialog, SkeletonList } from '../../../components/ui';
 import { Note, RadioList } from './common';
 
 type Method = BackupInfo['hint'];
@@ -237,7 +237,7 @@ function ExportModal({ onClose }: { onClose: () => void }) {
 
 export default function BackupsSection() {
   const config = useApp((s) => s.config);
-  const [info, setInfo] = useState<BackupInfo | null | undefined>(undefined);
+  const [info, setInfo] = useState<BackupInfo | null | undefined>(() => cachedGet<BackupInfo | null>('/backups'));
   const [auto, setAutoState] = useState<AutoBackupConfig | null>(null);
   const [modal, setModal] = useState<null | 'create' | 'restore' | 'export'>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -245,9 +245,9 @@ export default function BackupsSection() {
   const enabled = config?.features?.backups !== false;
 
   const load = useCallback(() => {
-    api<BackupInfo | null>('/backups')
+    api<BackupInfo | null>('/backups', { cache: true })
       .then(setInfo)
-      .catch(() => setInfo(null));
+      .catch(() => setInfo((i) => (i === undefined ? null : i)));
     void getAutoBackup().then(setAutoState);
   }, []);
   useEffect(load, [load]);
@@ -274,7 +274,7 @@ export default function BackupsSection() {
       <div className="settings-group">
         <div className="section-title">Letztes Backup</div>
         {info === undefined ? (
-          <Spinner />
+          <SkeletonList rows={1} avatar={false} />
         ) : info ? (
           <SettingRow icon={<KeyRound size={20} />} title={`${listTime(info.createdAt)} · ${fileSize(info.size)}`} sub={info.hint === 'recovery_key' ? 'Geschützt mit Wiederherstellungsschlüssel' : 'Geschützt mit Passwort'} />
         ) : (

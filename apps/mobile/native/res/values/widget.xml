@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#FFFFFFFF</color>
+    <color name="widget_text">#FF0B1411</color>
+    <color name="widget_text_2">#FF56665F</color>
+    <color name="widget_text_3">#FF84948D</color>
+    <color name="widget_brand">#FF0F8F5F</color>
+    <color name="widget_tab_off">#FFEDF2EF</color>
+    <color name="widget_missed">#FFDC2626</color>
+    <color name="widget_ripple">#1F0B1411</color>
+    <string name="widget_name">Verda: Chats und Anrufe</string>
+    <string name="widget_description">Wer dir zuletzt geschrieben hat, und deine letzten Anrufe.</string>
+    <string name="widget_tab_chats">Chats</string>
+    <string name="widget_tab_calls">Anrufe</string>
+    <string name="widget_empty">Deine neuesten Chats erscheinen hier.</string>
+</resources>

@@ -9,11 +9,14 @@ import Shell from './components/Shell';
 import { AppLock, useAppLock } from './features/settings/AppLock';
 import { unlockAudio } from './lib/sound';
 import { isNativeApp } from './lib/config';
+import { applyAccent, restoreAccent, useAccent } from './lib/plus';
 
 const GuestCall = lazy(() => import('./features/calls/GuestCall'));
 const ResetPin = lazy(() => import('./features/auth/ResetPin'));
 
 let booted = false;
+// the app colour of Verda Plus, before the account has loaded
+restoreAccent();
 
 function useThemeEffect() {
   const theme = useUi((s) => s.theme);
@@ -33,6 +36,12 @@ function useThemeEffect() {
   useEffect(() => {
     document.documentElement.style.setProperty('--scale', String(fontScale));
   }, [fontScale]);
+  // Verda Plus app colour: follows the account once it has loaded (and goes back to green when Plus ends)
+  const accent = useAccent();
+  const meLoaded = useApp((s) => !!s.me);
+  useEffect(() => {
+    if (meLoaded) applyAccent(accent);
+  }, [accent, meLoaded]);
   const contrast = useUi((s) => s.contrast);
   const reduceMotion = useUi((s) => s.reduceMotion);
   const lang = useUi((s) => s.lang);

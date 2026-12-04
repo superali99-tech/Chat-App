@@ -152,6 +152,7 @@ export const en: Record<string, string> = {
   'Keine Chats': 'No chats',
   'Starte einen Chat': 'Start a chat',
   'Keine Verbindung': 'No connection',
+  'Kein Internet': 'No internet',
   'Synchronisiere …': 'Syncing …',
   'Nicht konfiguriert': 'Not configured',
 };

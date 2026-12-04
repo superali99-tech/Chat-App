@@ -1,8 +1,11 @@
 import type { LocalMessage } from './types';
 import { toast, useApp, useChats } from './store';
-import { playMessageTone, type ToneName } from './sound';
+import { PREMIUM_TONES, playMessageTone, type ToneName } from './sound';
+import { hasPlus } from './plus';
 import { previewText, senderName } from './format';
 import { emit } from './bus';
+import { showSystemNotice } from './systemNotice';
+import { isNativeApp } from './config';
 
 export interface NotificationSettings {
   messages: boolean;
@@ -52,8 +55,10 @@ export function notifyIncoming(m: LocalMessage) {
   const visible = document.visibilityState === 'visible' && document.hasFocus();
   const open = useChats.getState().activeChatId === m.chatId;
   if (visible && open) return;
+  // in the background the Android app leaves sound and vibration to the notification channel
+  if (!visible && isNativeApp()) return showSystemNotification(m);
   const custom = chat.me.notifySettings?.tone as ToneName | undefined;
-  if (s.sound) playMessageTone(custom ?? (chat.type === 'group' ? s.groupTone : s.tone));
+  if (s.sound) playMessageTone(withPlus(custom ?? (chat.type === 'group' ? s.groupTone : s.tone)));
   if (s.vibrate && navigator.vibrate) navigator.vibrate(chat.me.notifySettings?.vibrate === false ? 0 : [80, 60, 80]);
   if (visible) {
     emit('inapp-notification', { chatId: m.chatId, messageId: m.id });
@@ -62,20 +67,17 @@ export function notifyIncoming(m: LocalMessage) {
   showSystemNotification(m);
 }
 
-async function showSystemNotification(m: LocalMessage) {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+/** a Verda Plus tone sounds like the default one once Plus has ended */
+function withPlus(t: ToneName): ToneName {
+  return PREMIUM_TONES.includes(t) && !hasPlus() ? 'verda' : t;
+}
+
+function showSystemNotification(m: LocalMessage) {
   const s = notificationSettings();
   const chat = useChats.getState().chats[m.chatId];
   const title = chat?.type === 'group' ? chat.name ?? 'Gruppe' : senderName(m.senderId);
   const body = s.preview ? (chat?.type === 'group' ? `${senderName(m.senderId)}: ${previewText(m)}` : previewText(m)) : 'Neue Nachricht';
-  try {
-    const reg = await navigator.serviceWorker?.getRegistration();
-    const opts: NotificationOptions = { body, tag: m.chatId, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', data: { url: `/chats/${m.chatId}` } };
-    if (reg) await reg.showNotification(title, opts);
-    else new Notification(title, opts);
-  } catch {
-    /* ignore */
-  }
+  void showSystemNotice({ title, body, tag: m.chatId, url: `/chats/${m.chatId}`, channel: 'messages' });
 }
 
 export function updateAppBadge() {
@@ -112,14 +114,6 @@ function isMutedChat(chatId: string) {
   return !!(chat?.me.mutedUntil && Date.parse(chat.me.mutedUntil) > Date.now());
 }
 
-async function systemNotify(title: string, body: string, tag: string, url: string) {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  try {
-    const reg = await navigator.serviceWorker?.getRegistration();
-    const opts: NotificationOptions = { body, tag, icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', data: { url } };
-    if (reg) await reg.showNotification(title, opts);
-    else new Notification(title, opts);
-  } catch {
-    /* ignore */
-  }
+function systemNotify(title: string, body: string, tag: string, url: string) {
+  return showSystemNotice({ title, body, tag, url, channel: 'other' });
 }

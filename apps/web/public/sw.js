@@ -25,8 +25,8 @@ self.addEventListener('fetch', (e) => {
   }
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io')) return;
-  // hashed build assets: cache first
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+  // hashed build assets, icons and sticker packs: cache first
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/stickers/')) {
     e.respondWith(
       caches.match(req).then(
         (hit) =>

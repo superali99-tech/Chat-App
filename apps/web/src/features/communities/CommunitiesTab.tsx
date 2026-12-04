@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Camera, ChevronRight, Megaphone, Plus, Users } from 'lucide-react';
-import { api, errorText, upload } from '../../lib/api';
+import { api, errorText, upload, cachedGet, ApiError } from '../../lib/api';
 import { on } from '../../lib/bus';
 import { listTime } from '../../lib/format';
 import { toast, useChats } from '../../lib/store';
-import { Avatar, EmptyState, Modal, Spinner, Toggle } from '../../components/ui';
+import { Avatar, EmptyState, Modal, Spinner, Toggle, SkeletonList } from '../../components/ui';
 import { useT } from '../../i18n';
 import { useFeature } from '../../lib/features';
 
@@ -138,16 +138,16 @@ export default function CommunitiesTab() {
   const t = useT();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [list, setList] = useState<Community[] | null>(null);
+  const [list, setList] = useState<Community[] | null>(() => cachedGet<Community[]>('/communities') ?? null);
   const [create, setCreate] = useState(false);
   const canCreate = useFeature('communities');
 
   const load = useCallback(async () => {
     try {
-      setList(await api<Community[]>('/communities'));
+      setList(await api<Community[]>('/communities', { cache: true }));
     } catch (e) {
       setList((l) => l ?? []);
-      toast(errorText(e), 'error');
+      if (!(e instanceof ApiError && e.status === 0)) toast(errorText(e), 'error');
     }
   }, []);
   useEffect(() => {
@@ -182,11 +182,7 @@ export default function CommunitiesTab() {
             <div className="preview">Gruppen zu einem Thema bündeln</div>
           </div>
         </button>
-        {!list && (
-          <div className="center" style={{ padding: 30 }}>
-            <Spinner />
-          </div>
-        )}
+        {!list && <SkeletonList rows={3} />}
         {list && !list.length && <EmptyState icon={<Users size={40} />} title="Bleib mit deiner Community in Verbindung" text="Communitys bringen Mitglieder in themenbezogenen Gruppen zusammen und erleichtern Ankündigungen an alle." />}
         {list?.map((c) => (
           <div key={c.id} className="community-block">

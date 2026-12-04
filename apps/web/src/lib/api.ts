@@ -1,6 +1,7 @@
 import { apiBase } from './config';
 import { activeAccountId, getAccount, getTokens, setTokens, tokensFromResponse, type Tokens } from './accounts';
 import { emit } from './bus';
+import { currentDbUser, kv } from './db';
 
 export class ApiError extends Error {
   constructor(
@@ -25,6 +26,8 @@ export interface ApiOptions {
   raw?: boolean;
   /** server to talk to when not authenticated (login on a custom server) */
   base?: string;
+  /** remember the answer of this GET request, so a page can show it at once next time (see cachedGet) */
+  cache?: boolean;
 }
 
 const refreshing = new Map<string, Promise<Tokens | null>>();
@@ -123,7 +126,59 @@ export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise
     if (res.status === 401 && auth) emit('session:expired', { userId, code });
     throw new ApiError(res.status, code, data?.message ?? res.statusText ?? 'Fehler', data);
   }
+  if (opts.cache && auth && userId && !opts.method && !opts.body && !opts.form) remember(userId, cacheKey(path, opts.query), data);
   return data as T;
+}
+
+/* ───────── remembered answers ─────────
+ * Pages show the last answer of their GET requests at once and refresh it in the background, so they don't wait
+ * for the server (a sleeping free host needs up to a minute to wake up). Kept per account in its own database,
+ * which is deleted when the account is logged out. */
+const remembered = new Map<string, Map<string, unknown>>();
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cacheKey(path: string, query?: ApiOptions['query']) {
+  const q = Object.entries(query ?? {})
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .sort(([a], [b]) => a.localeCompare(b));
+  return q.length ? `${path}?${q.map(([k, v]) => `${k}=${v}`).join('&')}` : path;
+}
+
+/** The last answer of a GET request made with `cache: true`, if there is one. */
+export function cachedGet<T>(path: string, query?: ApiOptions['query'], userId = activeAccountId()): T | undefined {
+  return userId ? (remembered.get(userId)?.get(cacheKey(path, query)) as T | undefined) : undefined;
+}
+
+/** Changes a remembered answer after the page changed the data on the server. */
+export function updateCachedGet<T>(path: string, fn: (prev: T | undefined) => T, query?: ApiOptions['query']) {
+  const userId = activeAccountId();
+  if (userId) remember(userId, cacheKey(path, query), fn(cachedGet<T>(path, query, userId)));
+}
+
+function remember(userId: string, key: string, data: unknown) {
+  let m = remembered.get(userId);
+  if (!m) remembered.set(userId, (m = new Map()));
+  m.delete(key);
+  m.set(key, data);
+  while (m.size > 300) m.delete(m.keys().next().value as string);
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    if (currentDbUser() !== userId) return;
+    void kv.set('apiCache', Object.fromEntries(remembered.get(userId) ?? [])).catch(() => {});
+  }, 1500);
+}
+
+/** Loads the remembered answers of an account at the start of its session. */
+export async function loadApiCache(userId: string) {
+  const stored = await kv.get<Record<string, unknown>>('apiCache').catch(() => undefined);
+  const m = new Map<string, unknown>(Object.entries(stored ?? {}));
+  for (const [k, v] of remembered.get(userId) ?? []) m.set(k, v); // answers that arrived meanwhile are newer
+  remembered.set(userId, m);
+}
+
+export function forgetApiCache(userId: string) {
+  remembered.delete(userId);
 }
 
 /** Multipart upload with progress (fetch has no upload progress). */

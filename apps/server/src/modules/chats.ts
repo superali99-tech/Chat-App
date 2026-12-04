@@ -11,6 +11,7 @@ import { toUser } from '../realtime/io.js';
 import { activeDevices } from './keys.js';
 import { activeMemberIds, batchReceipts, deleteForEveryone, membership, messageReceipts, postSystemMessage, requireActiveMember } from './messages.js';
 import { deleteMedia, mediaIdFromUrl, readUpload, storePublicImage } from './media.js';
+import { hasPlus, PIN_LIMIT } from '../lib/plus.js';
 
 const id = z.object({ id: z.string().uuid() });
 
@@ -469,7 +470,10 @@ export default async function chatRoutes(app: FastifyInstance) {
     if (!(await membership(chatId, me))) throw notFound();
     if (body.pinned) {
       const n = await one<{ n: number }>(`SELECT count(*)::int AS n FROM chat_members WHERE user_id=$1 AND pinned_at IS NOT NULL AND chat_id<>$2`, [me, chatId]);
-      if ((n?.n ?? 0) >= 5) throw badRequest('pin_limit', 'Du kannst maximal 5 Chats anheften');
+      const plus = await hasPlus(me);
+      const limit = plus ? PIN_LIMIT.plus : PIN_LIMIT.free;
+      if ((n?.n ?? 0) >= limit)
+        throw badRequest('pin_limit', plus ? `Du kannst maximal ${limit} Chats anheften` : `Du kannst maximal ${limit} Chats anheften – mit Verda Plus bis zu ${PIN_LIMIT.plus}`);
     }
     await q(
       `UPDATE chat_members SET

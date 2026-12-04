@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowDownLeft, ArrowUpRight, Copy, EllipsisVertical, Link2, Phone, PhoneMissed, PhoneCall, Share2, Trash2, Video, Search } from 'lucide-react';
-import { api, errorText } from '../../lib/api';
+import { api, errorText, cachedGet, ApiError } from '../../lib/api';
 import { on } from '../../lib/bus';
 import { chatTitle, duration, listTime, profileName } from '../../lib/format';
 import { toast, useApp, useChats } from '../../lib/store';
 import { handleCallAction, joinExisting, startCall, useCall, type CallInfo } from '../../lib/call';
 import type { PublicProfile } from '../../lib/types';
-import { Avatar, EmptyState, Menu, Modal, QR, Spinner, confirmDialog, useMenu } from '../../components/ui';
+import { Avatar, EmptyState, Menu, Modal, QR, confirmDialog, useMenu, SkeletonList } from '../../components/ui';
 import { PeoplePicker } from '../chats/NewChat';
 import { useT } from '../../i18n';
 import { useFeature } from '../../lib/features';
@@ -113,7 +113,7 @@ export default function CallsTab() {
   const t = useT();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [list, setList] = useState<HistoryEntry[] | null>(null);
+  const [list, setList] = useState<HistoryEntry[] | null>(() => cachedGet<HistoryEntry[]>('/calls') ?? null);
   const [filter, setFilter] = useState<'all' | 'missed'>('all');
   const callLinks = useFeature('call_links');
   const [query, setQuery] = useState('');
@@ -126,12 +126,12 @@ export default function CallsTab() {
 
   const load = useCallback(async () => {
     try {
-      const r = await api<HistoryEntry[]>('/calls');
+      const r = await api<HistoryEntry[]>('/calls', { cache: true });
       useChats.getState().setProfiles(r.flatMap((e) => e.participants));
       setList(r);
     } catch (e) {
       setList((l) => l ?? []);
-      toast(errorText(e), 'error');
+      if (!(e instanceof ApiError && e.status === 0)) toast(errorText(e), 'error');
     }
   }, []);
 
@@ -243,11 +243,7 @@ export default function CallsTab() {
         ))}
 
         {list && <div className="section-title">{filter === 'missed' ? 'Verpasste Anrufe' : 'Zuletzt'}</div>}
-        {!list && (
-          <div className="center" style={{ padding: 30 }}>
-            <Spinner />
-          </div>
-        )}
+        {!list && <SkeletonList rows={4} />}
         {list && !shown.length && <EmptyState icon={<Phone size={40} />} title={filter === 'missed' ? 'Keine verpassten Anrufe' : 'Noch keine Anrufe'} text="Starte einen Anruf über das Hörer-Symbol oben oder in einem Chat." />}
         {shown.map((e) => {
           const missed = e.outcome === 'missed';

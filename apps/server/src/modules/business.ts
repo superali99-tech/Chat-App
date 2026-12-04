@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { one, q, tx } from '../db.js';
-import { badRequest, forbidden, notFound, parse } from '../lib/http.js';
+import { badRequest, conflict, forbidden, notFound, parse, unavailable } from '../lib/http.js';
+import { rateLimited } from '../lib/redis.js';
 import { requireAuth } from '../lib/auth.js';
 import { toUser } from '../realtime/io.js';
 import { postSystemMessage } from './messages.js';
@@ -39,7 +40,7 @@ export async function onCustomerMessage(chatId: string, senderId: string, chatTy
   const peer = await one(`SELECT user_id FROM chat_members WHERE chat_id=$1 AND user_id<>$2 LIMIT 1`, [chatId, senderId]);
   if (!peer) return;
   // business replying to customer
-  const sender = await one(`SELECT 1 FROM business_profiles WHERE user_id=$1`, [senderId]);
+  const sender = await one(`SELECT 1 FROM business_profiles WHERE user_id=$1 AND status='active'`, [senderId]);
   if (sender) {
     // only replies to customers count (not the owner's private chats)
     const known = await one(`UPDATE business_customers SET last_contact_at=now() WHERE business_id=$1 AND customer_id=$2 RETURNING 1`, [senderId, peer.user_id]);
@@ -50,7 +51,7 @@ export async function onCustomerMessage(chatId: string, senderId: string, chatTy
       );
     return;
   }
-  const biz = await one(`SELECT * FROM business_profiles WHERE user_id=$1`, [peer.user_id]);
+  const biz = await one(`SELECT * FROM business_profiles WHERE user_id=$1 AND status='active'`, [peer.user_id]);
   if (!biz) return;
   const customer = await one(
     `INSERT INTO business_customers (business_id, customer_id) VALUES ($1,$2)
@@ -77,11 +78,123 @@ export async function onCustomerMessage(chatId: string, senderId: string, chatTy
 }
 
 async function requireBusiness(userId: string, roles: string[] = ['owner', 'manager', 'agent']): Promise<string> {
-  const own = await one(`SELECT user_id FROM business_profiles WHERE user_id=$1`, [userId]);
-  if (own) return userId;
-  const staff = await one(`SELECT business_id, role FROM business_staff WHERE user_id=$1 ORDER BY created_at LIMIT 1`, [userId]);
-  if (staff && roles.includes(staff.role)) return staff.business_id;
+  const own = await one(`SELECT status FROM business_profiles WHERE user_id=$1`, [userId]);
+  if (own) {
+    if (own.status !== 'active') throw inactive(own.status);
+    return userId;
+  }
+  const staff = await one(
+    `SELECT s.business_id, s.role, b.status FROM business_staff s JOIN business_profiles b ON b.user_id=s.business_id WHERE s.user_id=$1 ORDER BY s.created_at LIMIT 1`,
+    [userId],
+  );
+  if (staff && roles.includes(staff.role)) {
+    if (staff.status !== 'active') throw inactive(staff.status);
+    return staff.business_id;
+  }
   throw forbidden('not_business', 'Kein Business-Konto');
+}
+
+const inactive = (status: string) =>
+  status === 'suspended'
+    ? forbidden('business_suspended', 'Dieses Business-Konto ist gesperrt. Wende dich an den Support.')
+    : forbidden('business_pending', 'Das Business-Konto ist noch nicht freigeschaltet. Nach der Einrichtungsgebühr stehen alle Funktionen bereit.');
+
+/* ───── Legal and tax details, and the setup fee ───── */
+
+export const LEGAL_FORMS = [
+  'Einzelunternehmen',
+  'Freiberufler/in',
+  'GbR',
+  'e.K.',
+  'OHG',
+  'KG',
+  'GmbH',
+  'UG (haftungsbeschränkt)',
+  'GmbH & Co. KG',
+  'AG',
+  'eG',
+  'Verein (e. V.)',
+  'Sonstige',
+] as const;
+
+/** Company details needed for invoices and the imprint. A tax number or a VAT ID is required. */
+const billingSchema = z
+  .object({
+    legalName: z.string().trim().min(2).max(200),
+    legalForm: z.enum(LEGAL_FORMS),
+    representative: z.string().trim().min(2).max(120),
+    street: z.string().trim().min(3).max(200),
+    zip: z.string().trim().min(3).max(12),
+    city: z.string().trim().min(2).max(100),
+    country: z.string().trim().regex(/^[A-Za-z]{2}$/).transform((c) => c.toUpperCase()),
+    taxNumber: z.string().trim().max(30).default(''),
+    vatId: z.string().trim().max(20).transform((v) => v.replace(/[\s.-]/g, '').toUpperCase()).default(''),
+    smallBusiness: z.boolean().default(false),
+    registerNumber: z.string().trim().max(60).default(''),
+    billingEmail: z.string().trim().email().max(200),
+  })
+  .superRefine((b, ctx) => {
+    const digits = b.taxNumber.replace(/[\s/]/g, '');
+    if (!digits && !b.vatId) ctx.addIssue({ code: 'custom', path: ['taxNumber'], message: 'Gib deine Steuernummer oder deine USt-IdNr. an.' });
+    if (b.vatId && !/^[A-Z]{2}[A-Z0-9]{2,13}$/.test(b.vatId)) ctx.addIssue({ code: 'custom', path: ['vatId'], message: 'Die USt-IdNr. ist ungültig.' });
+    if (b.vatId.startsWith('DE') && !/^DE\d{9}$/.test(b.vatId)) ctx.addIssue({ code: 'custom', path: ['vatId'], message: 'Eine deutsche USt-IdNr. hat die Form DE123456789.' });
+    if (digits && b.country === 'DE' && !/^\d{10,13}$/.test(digits)) ctx.addIssue({ code: 'custom', path: ['taxNumber'], message: 'Die Steuernummer hat 10 bis 13 Ziffern, z. B. 12/345/67890.' });
+    if (digits && !/^[\dA-Za-z]{5,20}$/.test(digits)) ctx.addIssue({ code: 'custom', path: ['taxNumber'], message: 'Die Steuernummer ist ungültig.' });
+  });
+
+const feeRequired = () => config.business.feeEnabled && config.business.feeCents > 0;
+const feePayments = () => !!config.stripe.secretKey;
+
+export function feeOffer() {
+  return { required: feeRequired(), cents: config.business.feeCents, label: config.business.feeLabel, payments: feePayments() };
+}
+
+/** Activates a business account (fee paid, or confirmed by an admin): all business features and the profile go live. */
+export async function activateBusiness(userId: string, source: 'stripe' | 'admin', paymentId?: string | null) {
+  const b = await one(
+    `UPDATE business_profiles SET status='active', activated_at=coalesce(activated_at, now()), activation_source=$2, stripe_payment_id=coalesce($3, stripe_payment_id), updated_at=now()
+      WHERE user_id=$1 AND status<>'active' RETURNING name`,
+    [userId, source, paymentId ?? null],
+  );
+  if (!b) return false;
+  await q(`UPDATE users SET is_business=true WHERE id=$1`, [userId]);
+  toUser(userId, 'me:update', { isBusiness: true });
+  void pushToUsers([userId], { type: 'system', title: `${config.appName} Business ist aktiv`, body: `„${b.name}“ ist freigeschaltet – alle Business-Funktionen stehen bereit.`, url: '/business', tag: 'business-active' }).catch(() => {});
+  return true;
+}
+
+/** Suspends an active business (admin): profile, catalog and orders go offline until it is activated again. */
+export async function suspendBusiness(userId: string) {
+  const b = await one(`UPDATE business_profiles SET status='suspended', updated_at=now() WHERE user_id=$1 RETURNING 1`, [userId]);
+  if (!b) return false;
+  await q(`UPDATE users SET is_business=false WHERE id=$1`, [userId]);
+  toUser(userId, 'me:update', { isBusiness: false });
+  return true;
+}
+
+async function stripeApi(path: string, params?: Record<string, string>, method: 'GET' | 'POST' = 'POST') {
+  const res = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${config.stripe.secretKey}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: params ? new URLSearchParams(params) : undefined,
+    signal: AbortSignal.timeout(20_000),
+  }).catch(() => null);
+  const data: any = await res?.json().catch(() => null);
+  if (!res?.ok) throw unavailable('payment_error', data?.error?.message ?? 'Der Zahlungsanbieter ist nicht erreichbar.');
+  return data;
+}
+
+/** A paid Checkout session activates the business, also when Stripe's webhook has not arrived (or is not set up). */
+export async function applyBusinessCheckout(session: any) {
+  const userId = session?.metadata?.kind === 'business_fee' ? session.metadata.userId ?? session.client_reference_id : null;
+  if (!userId || session.payment_status !== 'paid') return false;
+  return activateBusiness(userId, 'stripe', typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id ?? session.id);
+}
+
+async function checkPendingPayment(b: any) {
+  if (b?.status !== 'pending_payment' || !b.stripe_session_id || !feePayments()) return false;
+  const session = await stripeApi(`checkout/sessions/${b.stripe_session_id}`, undefined, 'GET').catch(() => null);
+  return session ? applyBusinessCheckout(session) : false;
 }
 
 const validTimeZone = (tz: string) => {
@@ -157,6 +270,10 @@ const profileOut = (b: any) =>
     greeting: b.greeting,
     away: b.away,
     quickReplies: b.quick_replies ?? [],
+    status: b.status ?? 'active',
+    billing: b.billing && Object.keys(b.billing).length ? b.billing : null,
+    activatedAt: b.activated_at ?? null,
+    activationSource: b.activation_source ?? null,
     createdAt: b.created_at,
     updatedAt: b.updated_at,
   };
@@ -185,12 +302,45 @@ export default async function businessRoutes(app: FastifyInstance) {
   app.addHook('preHandler', requireAuth);
 
   app.get('/business/me', async (req) => {
-    const own = await one(`SELECT * FROM business_profiles WHERE user_id=$1`, [req.auth!.sub]);
+    let own = await one(`SELECT * FROM business_profiles WHERE user_id=$1`, [req.auth!.sub]);
+    if (await checkPendingPayment(own)) own = await one(`SELECT * FROM business_profiles WHERE user_id=$1`, [req.auth!.sub]);
     const staffOf = await q(
-      `SELECT s.business_id AS "businessId", s.role, b.name FROM business_staff s JOIN business_profiles b ON b.user_id=s.business_id WHERE s.user_id=$1 ORDER BY s.created_at`,
+      `SELECT s.business_id AS "businessId", s.role, b.name FROM business_staff s JOIN business_profiles b ON b.user_id=s.business_id WHERE s.user_id=$1 AND b.status='active' ORDER BY s.created_at`,
       [req.auth!.sub],
     );
-    return { profile: own ? profileOut(own) : null, staffOf };
+    return { profile: own ? profileOut(own) : null, staffOf, fee: feeOffer(), legalForms: LEGAL_FORMS };
+  });
+
+  app.post('/business/activation/checkout', { config: { summary: 'Stripe Checkout page for the one-time business setup fee' } }, async (req) => {
+    const me = req.auth!.sub;
+    const b = await one(`SELECT status, billing, stripe_session_id FROM business_profiles WHERE user_id=$1`, [me]);
+    if (!b) throw badRequest('no_business', 'Richte zuerst dein Business-Konto ein.');
+    if (b.status === 'active') throw conflict('already_active', 'Dein Business-Konto ist bereits freigeschaltet.');
+    if (b.status === 'suspended') throw forbidden('business_suspended', 'Dieses Business-Konto ist gesperrt. Wende dich an den Support.');
+    if (!feePayments()) throw unavailable('payments_not_configured', 'Bezahlen per Karte ist auf diesem Server noch nicht eingerichtet.');
+    if (await rateLimited(`business-checkout:${me}`, 10, 3600)) throw badRequest('rate_limited', 'Bitte versuche es später erneut.');
+    if (await checkPendingPayment({ ...b, status: 'pending_payment' })) return { activated: true };
+    const done = `${config.apiUrl}/plus/checkout/done`;
+    const session = await stripeApi('checkout/sessions', {
+      mode: 'payment',
+      'line_items[0][price_data][currency]': 'eur',
+      'line_items[0][price_data][unit_amount]': String(config.business.feeCents),
+      'line_items[0][price_data][product_data][name]': `${config.appName} Business – Einrichtungsgebühr`,
+      'line_items[0][price_data][product_data][description]': 'Einmalige Freischaltung des Business-Kontos',
+      'line_items[0][quantity]': '1',
+      success_url: `${done}?ok=1&kind=business`,
+      cancel_url: `${done}?ok=0&kind=business`,
+      client_reference_id: me,
+      'metadata[kind]': 'business_fee',
+      'metadata[userId]': me,
+      'payment_intent_data[metadata][kind]': 'business_fee',
+      'payment_intent_data[metadata][userId]': me,
+      'invoice_creation[enabled]': 'true',
+      ...(b.billing?.billingEmail ? { customer_email: b.billing.billingEmail } : {}),
+      locale: 'de',
+    });
+    await q(`UPDATE business_profiles SET stripe_session_id=$2 WHERE user_id=$1`, [me, session.id]);
+    return { url: session.url };
   });
 
   app.put('/business/me', { config: { summary: 'Create/update business profile (enables business mode)' } }, async (req) => {
@@ -208,28 +358,35 @@ export default async function businessRoutes(app: FastifyInstance) {
         greeting: z.object({ enabled: z.boolean(), text: z.string().max(1000) }).optional(),
         away: z.object({ enabled: z.boolean(), text: z.string().max(1000), mode: z.enum(['always', 'outside_hours']) }).optional(),
         quickReplies: z.array(z.object({ shortcut: z.string().regex(/^[a-z0-9_-]{1,25}$/i), text: z.string().max(2000) })).max(50).optional(),
+        billing: billingSchema.optional(),
       }),
       req.body,
     );
     const me = req.auth!.sub;
-    if (!(await one(`SELECT 1 FROM business_profiles WHERE user_id=$1`, [me]))) await requireFeature('business', me);
+    const existing = await one(`SELECT status FROM business_profiles WHERE user_id=$1`, [me]);
+    if (!existing) {
+      await requireFeature('business', me);
+      if (!body.billing) throw badRequest('billing_required', 'Gib die Angaben zu deinem Unternehmen an (Anschrift und Steuernummer oder USt-IdNr.).');
+    }
+    const status = existing?.status ?? (feeRequired() ? 'pending_payment' : 'active');
     await tx(async (c) => {
       await c.query(
-        `INSERT INTO business_profiles (user_id, name, category, description, address, latitude, longitude, hours, website, email, greeting, away, quick_replies)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11::jsonb,'{"enabled":false,"text":""}'::jsonb),coalesce($12::jsonb,'{"enabled":false,"text":"","mode":"outside_hours"}'::jsonb),coalesce($13::jsonb,'[]'::jsonb))
+        `INSERT INTO business_profiles (user_id, name, category, description, address, latitude, longitude, hours, website, email, greeting, away, quick_replies, billing, status, activated_at, activation_source)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11::jsonb,'{"enabled":false,"text":""}'::jsonb),coalesce($12::jsonb,'{"enabled":false,"text":"","mode":"outside_hours"}'::jsonb),coalesce($13::jsonb,'[]'::jsonb),
+                 coalesce($14::jsonb,'{}'::jsonb), $15, CASE WHEN $15='active' THEN now() END, CASE WHEN $15='active' THEN 'free' END)
          ON CONFLICT (user_id) DO UPDATE SET name=EXCLUDED.name, category=EXCLUDED.category, description=EXCLUDED.description, address=EXCLUDED.address,
            latitude=EXCLUDED.latitude, longitude=EXCLUDED.longitude, hours=EXCLUDED.hours, website=EXCLUDED.website, email=EXCLUDED.email,
            greeting=coalesce($11::jsonb, business_profiles.greeting), away=coalesce($12::jsonb, business_profiles.away),
-           quick_replies=coalesce($13::jsonb, business_profiles.quick_replies), updated_at=now()`,
+           quick_replies=coalesce($13::jsonb, business_profiles.quick_replies), billing=coalesce($14::jsonb, business_profiles.billing), updated_at=now()`,
         [
           me, body.name, body.category, body.description, body.address, body.latitude ?? null, body.longitude ?? null, body.hours,
           body.website ?? null, body.email ?? null, body.greeting ?? null, body.away ?? null,
-          body.quickReplies ? JSON.stringify(body.quickReplies) : null,
+          body.quickReplies ? JSON.stringify(body.quickReplies) : null, body.billing ? JSON.stringify(body.billing) : null, status,
         ],
       );
-      await c.query(`UPDATE users SET is_business=true WHERE id=$1`, [me]);
+      await c.query(`UPDATE users SET is_business=$2 WHERE id=$1`, [me, status === 'active']);
     });
-    toUser(me, 'me:update', { isBusiness: true });
+    if (!existing) toUser(me, 'me:update', { isBusiness: status === 'active' });
     return profileOut(await one(`SELECT * FROM business_profiles WHERE user_id=$1`, [me]));
   });
 
@@ -255,7 +412,7 @@ export default async function businessRoutes(app: FastifyInstance) {
   app.get('/business/:id/profile', async (req) => {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     const b = await one(
-      `SELECT user_id AS "userId", name, category, description, address, latitude, longitude, hours, website, email, verified FROM business_profiles WHERE user_id=$1`,
+      `SELECT user_id AS "userId", name, category, description, address, latitude, longitude, hours, website, email, verified FROM business_profiles WHERE user_id=$1 AND status='active'`,
       [id],
     );
     if (!b) throw notFound();
@@ -267,6 +424,7 @@ export default async function businessRoutes(app: FastifyInstance) {
   app.get('/business/:id/catalog', { config: { summary: 'Product catalog of a business' } }, async (req) => {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     const isOwner = id === req.auth!.sub || !!(await one(`SELECT 1 FROM business_staff WHERE business_id=$1 AND user_id=$2`, [id, req.auth!.sub]));
+    if (!isOwner && !(await one(`SELECT 1 FROM business_profiles WHERE user_id=$1 AND status='active'`, [id]))) return [];
     const rows = await q(`SELECT * FROM products WHERE business_id=$1 AND ($2 OR NOT hidden) ORDER BY position, created_at`, [id, isOwner]);
     if (!isOwner)
       await q(`INSERT INTO business_stats (business_id, catalog_views) VALUES ($1,1) ON CONFLICT (business_id, day) DO UPDATE SET catalog_views = business_stats.catalog_views + 1`, [id]);
@@ -310,6 +468,7 @@ export default async function businessRoutes(app: FastifyInstance) {
     const { id: businessId } = parse(z.object({ id: z.string().uuid() }), req.params);
     if (businessId === req.auth!.sub) throw badRequest('own_business', 'Du kannst nicht bei deinem eigenen Unternehmen bestellen.');
     if (!(await featureSwitchedOn('business'))) throw featureDisabled('business');
+    if (!(await one(`SELECT 1 FROM business_profiles WHERE user_id=$1 AND status='active'`, [businessId]))) throw notFound();
     const body = parse(
       z.object({
         items: z.array(z.object({ productId: z.string().uuid(), qty: z.number().int().min(1).max(999), variant: z.record(z.string(), z.string()).optional() })).min(1).max(100),
@@ -509,6 +668,7 @@ export default async function businessRoutes(app: FastifyInstance) {
   app.post('/business/staff', async (req) => {
     const me = req.auth!.sub;
     if (!(await one(`SELECT 1 FROM business_profiles WHERE user_id=$1`, [me]))) throw forbidden('owner_only', 'Nur die Inhaberin oder der Inhaber kann das Team verwalten.');
+    await requireBusiness(me, []);
     const body = parse(z.object({ userId: z.string().uuid(), role: z.enum(['manager', 'agent']) }), req.body);
     if (body.userId === me) throw badRequest('self', 'Du bist bereits Inhaber dieses Unternehmens.');
     const target = await one(`SELECT status FROM users WHERE id=$1`, [body.userId]);
@@ -560,8 +720,9 @@ export default async function businessRoutes(app: FastifyInstance) {
       z.object({ legalName: z.string().min(2).max(200), website: z.string().url().optional(), contactEmail: z.string().email().optional(), evidence: z.string().max(4000).default('') }),
       req.body,
     );
-    const biz = await one(`SELECT verified FROM business_profiles WHERE user_id=$1`, [req.auth!.sub]);
+    const biz = await one(`SELECT verified, status FROM business_profiles WHERE user_id=$1`, [req.auth!.sub]);
     if (!biz) throw forbidden('not_business');
+    if (biz.status !== 'active') throw inactive(biz.status);
     if (biz.verified) throw badRequest('already_verified', 'Dein Unternehmen ist bereits verifiziert.');
     if (await one(`SELECT 1 FROM verification_requests WHERE target_type='business' AND target_id=$1 AND status='pending'`, [req.auth!.sub]))
       throw badRequest('already_pending', 'Es gibt bereits einen offenen Antrag.');

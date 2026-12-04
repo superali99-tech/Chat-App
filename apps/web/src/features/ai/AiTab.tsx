@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { EllipsisVertical, MessageSquarePlus, ShieldCheck, Sparkles, Trash2, Info } from 'lucide-react';
-import { api, errorText } from '../../lib/api';
-import { AI_NOTICE, aiStatus, ensureAiConsent, type AiStatus } from '../../lib/ai';
+import { api, errorText, cachedGet, ApiError } from '../../lib/api';
+import { AI_NOTICE, aiStatus, ensureAiConsent, type AiStatus, lastAiStatus } from '../../lib/ai';
 import { listTime } from '../../lib/format';
 import { toast } from '../../lib/store';
 import { emit, on } from '../../lib/bus';
-import { EmptyState, Menu, Modal, Spinner, confirmDialog, useMenu } from '../../components/ui';
+import { EmptyState, Menu, Modal, confirmDialog, useMenu, SkeletonList } from '../../components/ui';
 import { useT } from '../../i18n';
 
 export interface AiConversation {
@@ -58,8 +58,8 @@ export default function AiTab() {
   const t = useT();
   const nav = useNavigate();
   const { convId } = useParams();
-  const [list, setList] = useState<AiConversation[] | null>(null);
-  const [status, setStatus] = useState<AiStatus | null>(null);
+  const [list, setList] = useState<AiConversation[] | null>(() => cachedGet<AiConversation[]>('/ai/conversations') ?? null);
+  const [status, setStatus] = useState<AiStatus | null>(lastAiStatus);
   const [privacy, setPrivacy] = useState(false);
   const menu = useMenu<AiConversation>();
   const headMenu = useMenu();
@@ -67,13 +67,12 @@ export default function AiTab() {
 
   const load = useCallback(async () => {
     try {
-      const [s, l] = await Promise.all([aiStatus(true), api<AiConversation[]>('/ai/conversations')]);
+      const [s, l] = await Promise.all([aiStatus(true), api<AiConversation[]>('/ai/conversations', { cache: true })]);
       setStatus(s);
       setList(l);
     } catch (e) {
       setList((x) => x ?? []);
-      setStatus((x) => x);
-      toast(errorText(e), 'error');
+      if (!(e instanceof ApiError && e.status === 0)) toast(errorText(e), 'error');
     }
   }, []);
   useEffect(() => {
@@ -138,11 +137,7 @@ export default function AiTab() {
           </div>
         </button>
         {list && list.length > 0 && <div className="section-title">Verlauf</div>}
-        {!list && (
-          <div className="center" style={{ padding: 30 }}>
-            <Spinner />
-          </div>
-        )}
+        {!list && <SkeletonList rows={3} avatar={false} />}
         {list && !list.length && <EmptyState icon={<Sparkles size={36} />} title="Noch keine Unterhaltungen" text="Deine KI-Unterhaltungen werden geräteübergreifend gespeichert und können jederzeit gelöscht werden." />}
         {list?.map((c) => (
           <div key={c.id} className={`list-item${active === c.id ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => nav(`/ai/${c.id}`)} onContextMenu={(e) => menu.open(e, c)}>
@@ -165,7 +160,7 @@ export default function AiTab() {
           </div>
         ))}
       </div>
-      {menu.menu && <Menu x={menu.menu.x} y={menu.menu.y} onClose={menu.close} items={[{ label: 'Löschen', icon: <Trash2 size={18} />, danger: true, onClick: () => void remove(menu.menu!.data) }]} />}
+      {menu.menu && <Menu x={menu.menu.x} y={menu.menu.y} flip={menu.menu.flip} onClose={menu.close} items={[{ label: 'Löschen', icon: <Trash2 size={18} />, danger: true, onClick: () => void remove(menu.menu!.data) }]} />}
       {headMenu.menu && (
         <Menu
           x={headMenu.menu.x}

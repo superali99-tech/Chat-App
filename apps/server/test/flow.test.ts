@@ -506,8 +506,25 @@ describe('business', () => {
       // opening hours are validated
       await expect(api(Biz.token, 'PUT', '/business/me', { name: 'Bäckerei', hours: { mon: [['18:00', '09:00']] } })).rejects.toMatchObject({ status: 400 });
       await expect(api(Biz.token, 'PUT', '/business/me', { name: 'Bäckerei', hours: { timezone: 'Mars/Olympus', mon: [['09:00', '18:00']] } })).rejects.toMatchObject({ status: 400 });
-      const profile = await api(Biz.token, 'PUT', '/business/me', { name: 'Bäckerei', category: 'Lebensmittel', hours: { timezone: 'Europe/Berlin', mon: [['06:00', '24:00']] } });
-      expect(profile).toMatchObject({ userId: Biz.userId, name: 'Bäckerei', hours: { mon: [['06:00', '24:00']] } });
+      // a new business account needs its company and tax details, and waits for the setup fee
+      const billing = { legalName: 'Bäckerei Test GmbH', legalForm: 'GmbH', representative: 'Bea Test', street: 'Hauptstraße 1', zip: '10115', city: 'Berlin', country: 'DE', taxNumber: '12/345/67890', billingEmail: 'rechnung@example.com' };
+      const shop = { name: 'Bäckerei', category: 'Lebensmittel', hours: { timezone: 'Europe/Berlin', mon: [['06:00', '24:00']] } };
+      await expect(api(Biz.token, 'PUT', '/business/me', shop)).rejects.toMatchObject({ status: 400 });
+      await expect(api(Biz.token, 'PUT', '/business/me', { ...shop, billing: { ...billing, taxNumber: '' } })).rejects.toMatchObject({ status: 400 });
+      await expect(api(Biz.token, 'PUT', '/business/me', { ...shop, billing: { ...billing, vatId: 'DE12' } })).rejects.toMatchObject({ status: 400 });
+      await expect(api(Biz.token, 'PUT', '/business/me', { ...shop, billing: { ...billing, taxNumber: '123' } })).rejects.toMatchObject({ status: 400 });
+      const profile = await api(Biz.token, 'PUT', '/business/me', { ...shop, billing: { ...billing, vatId: 'de 123 456 789' } });
+      expect(profile).toMatchObject({ userId: Biz.userId, name: 'Bäckerei', hours: { mon: [['06:00', '24:00']] }, status: 'pending_payment', billing: { taxNumber: '12/345/67890', vatId: 'DE123456789' } });
+      expect((await api(Biz.token, 'GET', '/business/me')).fee).toMatchObject({ required: true, cents: 3000, payments: false });
+      // until then the business is not visible and its features are locked
+      await expect(api(A.token, 'GET', `/business/${Biz.userId}/profile`)).rejects.toMatchObject({ status: 404 });
+      await expect(api(Biz.token, 'POST', '/business/products', { name: 'X', priceCents: 1 })).rejects.toMatchObject({ status: 403 });
+      await expect(api(Biz.token, 'POST', '/business/activation/checkout')).rejects.toMatchObject({ status: 503 });
+      // an admin confirms the fee (paid another way)
+      await expect(api(B.token, 'POST', `/admin/users/${Biz.userId}/business`, { action: 'activate' })).rejects.toMatchObject({ status: 403 });
+      await api(A.token, 'POST', `/admin/users/${Biz.userId}/business`, { action: 'activate' });
+      expect((await api(Biz.token, 'GET', '/business/me')).profile).toMatchObject({ status: 'active', activationSource: 'admin' });
+      expect((await api(A.token, 'GET', `/admin/users/${Biz.userId}`)).business).toMatchObject({ status: 'active', billing: { legalName: 'Bäckerei Test GmbH' } });
       expect((await api(A.token, 'GET', `/business/${Biz.userId}/profile`)).openNow).toBeTypeOf('boolean');
 
       const bread = await api(Biz.token, 'POST', '/business/products', {

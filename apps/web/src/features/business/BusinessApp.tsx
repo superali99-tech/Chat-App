@@ -3,15 +3,16 @@
  * orders, customers (notes + labels), team and statistics. Chats with customers stay end-to-end
  * encrypted; the server only stores the business data the owner enters here.
  */
-import { createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BadgeCheck, Briefcase, Clock, MessageSquareText, ShoppingBag, Store, Tag } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Briefcase, PartyPopper, Store } from 'lucide-react';
 import { api, errorText } from '../../lib/api';
 import { on } from '../../lib/bus';
 import { toast, useApp } from '../../lib/store';
-import { EmptyState, Spinner, confirmDialog } from '../../components/ui';
+import { EmptyState, Modal, confirmDialog } from '../../components/ui';
 import { LoadError, Loading, useLoad } from '../admin/common';
-import { CATEGORIES, type BusinessProfile } from './types';
+import { profileBody, type BusinessFee, type BusinessProfile } from './types';
+import { ActivationPage, BusinessLanding, LEGAL_FORMS, SetupWizard, SuspendedPage } from './Setup';
 
 const Overview = lazy(() => import('./Overview'));
 const Orders = lazy(() => import('./Orders'));
@@ -41,22 +42,7 @@ export function useBiz(): BizCtxValue {
   return v;
 }
 
-export function profileBody(p: BusinessProfile) {
-  return {
-    name: p.name.trim(),
-    category: p.category,
-    description: p.description,
-    address: p.address,
-    latitude: p.latitude ?? null,
-    longitude: p.longitude ?? null,
-    hours: p.hours ?? {},
-    website: p.website?.trim() || null,
-    email: p.email?.trim() || null,
-    greeting: p.greeting,
-    away: p.away,
-    quickReplies: p.quickReplies,
-  };
-}
+export { profileBody };
 
 interface Page {
   path: string;
@@ -80,13 +66,28 @@ export default function BusinessApp() {
   const nav = useNavigate();
   const loc = useLocation();
   const features = useApp((s) => s.config?.features);
-  const state = useLoad(() => api<{ profile: BusinessProfile | null; staffOf: { businessId: string; role: 'manager' | 'agent'; name: string }[] }>('/business/me'), []);
+  const state = useLoad(
+    () =>
+      api<{ profile: BusinessProfile | null; staffOf: { businessId: string; role: 'manager' | 'agent'; name: string }[]; fee?: BusinessFee; legalForms?: string[] }>('/business/me'),
+    [],
+  );
   const [profile, setProfile] = useState<BusinessProfile | null>(null);
+  const [setup, setSetup] = useState<null | 'new' | 'edit'>(null);
+  const [paying, setPaying] = useState(false);
+  const [welcome, setWelcome] = useState(false);
   const reload = state.reload;
+  const lastStatus = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (state.data) setProfile(state.data.profile);
+    if (!state.data) return;
+    const next = state.data.profile;
+    // the fee has just been paid (or an admin confirmed it)
+    if (lastStatus.current === 'pending_payment' && next?.status === 'active') setWelcome(true);
+    lastStatus.current = next?.status;
+    setProfile(next);
   }, [state.data]);
   useEffect(() => on('ws:me:update', reload), [reload]);
+  const fee: BusinessFee = state.data?.fee ?? { required: false, cents: 0, label: '', payments: false };
+  const legalForms = state.data?.legalForms ?? LEGAL_FORMS;
 
   const header = (
     <div className="pane-header">
@@ -109,7 +110,22 @@ export default function BusinessApp() {
 
   if (features?.business === false && state.data && !state.data.profile && !state.data.staffOf.length) return wrap(<EmptyState icon={<Briefcase size={36} />} title="Nicht verfügbar" text="Business-Funktionen sind auf diesem Server derzeit deaktiviert." />);
   if (!state.data) return wrap(state.error ? <LoadError error={state.error} retry={state.reload} /> : <Loading />);
-  if (!profile && !state.data.staffOf.length) return wrap(<Onboarding onCreated={(p) => (setProfile(p), nav('/business/profile'))} />);
+  const created = (p: BusinessProfile, nowPaying: boolean) => {
+    lastStatus.current = p.status;
+    setProfile(p);
+    setSetup(null);
+    setPaying(nowPaying);
+    if (p.status === 'active') {
+      toast('Unternehmensprofil erstellt', 'success');
+      nav('/business/profile');
+    }
+  };
+  if (setup)
+    return wrap(<SetupWizard fee={fee} legalForms={legalForms} initial={setup === 'edit' ? profile : null} onDone={created} onCancel={() => setSetup(null)} />);
+  if (!profile && !state.data.staffOf.length) return wrap(<BusinessLanding fee={fee} onStart={() => setSetup('new')} />);
+  if (profile?.status === 'pending_payment')
+    return wrap(<ActivationPage profile={profile} fee={fee} reload={reload} paying={paying} onEdit={() => setSetup('edit')} onRemoved={() => (setProfile(null), setPaying(false), reload())} />);
+  if (profile?.status === 'suspended') return wrap(<SuspendedPage profile={profile} />);
 
   const staff = state.data.staffOf[0];
   const role: BizRole = profile ? 'owner' : staff.role;
@@ -167,6 +183,23 @@ export default function BusinessApp() {
             );
           })}
         </nav>
+        {welcome && profile && (
+          <Modal onClose={() => setWelcome(false)}>
+            <div className="biz-welcome">
+              <span className="orb">
+                <PartyPopper size={36} />
+              </span>
+              <h3>Willkommen bei Verda Business!</h3>
+              <p>„{profile.name}“ ist freigeschaltet. Leg jetzt deinen Katalog an, stell Öffnungszeiten ein und lade dein Team ein.</p>
+              <button className="btn large block" onClick={() => (setWelcome(false), nav('/business/catalog'))}>
+                Katalog anlegen
+              </button>
+              <button className="btn ghost block" onClick={() => (setWelcome(false), nav('/business/profile'))}>
+                Profil vervollständigen
+              </button>
+            </div>
+          </Modal>
+        )}
         <div className="pane-body scroll admin-body">
           <Suspense fallback={<Loading />}>
             <Routes>
@@ -178,77 +211,5 @@ export default function BusinessApp() {
         </div>
       </div>
     </BizCtx.Provider>
-  );
-}
-
-function Onboarding({ onCreated }: { onCreated: (p: BusinessProfile) => void }) {
-  const me = useApp((s) => s.me);
-  const [name, setName] = useState(me?.displayName ?? '');
-  const [category, setCategory] = useState('');
-  const [description, setDescription] = useState('');
-  const [busy, setBusy] = useState(false);
-  const create = async () => {
-    setBusy(true);
-    try {
-      const p = await api<BusinessProfile>('/business/me', { method: 'PUT', body: { name: name.trim(), category, description: description.trim(), address: '', hours: {} } });
-      toast('Unternehmensprofil erstellt', 'success');
-      onCreated(p);
-    } catch (e) {
-      toast(errorText(e), 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const perks: [ReactNode, string, string][] = [
-    [<Store size={20} />, 'Unternehmensprofil', 'Adresse, Öffnungszeiten, Website und Beschreibung für deine Kundschaft.'],
-    [<ShoppingBag size={20} />, 'Katalog und Bestellungen', 'Produkte mit Bildern, Varianten und Preisen – Bestellungen kommen direkt im Chat an.'],
-    [<MessageSquareText size={20} />, 'Automatische Nachrichten', 'Begrüßung, Abwesenheitsnotiz außerhalb der Öffnungszeiten und Schnellantworten mit „/“.'],
-    [<Tag size={20} />, 'Kunden und Labels', 'Notizen und Labels für deine Kundschaft, Statistiken über Nachrichten und Umsatz.'],
-    [<Clock size={20} />, 'Team', 'Manager und Agents helfen bei Bestellungen und Kunden.'],
-  ];
-  return (
-    <div className="admin-page" style={{ maxWidth: 640 }}>
-      <div className="biz-hero">
-        <Briefcase size={34} />
-        <h2>Verda für dein Unternehmen</h2>
-        <p className="muted">Ein Unternehmenskonto bleibt dein normales Verda-Konto: deine Chats bleiben Ende-zu-Ende-verschlüsselt. Kundschaft sieht zusätzlich dein Unternehmensprofil.</p>
-      </div>
-      <ul className="perk-list">
-        {perks.map(([icon, title, text]) => (
-          <li key={title}>
-            <span className="ic">{icon}</span>
-            <span>
-              <b>{title}</b>
-              <br />
-              <span className="small muted">{text}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <section className="admin-card">
-        <div className="field">
-          <label htmlFor="biz-name">Name des Unternehmens</label>
-          <input id="biz-name" className="input" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor="biz-cat">Kategorie</label>
-          <select id="biz-cat" className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">Bitte wählen</option>
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="biz-desc">Kurzbeschreibung</label>
-          <textarea id="biz-desc" className="textarea" rows={3} maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Was bietest du an?" />
-        </div>
-        <button className="btn block" disabled={busy || !name.trim()} onClick={() => void create()}>
-          {busy && <Spinner size={16} />} Unternehmensprofil erstellen
-        </button>
-      </section>
-    </div>
   );
 }

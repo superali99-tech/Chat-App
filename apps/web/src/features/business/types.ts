@@ -19,6 +19,36 @@ export interface BusinessProfile {
   greeting: { enabled: boolean; text: string };
   away: { enabled: boolean; text: string; mode: 'always' | 'outside_hours' };
   quickReplies: { shortcut: string; text: string }[];
+  /** a new account waits for the setup fee; an admin can suspend it */
+  status: 'pending_payment' | 'active' | 'suspended';
+  billing: Billing | null;
+  activatedAt: string | null;
+  activationSource: 'stripe' | 'admin' | 'free' | 'legacy' | null;
+}
+
+/** company details for invoices: legal name and form, address, tax number or VAT ID */
+export interface Billing {
+  legalName: string;
+  legalForm: string;
+  representative: string;
+  street: string;
+  zip: string;
+  city: string;
+  country: string;
+  taxNumber: string;
+  vatId: string;
+  smallBusiness: boolean;
+  registerNumber: string;
+  billingEmail: string;
+}
+
+/** the one-time setup fee of a business account */
+export interface BusinessFee {
+  required: boolean;
+  cents: number;
+  label: string;
+  /** paying by card in the app (Stripe) is set up on this server */
+  payments: boolean;
 }
 
 /** what customers see (GET /business/:id/profile) */
@@ -182,4 +212,23 @@ export function parsePrice(input: string): number | null {
 
 export function priceInput(cents: number): string {
   return (cents / 100).toFixed(2).replace('.', ',');
+}
+
+/** the whole profile as PUT /business/me expects it (the server replaces what is sent) */
+export function profileBody(p: BusinessProfile) {
+  return {
+    name: p.name.trim(),
+    category: p.category,
+    description: p.description,
+    address: p.address,
+    latitude: p.latitude ?? null,
+    longitude: p.longitude ?? null,
+    hours: p.hours ?? {},
+    website: p.website?.trim() || null,
+    email: p.email?.trim() || null,
+    greeting: p.greeting,
+    away: p.away,
+    quickReplies: p.quickReplies,
+    ...(p.billing ? { billing: p.billing } : {}),
+  };
 }

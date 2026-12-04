@@ -68,8 +68,8 @@ export default function Composer({
   const details = useChats((s) => s.details[chatId]);
   const [text, setText] = useState('');
   const [emoji, setEmoji] = useState(false);
-  const [attach, setAttach] = useState<{ x: number; y: number } | null>(null);
-  const [aiMenu, setAiMenu] = useState<{ x: number; y: number } | null>(null);
+  const [attach, setAttach] = useState<{ x: number; y: number; flip: number } | null>(null);
+  const [aiMenu, setAiMenu] = useState<{ x: number; y: number; flip: number } | null>(null);
   const [modal, setModal] = useState<Modal>(null);
   const [files, setFiles] = useState<{ list: File[]; doc: boolean } | null>(null);
   const [recording, setRecording] = useState<null | { release: number; lock?: boolean }>(null);
@@ -467,12 +467,18 @@ export default function Composer({
               }}
             />
             {hasText && aiInChatsAllowed({ config, me }) && (
-              <button className="icon-btn" title="Schreibhilfe (KI)" onClick={(e) => setAiMenu({ x: e.clientX, y: e.clientY - 280 })}>
+              <button className="icon-btn" title="Schreibhilfe (KI)" onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setAiMenu({ x: r.left, y: r.bottom + 6, flip: r.top });
+              }}>
                 <Sparkles size={20} />
               </button>
             )}
             {!editing && (
-              <button className="icon-btn" onClick={(e) => setAttach({ x: e.clientX - 60, y: e.clientY - 470 })} aria-label="Anhängen">
+              <button className="icon-btn" onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setAttach({ x: r.left, y: r.bottom + 6, flip: r.top });
+                }} aria-label="Anhängen">
                 <Paperclip size={21} />
               </button>
             )}
@@ -509,11 +515,12 @@ export default function Composer({
           </button>
         )}
       </div>
-      {attach && <Menu x={Math.max(8, attach.x)} y={Math.max(8, attach.y)} items={attachItems} onClose={() => setAttach(null)} />}
+      {attach && <Menu x={attach.x} y={attach.y} flip={attach.flip} items={attachItems} onClose={() => setAttach(null)} />}
       {aiMenu && (
         <Menu
           x={aiMenu.x}
-          y={Math.max(8, aiMenu.y)}
+          y={aiMenu.y}
+          flip={aiMenu.flip}
           onClose={() => setAiMenu(null)}
           header={<div className="tiny muted" style={{ padding: '4px 16px 8px' }}>Nur dein Entwurf wird nach Bestätigung an die KI gesendet.</div>}
           items={[

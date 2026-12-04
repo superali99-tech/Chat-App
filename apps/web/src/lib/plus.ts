@@ -1,0 +1,127 @@
+/** Verda Plus on the client: whether the account has it, what it unlocks, and the ways to get it. */
+import { create } from 'zustand';
+import { api, errorText } from './api';
+import { toast, useApp } from './store';
+import type { PlusState } from './types';
+
+/** What makes Plus show up at all: a server that offers it (older servers and PLUS_ENABLED=false don't). */
+export function plusOffered(s = useApp.getState()) {
+  return !!s.config?.plus?.enabled && !!s.me?.plus;
+}
+
+export function hasPlus(s = useApp.getState()) {
+  return !!s.me?.plus?.active;
+}
+
+export function usePlus() {
+  const me = useApp((s) => s.me);
+  const config = useApp((s) => s.config);
+  return {
+    offered: !!config?.plus?.enabled && !!me?.plus,
+    active: !!me?.plus?.active,
+    state: me?.plus ?? null,
+    offer: config?.plus ?? null,
+  };
+}
+
+/** Why the upsell sheet is open: tells the person what they tried to use. */
+export type PlusReason = 'stickers' | 'colors' | 'pins' | 'reactions' | 'tones' | 'ai' | 'crown';
+
+export const usePlusUpsell = create<{ reason: PlusReason | null }>(() => ({ reason: null }));
+
+/** Opens the "Mit Verda Plus freischalten" sheet. */
+export function openPlusUpsell(reason: PlusReason) {
+  usePlusUpsell.setState({ reason });
+}
+
+/** True if the account has Plus; otherwise shows what Plus would unlock and returns false. */
+export function requirePlus(reason: PlusReason) {
+  if (hasPlus()) return true;
+  if (plusOffered()) openPlusUpsell(reason);
+  return false;
+}
+
+function applyState(r: PlusState) {
+  const me = useApp.getState().me;
+  if (me) useApp.getState().set({ me: { ...me, plus: { active: r.active, until: r.until, source: r.source, cancelAtPeriodEnd: r.cancelAtPeriodEnd, trialAvailable: r.trialAvailable } } });
+}
+
+export async function startPlusTrial(): Promise<boolean> {
+  try {
+    applyState(await api<PlusState>('/plus/trial', { method: 'POST' }));
+    return true;
+  } catch (e) {
+    toast(errorText(e), 'error');
+    return false;
+  }
+}
+
+/** Opens Stripe's payment page in the browser; the subscription arrives through Stripe's webhook. */
+export async function subscribePlus(): Promise<boolean> {
+  try {
+    const { url } = await api<{ url: string }>('/plus/checkout', { method: 'POST' });
+    window.open(url, '_blank', 'noopener');
+    return true;
+  } catch (e) {
+    toast(errorText(e), 'error');
+    return false;
+  }
+}
+
+export async function setPlusRenewal(renew: boolean): Promise<boolean> {
+  try {
+    applyState(await api<PlusState>(renew ? '/plus/resume' : '/plus/cancel', { method: 'POST' }));
+    return true;
+  } catch (e) {
+    toast(errorText(e), 'error');
+    return false;
+  }
+}
+
+/* ───────────── what Plus unlocks ───────────── */
+
+/** App colours: the default green is free, the others come with Plus (CSS: :root[data-accent]). */
+export const ACCENTS: { id: string; name: string; swatch: [string, string] }[] = [
+  { id: 'verda', name: 'Verda-Grün', swatch: ['#12a072', '#0a6866'] },
+  { id: 'ocean', name: 'Ozean', swatch: ['#2b7de9', '#1b4fb0'] },
+  { id: 'violet', name: 'Violett', swatch: ['#8b5cf6', '#6528d6'] },
+  { id: 'rose', name: 'Rosé', swatch: ['#ec4f8c', '#be1d62'] },
+  { id: 'sunset', name: 'Sonnenuntergang', swatch: ['#ea6a12', '#c2410c'] },
+  { id: 'gold', name: 'Gold', swatch: ['#c9971a', '#946508'] },
+  { id: 'graphite', name: 'Graphit', swatch: ['#5b6b82', '#1e293b'] },
+];
+
+const ACCENT_KEY = 'verda.accent';
+
+/** The colour in use: the chosen one while Plus is active, else the default. */
+export function useAccent(): string {
+  return useApp((s) => {
+    const a = s.me?.plus?.active ? (s.me.settings?.accent as string | undefined) : undefined;
+    return a && ACCENTS.some((x) => x.id === a) ? a : 'verda';
+  });
+}
+
+/** Sets the colour on the page and remembers it, so the next start shows it before the account has loaded. */
+export function applyAccent(id: string) {
+  const root = document.documentElement;
+  if (id === 'verda') {
+    delete root.dataset.accent;
+    localStorage.removeItem(ACCENT_KEY);
+  } else {
+    root.dataset.accent = id;
+    localStorage.setItem(ACCENT_KEY, id);
+  }
+}
+
+export function restoreAccent() {
+  const id = localStorage.getItem(ACCENT_KEY);
+  if (id && ACCENTS.some((x) => x.id === id)) document.documentElement.dataset.accent = id;
+}
+
+export const DEFAULT_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+/** Quick reactions under a message: the person's own six with Plus, else the default ones. */
+export function useQuickReactions(): string[] {
+  const custom = useApp((s) => (s.me?.plus?.active ? (s.me.settings?.quickReactions as unknown) : undefined));
+  return Array.isArray(custom) && custom.length === 6 && custom.every((e) => typeof e === 'string' && e.length <= 16) ? (custom as string[]) : DEFAULT_REACTIONS;
+}

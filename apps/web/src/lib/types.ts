@@ -11,6 +11,8 @@ export interface PublicProfile {
   lastSeenAt: string | null;
   isBusiness: boolean;
   verified: boolean;
+  /** has Verda Plus: a small crown next to the name */
+  plus?: boolean;
   contactName: string | null;
   isContact: boolean;
   blocked: boolean;
@@ -105,6 +107,15 @@ export interface Delivery {
   system: any;
 }
 
+export interface PlusState {
+  active: boolean;
+  until: string | null;
+  /** trial | stripe | admin */
+  source: string | null;
+  cancelAtPeriodEnd: boolean;
+  trialAvailable: boolean;
+}
+
 export interface Me {
   id: string;
   phone: string;
@@ -123,6 +134,7 @@ export interface Me {
   contactLink: string;
   createdAt: string;
   twoStep: { enabled: boolean; email: string | null };
+  plus?: PlusState;
   privacy: {
     lastSeen: string;
     online: string;
