@@ -66,7 +66,7 @@ type DetailsResponse = Omit<UserRow, 'reports'> & {
 
 const LIMIT = 50;
 
-const PLUS_SOURCE: Record<string, string> = { trial: 'Testzeitraum', stripe: 'bezahltes Abo', admin: 'vom Team geschenkt' };
+const PLUS_SOURCE: Record<string, string> = { trial: 'Testzeitraum', stripe: 'bezahltes Abo', admin: 'vom Team geschenkt', advent: 'Adventskalender' };
 const BUSINESS_STATUS: Record<string, string> = { pending_payment: 'wartet auf die Einrichtungsgebühr', active: 'aktiv', suspended: 'gesperrt' };
 const BUSINESS_SOURCE: Record<string, string> = { stripe: 'per Karte bezahlt', admin: 'vom Team freigeschaltet', free: 'kostenlos', legacy: 'vor der Gebühr erstellt' };
 

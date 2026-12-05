@@ -235,6 +235,16 @@ describe('Verda Plus with only a Stripe key', () => {
     expect(Math.abs(new Date(after.until).getTime() / 1000 - trialEnd)).toBeLessThan(2);
   });
 
+  it('ends the free trial on request, for good', async () => {
+    const U = await signup('Erik Ende');
+    await expect(api(U.token, 'POST', '/plus/trial/end')).rejects.toMatchObject({ status: 400 });
+    await api(U.token, 'POST', '/plus/trial');
+    const ended = await api(U.token, 'POST', '/plus/trial/end');
+    expect(ended).toMatchObject({ active: false, source: null, trialAvailable: false });
+    expect((await api(U.token, 'GET', '/me')).plus).toMatchObject({ active: false });
+    await expect(api(U.token, 'POST', '/plus/trial')).rejects.toMatchObject({ status: 409 });
+  });
+
   it('activates at once when Stripe sends the customer back, before the app asks', async () => {
     const U = await signup('Doris Done');
     const { url } = await api(U.token, 'POST', '/plus/checkout');

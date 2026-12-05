@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, Circle, FileText, Heart, Image as ImageIcon, Plus, RefreshCw, Search, Send, Sparkles, Square, Trash2, Upload, Video, Pencil, MapPin, Radio } from 'lucide-react';
+import { Camera, Check, Circle, FileText, Gift, Heart, Image as ImageIcon, Plus, RefreshCw, Search, Send, Sparkles, Square, Trash2, Upload, Video, Pencil, MapPin, Radio } from 'lucide-react';
 import { Avatar, Modal, Spinner, Toggle } from '../../components/ui';
 import { api, absMedia, errorText } from '../../lib/api';
 import { sendMedia } from '../../lib/media';
@@ -15,6 +15,8 @@ import type { Content, ContactContent, EventContent, PollContent } from '../../l
 import { openPlusUpsell, usePlus } from '../../lib/plus';
 import { STICKER_PACKS, stickerUrl } from '../plus/stickers';
 import { PlusCrown } from '../plus/Plus';
+import { isXmasSeason } from '../../lib/season';
+import { useNavigate } from 'react-router-dom';
 
 /* ───────────── media preview & send ───────────── */
 
@@ -504,13 +506,19 @@ function StickerThumb({ s, onClick }: { s: SavedSticker; onClick: () => void }) 
 }
 
 const STICKER_TAB_KEY = 'verda.stickers.tab';
+const NO_STICKERS: string[] = [];
 
 export function StickerModal({ chatId, onClose }: { chatId: string; onClose: () => void }) {
   const plus = usePlus();
+  const nav = useNavigate();
   const packs = STICKER_PACKS.filter((p) => !p.premium || !plus.hidden);
+  // the Advent pack: the stickers found behind the calendar's doors, free for everyone; the rest still wrapped
+  const advent = useApp((s) => s.me?.advent?.stickers) ?? NO_STICKERS;
+  const season = isXmasSeason();
+  const adventTab = advent.length > 0 || season;
   const [tab, setTab] = useState<string>(() => {
     const t = localStorage.getItem(STICKER_TAB_KEY);
-    return t && (t === 'mine' || t === 'ai' || packs.some((p) => p.id === t)) ? t : 'basics';
+    return t && (t === 'mine' || t === 'ai' || (t === 'advent' && adventTab) || packs.some((p) => p.id === t)) ? t : 'basics';
   });
   const [list, setList] = useState<SavedSticker[]>([]);
   const [prompt, setPrompt] = useState('');
@@ -567,6 +575,11 @@ export function StickerModal({ chatId, onClose }: { chatId: string; onClose: () 
           <button role="tab" aria-selected={tab === 'mine'} className={tab === 'mine' ? 'active' : ''} onClick={() => choose('mine')} title="Meine Sticker" aria-label="Meine Sticker">
             <Heart size={22} />
           </button>
+          {adventTab && (
+            <button role="tab" aria-selected={tab === 'advent'} className={tab === 'advent' ? 'active' : ''} onClick={() => choose('advent')} title="Advent" aria-label="Adventssticker">
+              <Gift size={22} color={tab === 'advent' ? undefined : '#e5384b'} />
+            </button>
+          )}
           {packs.map((p) => (
             <button key={p.id} role="tab" aria-selected={tab === p.id} className={tab === p.id ? 'active' : ''} onClick={() => choose(p.id)} title={p.name} aria-label={p.name}>
               <img src={stickerUrl(p.id, p.stickers[0])} alt="" />
@@ -604,6 +617,52 @@ export function StickerModal({ chatId, onClose }: { chatId: string; onClose: () 
               ))}
             </div>
             {pack.premium && <p className="sticker-credit">Fluent Emoji von Microsoft · MIT-Lizenz</p>}
+          </>
+        )}
+
+        {tab === 'advent' && (
+          <>
+            <div className="sticker-pack-head">
+              <div className="t">
+                <b>Advent</b>
+                <span>
+                  {advent.length} von 24 gesammelt{season ? ' – jeden Tag ein neuer im Adventskalender' : ''}
+                </span>
+              </div>
+              {season && (
+                <button
+                  className="btn small secondary"
+                  onClick={() => {
+                    onClose();
+                    nav('/advent');
+                  }}
+                >
+                  <Gift size={15} /> Kalender
+                </button>
+              )}
+            </div>
+            <div className="sticker-grid packs">
+              {advent.map((name) => (
+                <button key={name} onClick={() => void sendPackSticker('advent', name, false)} aria-label={`Sticker ${name}`}>
+                  <img src={stickerUrl('advent', name)} alt="" loading="lazy" />
+                </button>
+              ))}
+              {season &&
+                Array.from({ length: Math.max(0, 24 - advent.length) }, (_, i) => (
+                  <button
+                    key={`wrapped-${i}`}
+                    className="adv-slot"
+                    onClick={() => {
+                      onClose();
+                      nav('/advent');
+                    }}
+                    aria-label="Noch verpackt – im Adventskalender öffnen"
+                  >
+                    <Gift size={22} />
+                  </button>
+                ))}
+            </div>
+            <p className="sticker-credit">Fluent Emoji von Microsoft · MIT-Lizenz</p>
           </>
         )}
 

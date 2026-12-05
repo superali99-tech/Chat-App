@@ -110,7 +110,7 @@ export interface Delivery {
 export interface PlusState {
   active: boolean;
   until: string | null;
-  /** trial | stripe | admin */
+  /** trial | stripe | admin | advent (a gift from the Advent calendar) */
   source: string | null;
   cancelAtPeriodEnd: boolean;
   trialAvailable: boolean;
@@ -135,6 +135,8 @@ export interface Me {
   createdAt: string;
   twoStep: { enabled: boolean; email: string | null };
   plus?: PlusState;
+  /** Advent calendar: stickers collected behind its doors, and what its gifts unlocked (e.g. "accent:xmas"); older servers send none */
+  advent?: { stickers: string[]; unlocks: string[] };
   privacy: {
     lastSeen: string;
     online: string;

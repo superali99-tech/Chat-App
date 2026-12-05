@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { api, errorText } from './api';
 import { toast, useApp } from './store';
 import type { PlusState } from './types';
+import { hasUnlock, XMAS_ACCENT, XMAS_REACTIONS } from './advent';
 
 /** What makes Plus show up at all: a server that offers it (older servers and PLUS_ENABLED=false don't). */
 export function plusOffered(s = useApp.getState()) {
@@ -47,6 +48,17 @@ export function requirePlus(reason: PlusReason) {
 function applyState(r: PlusState) {
   const me = useApp.getState().me;
   if (me) useApp.getState().set({ me: { ...me, plus: { active: r.active, until: r.until, source: r.source, cancelAtPeriodEnd: r.cancelAtPeriodEnd, trialAvailable: r.trialAvailable } } });
+}
+
+/** Ends the free trial now; a server before this update doesn't know it yet. */
+export async function endPlusTrial(): Promise<boolean> {
+  try {
+    applyState(await api<PlusState>('/plus/trial/end', { method: 'POST' }));
+    return true;
+  } catch (e) {
+    toast((e as { status?: number }).status === 404 ? 'Dafür braucht dein Verda-Server noch das Update.' : errorText(e), 'error');
+    return false;
+  }
 }
 
 export async function startPlusTrial(): Promise<boolean> {
@@ -149,12 +161,19 @@ export const ACCENTS: { id: string; name: string; swatch: [string, string] }[] =
 
 const ACCENT_KEY = 'verda.accent';
 
-/** The colour in use: the chosen one while Plus is active, else the default. */
+/** The colour in use: the chosen one while Plus is active, else the default. Weihnachtsrot, a gift from the Advent
+ * calendar, needs no Plus. */
 export function useAccent(): string {
   return useApp((s) => {
-    const a = s.me?.plus?.active ? (s.me.settings?.accent as string | undefined) : undefined;
-    return a && ACCENTS.some((x) => x.id === a) ? a : 'verda';
+    const a = s.me?.settings?.accent as string | undefined;
+    if (a === XMAS_ACCENT.id && hasUnlock(s.me, 'accent:xmas')) return a;
+    return a && s.me?.plus?.active && ACCENTS.some((x) => x.id === a) ? a : 'verda';
   });
+}
+
+/** e.g. "Ozean" for "ocean" */
+export function accentName(id: string) {
+  return id === XMAS_ACCENT.id ? XMAS_ACCENT.name : ACCENTS.find((a) => a.id === id)?.name;
 }
 
 /** Sets the colour on the page and remembers it, so the next start shows it before the account has loaded. */
@@ -171,13 +190,16 @@ export function applyAccent(id: string) {
 
 export function restoreAccent() {
   const id = localStorage.getItem(ACCENT_KEY);
-  if (id && ACCENTS.some((x) => x.id === id)) document.documentElement.dataset.accent = id;
+  if (id && (id === XMAS_ACCENT.id || ACCENTS.some((x) => x.id === id))) document.documentElement.dataset.accent = id;
 }
 
 export const DEFAULT_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
-/** Quick reactions under a message: the person's own six with Plus, else the default ones. */
+/** Quick reactions under a message: the Christmas ones when turned on (a gift from the Advent calendar), the person's
+ * own six with Plus, else the default ones. */
 export function useQuickReactions(): string[] {
+  const xmas = useApp((s) => !!s.me?.settings?.xmasReactions && hasUnlock(s.me, 'reactions:xmas'));
   const custom = useApp((s) => (s.me?.plus?.active ? (s.me.settings?.quickReactions as unknown) : undefined));
+  if (xmas) return XMAS_REACTIONS;
   return Array.isArray(custom) && custom.length === 6 && custom.every((e) => typeof e === 'string' && e.length <= 16) ? (custom as string[]) : DEFAULT_REACTIONS;
 }

@@ -7,6 +7,7 @@ import {
   ACCENTS,
   DEFAULT_REACTIONS,
   applyAccent,
+  endPlusTrial,
   openPlusUpsell,
   requirePlus,
   setPlusRenewal,
@@ -22,6 +23,7 @@ import {
 import { Modal, Spinner, confirmDialog } from '../../components/ui';
 import { EmojiPicker } from '../../components/EmojiPicker';
 import { saveSettings } from '../settings/sections/common';
+import { useUnlock, XMAS_ACCENT } from '../../lib/advent';
 import { PREMIUM_STICKER_COUNT, SHOWCASE, STICKER_PACKS, stickerUrl } from './stickers';
 
 /** The small golden crown next to the names of people with Verda Plus. */
@@ -33,7 +35,7 @@ export function PlusCrown({ size, title = 'Verda Plus' }: { size?: number; title
   );
 }
 
-const SOURCE: Record<string, string> = { trial: 'Testzeitraum', stripe: 'Abo', admin: 'Geschenk vom Verda-Team' };
+const SOURCE: Record<string, string> = { trial: 'Testzeitraum', stripe: 'Abo', admin: 'Geschenk vom Verda-Team', advent: 'Geschenk aus dem Adventskalender' };
 
 function trialLabel(days: number) {
   if (days === 30 || days === 31) return '1 Monat kostenlos testen';
@@ -98,7 +100,7 @@ function useFeatures(open: { accent: () => void; reactions: () => void }): Featu
 export function PlusSection() {
   const me = useApp((s) => s.me);
   const { offered, active, state, offer, hidden } = usePlus();
-  const [busy, setBusy] = useState<null | 'trial' | 'pay' | 'renew'>(null);
+  const [busy, setBusy] = useState<null | 'trial' | 'pay' | 'renew' | 'end'>(null);
   const [welcome, setWelcome] = useState(false);
   const { waiting, welcome: paid } = usePlusCheckout();
   const [modal, setModal] = useState<null | 'accent' | 'reactions'>(null);
@@ -122,6 +124,19 @@ export function PlusSection() {
     setBusy('pay');
     // once the payment page is open, "Warte auf deine Zahlung …" shows under the buttons
     if ((await subscribePlus()) === 'active') setWelcome(true);
+    setBusy(null);
+  };
+  const endTrial = async () => {
+    if (
+      !(await confirmDialog(
+        'Testzeitraum beenden?',
+        'Verda Plus endet sofort: Premium-Sticker, App-Farben und deine eigenen Schnellreaktionen sind dann wieder gesperrt. Einen zweiten Testzeitraum gibt es nicht – abonnieren kannst du jederzeit.',
+        { confirmLabel: 'Jetzt beenden', danger: true },
+      ))
+    )
+      return;
+    setBusy('end');
+    if (await endPlusTrial()) toast('Testzeitraum beendet', 'success');
     setBusy(null);
   };
   const renewal = async (renew: boolean) => {
@@ -164,7 +179,7 @@ export function PlusSection() {
           <div className="section-title">Mitgliedschaft</div>
           <div className="setting">
             <span className="txt">
-              <div>{state.source === 'trial' ? 'Kostenloser Testzeitraum' : state.source === 'stripe' ? 'Monatsabo' : 'Verda Plus'}</div>
+              <div>{state.source === 'trial' ? 'Kostenloser Testzeitraum' : state.source === 'stripe' ? 'Monatsabo' : state.source === 'advent' ? 'Geschenk aus dem Adventskalender' : 'Verda Plus'}</div>
               <div className="sub">
                 {state.cancelAtPeriodEnd
                   ? `Gekündigt – endet am ${fmtDate(state.until)}`
@@ -174,10 +189,10 @@ export function PlusSection() {
               </div>
             </span>
           </div>
-          {state.source === 'trial' && offer.payments && (
+          {(state.source === 'trial' || state.source === 'advent') && offer.payments && (
             <div className="setting">
               <span className="txt">
-                <div>Plus nach dem Test behalten</div>
+                <div>{state.source === 'trial' ? 'Plus nach dem Test behalten' : 'Plus danach behalten'}</div>
                 <div className="sub">
                   {waiting
                     ? 'Warte auf deine Zahlung …'
@@ -187,6 +202,17 @@ export function PlusSection() {
               </span>
               <button className="btn small gold" disabled={!!busy} onClick={() => void pay()}>
                 {busy === 'pay' ? <Spinner size={14} /> : 'Abonnieren'}
+              </button>
+            </div>
+          )}
+          {state.source === 'trial' && (
+            <div className="setting">
+              <span className="txt">
+                <div>Testzeitraum beenden</div>
+                <div className="sub">Plus endet sofort – es wird nichts berechnet.</div>
+              </span>
+              <button className="btn small secondary" disabled={!!busy} onClick={() => void endTrial()}>
+                {busy === 'end' ? <Spinner size={14} /> : 'Beenden'}
               </button>
             </div>
           )}
@@ -530,8 +556,11 @@ export function PlusUpsellHost() {
 export function AccentModal({ onClose }: { onClose: () => void }) {
   const current = useAccent();
   const { active } = usePlus();
+  // Weihnachtsrot, a gift from the Advent calendar, comes without Plus
+  const gift = useUnlock('accent:xmas');
+  const list = gift ? [...ACCENTS, XMAS_ACCENT] : ACCENTS;
   const pick = (id: string) => {
-    if (id !== 'verda' && !active) {
+    if (id !== 'verda' && id !== XMAS_ACCENT.id && !active) {
       onClose();
       openPlusUpsell('colors');
       return;
@@ -542,13 +571,13 @@ export function AccentModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="App-Farbe" onClose={onClose}>
       <div className="accent-grid">
-        {ACCENTS.map((a) => (
+        {list.map((a) => (
           <button key={a.id} className={current === a.id ? 'on' : ''} onClick={() => pick(a.id)} aria-pressed={current === a.id}>
             <span className="dot" style={{ background: `linear-gradient(135deg, ${a.swatch[0]}, ${a.swatch[1]})` }}>
               {current === a.id && <Check size={20} strokeWidth={3} />}
             </span>
             {a.name}
-            {a.id !== 'verda' && !active && <PlusCrown />}
+            {a.id === XMAS_ACCENT.id ? <span aria-label="Geschenk aus dem Adventskalender">🎁</span> : a.id !== 'verda' && !active && <PlusCrown />}
           </button>
         ))}
       </div>
@@ -566,7 +595,8 @@ export function ReactionsModal({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = useState(0);
   const save = () => {
     if (!requirePlus('reactions')) return onClose();
-    void saveSettings({ quickReactions: slots });
+    // own reactions replace the Christmas ones from the Advent calendar
+    void saveSettings({ quickReactions: slots, xmasReactions: false });
     toast('Schnellreaktionen gespeichert', 'success');
     onClose();
   };

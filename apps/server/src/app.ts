@@ -29,6 +29,7 @@ import supportRoutes from './modules/support.js';
 import utilRoutes from './modules/util.js';
 import backupRoutes from './modules/backups.js';
 import plusRoutes from './modules/plus.js';
+import adventRoutes from './modules/advent.js';
 import { latestAppRelease } from './lib/appRelease.js';
 import { plusOffer } from './lib/plus.js';
 import { flagsFor } from './lib/features.js';
@@ -148,6 +149,7 @@ export async function buildApp() {
   await app.register(utilRoutes);
   await app.register(backupRoutes);
   await app.register(plusRoutes);
+  await app.register(adventRoutes);
 
   return app;
 }

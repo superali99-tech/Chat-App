@@ -39,7 +39,8 @@ import { chatTitle, fileSize } from '../../../lib/format';
 import { defaultNotificationSettings, notificationSettings, type NotificationSettings } from '../../../lib/notify';
 import { disablePush, enablePush, pushSupported, type PushResult } from '../../../lib/push';
 import { PREMIUM_TONES, playMessageTone, type ToneName } from '../../../lib/sound';
-import { ACCENTS, openPlusUpsell, useAccent, usePlus, useQuickReactions } from '../../../lib/plus';
+import { accentName, openPlusUpsell, useAccent, usePlus, useQuickReactions } from '../../../lib/plus';
+import { useUnlock, XMAS_REACTIONS } from '../../../lib/advent';
 import { isNativeApp } from '../../../lib/config';
 import { AccentModal, PlusCrown, ReactionsModal } from '../../plus/Plus';
 import { toast, useApp, useChats, useUi } from '../../../lib/store';
@@ -147,6 +148,8 @@ export function ChatsSection() {
   const accent = useAccent();
   const reactions = useQuickReactions();
   const xmas = useSeason((s) => s.xmas);
+  const giftAccent = useUnlock('accent:xmas');
+  const giftReactions = useUnlock('reactions:xmas');
 
   const archiveAll = async () => {
     const list = Object.values(chats).filter((c) => !c.me.archived && !c.me.locked);
@@ -188,15 +191,15 @@ export function ChatsSection() {
             </div>
           </span>
         </div>
-        {plus.offered && (
+        {(plus.offered || giftAccent) && (
           <SettingRow
             icon={<Palette size={20} />}
             title={
               <span className="row" style={{ gap: 6 }}>
-                App-Farbe {!plus.active && <PlusCrown size={13} />}
+                App-Farbe {plus.offered && !plus.active && <PlusCrown size={13} />}
               </span>
             }
-            sub={ACCENTS.find((a) => a.id === accent)?.name}
+            sub={accentName(accent)}
             onClick={() => setPlusModal('accent')}
           />
         )}
@@ -236,6 +239,14 @@ export function ChatsSection() {
             }
             sub={reactions.join(' ')}
             onClick={() => (plus.active ? setPlusModal('reactions') : openPlusUpsell('reactions'))}
+          />
+        )}
+        {giftReactions && (
+          <SettingRow
+            icon={<span style={{ fontSize: 18, lineHeight: 1 }}>🎄</span>}
+            title="Weihnachts-Reaktionen"
+            sub={`${XMAS_REACTIONS.join(' ')} – ein Geschenk aus dem Adventskalender`}
+            right={<Toggle on={!!me.settings?.xmasReactions} onChange={(v) => void saveSettings({ xmasReactions: v })} label="Weihnachts-Reaktionen" />}
           />
         )}
         <SettingRow icon={<Keyboard size={20} />} title="Eingabetaste sendet" sub="Mit der Eingabetaste senden, Umschalt+Eingabe für neue Zeile" right={<Toggle on={ui.enterToSend} onChange={(v) => ui.set({ enterToSend: v })} label="Eingabetaste sendet" />} />

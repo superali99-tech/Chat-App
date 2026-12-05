@@ -25,6 +25,7 @@ import {
   Sparkles,
   Star,
   Users,
+  Gift,
 } from 'lucide-react';
 import { useApp } from '../../lib/store';
 import { listAccounts } from '../../lib/accounts';
@@ -36,6 +37,7 @@ import { MyQrModal } from './sections/Profile';
 import { PlusCrown, PlusPromo } from '../plus/Plus';
 import { UpdateCard } from '../../components/UpdateCard';
 import { usePlus } from '../../lib/plus';
+import { useAdventDue, useAdventSeason } from '../../lib/advent';
 
 const STAFF = ['support', 'moderator', 'admin', 'superadmin'];
 
@@ -110,6 +112,8 @@ export default function SettingsTab() {
   const active = loc.pathname.startsWith('/admin') ? 'admin' : loc.pathname.startsWith('/business') ? 'business' : (loc.pathname.split('/')[2] ?? '');
   const accounts = listAccounts();
   const plus = usePlus();
+  const advent = useAdventSeason();
+  const due = useAdventDue();
 
   const list = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -164,6 +168,19 @@ export default function SettingsTab() {
           <>
             <UpdateCard place="settings" />
             <PlusPromo />
+            {advent && (
+              <div className="settings-group">
+                <button className={`setting${loc.pathname === '/advent' ? ' active' : ''}`} onClick={() => nav('/advent')}>
+                  <span className="ic" style={{ '--tile': 'linear-gradient(135deg, #e5384b, #9f1239)', '--tile-fg': '#fff' } as CSSProperties}>
+                    <Gift size={21} />
+                  </span>
+                  <span className="txt">
+                    <div>Adventskalender</div>
+                    <div className="sub">{due ? `Türchen ${due} wartet auf dich 🎁` : 'Jeden Tag ein Türchen mit Sticker – manchmal mit Geschenk'}</div>
+                  </span>
+                </button>
+              </div>
+            )}
           </>
         )}
 

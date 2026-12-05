@@ -13,6 +13,7 @@ import { redis } from '../lib/redis.js';
 import { notifyDevicesChanged } from './keys.js';
 import { plusState } from '../lib/plus.js';
 import { syncPlus } from './plus.js';
+import { adventPerks } from '../lib/advent.js';
 
 export async function meResponse(userId: string) {
   const u = await one(
@@ -46,6 +47,8 @@ export async function meResponse(userId: string) {
     createdAt: u.created_at,
     twoStep: { enabled: u.two_step, email: u.two_step_email },
     plus: plusState(u),
+    /** Advent calendar: the stickers collected and what its gifts unlocked */
+    advent: await adventPerks(userId),
     privacy: {
       lastSeen: u.last_seen,
       online: u.online,
@@ -340,6 +343,7 @@ export default async function accountRoutes(app: FastifyInstance) {
       ),
       business: await one(`SELECT * FROM business_profiles WHERE user_id=$1`, [id]),
       orders: await q(`SELECT id, business_id, items, total_cents, currency, status, created_at FROM orders WHERE customer_id=$1`, [id]),
+      adventCalendar: await q(`SELECT year, day, opened_at, gift FROM advent_doors WHERE user_id=$1 ORDER BY year, day`, [id]),
       securityEvents: await q(`SELECT type, ip, created_at FROM security_events WHERE user_id=$1 ORDER BY created_at DESC LIMIT 500`, [id]),
     };
     return data;

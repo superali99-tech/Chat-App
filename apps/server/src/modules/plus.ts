@@ -193,6 +193,14 @@ export default async function plusRoutes(app: FastifyInstance) {
       return statusFor(me);
     });
 
+    auth.post('/plus/trial/end', { config: { summary: 'End the free trial of Verda Plus now (there is no second one)' } }, async (req) => {
+      const me = req.auth!.sub;
+      const s = plusState(await plusRow(me));
+      if (!s.active || s.source !== 'trial') throw badRequest('no_trial', 'Es läuft gerade kein Testzeitraum.');
+      await setPlus(me, new Date(), 'trial', { trial: true });
+      return statusFor(me);
+    });
+
     auth.post('/plus/checkout', { config: { summary: 'Stripe Checkout page for subscribing to Verda Plus' } }, async (req) => {
       const me = req.auth!.sub;
       if (!paymentsReady()) throw unavailable('payments_not_configured', 'Bezahlen ist auf diesem Server noch nicht eingerichtet.');
@@ -211,8 +219,8 @@ export default async function plusRoutes(app: FastifyInstance) {
       if (r?.stripe_subscription_id && plusState(r).active && !r.plus_cancel_at_period_end) throw conflict('already_plus', 'Du hast Verda Plus bereits.');
       const done = `${config.apiUrl}/plus/checkout/done`;
       const until = r?.plus_until ? new Date(r.plus_until).getTime() : 0;
-      // during the free trial, the first payment is due when the trial ends (Stripe needs at least 48 hours ahead)
-      const trialEnd = r?.plus_source === 'trial' && until > Date.now() + 49 * 3_600_000 ? Math.floor(until / 1000) : null;
+      // during the free trial or a gift of Plus, the first payment is due when it ends (Stripe needs at least 48 hours ahead)
+      const trialEnd = (r?.plus_source === 'trial' || r?.plus_source === 'advent') && until > Date.now() + 49 * 3_600_000 ? Math.floor(until / 1000) : null;
       const offer = plusOffer();
       const price: Record<string, string> = config.plus.stripePriceId
         ? { 'line_items[0][price]': config.plus.stripePriceId }
@@ -246,7 +254,7 @@ export default async function plusRoutes(app: FastifyInstance) {
     auth.post('/plus/cancel', { config: { summary: 'Cancel the subscription at the end of the paid period' } }, async (req) => {
       const me = req.auth!.sub;
       const r = await plusRow(me);
-      if (!r?.stripe_subscription_id || !paymentsReady()) throw badRequest('nothing_to_cancel', 'Es gibt kein laufendes Abo. Ein Testzeitraum endet von selbst.');
+      if (!r?.stripe_subscription_id || !paymentsReady()) throw badRequest('nothing_to_cancel', 'Es gibt kein laufendes Abo. Einen Testzeitraum beendest du mit „Testzeitraum beenden“.');
       await applySubscription(await stripe(`subscriptions/${r.stripe_subscription_id}`, { cancel_at_period_end: 'true' }), me);
       return statusFor(me);
     });

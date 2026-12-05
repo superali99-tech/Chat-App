@@ -16,6 +16,7 @@ import { featureOn } from '../lib/features';
 import { AnnouncementBanner } from './Announcements';
 import { Snowfall, XmasLights } from './Xmas';
 import { useLogo } from '../lib/season';
+import { watchAdvent } from '../lib/advent';
 
 // the screens' code is loaded in the background after the start (see preloadScreens), so opening them doesn't wait
 const screens = {
@@ -29,6 +30,7 @@ const screens = {
   settings: () => import('../features/settings/SettingsTab'),
   settingsPage: () => import('../features/settings/SettingsPage'),
   join: () => import('../features/chats/JoinPage'),
+  advent: () => import('../features/advent/AdventCalendar'),
 };
 const StatusList = lazy(screens.status);
 const ChannelView = lazy(screens.channel);
@@ -42,6 +44,7 @@ const SettingsPage = lazy(screens.settingsPage);
 const AdminApp = lazy(() => import('../features/admin/AdminApp'));
 const BusinessApp = lazy(() => import('../features/business/BusinessApp'));
 const JoinPage = lazy(screens.join);
+const AdventCalendar = lazy(screens.advent);
 
 function preloadScreens() {
   for (const load of Object.values(screens)) void load().catch(() => {});
@@ -91,12 +94,14 @@ export default function Shell() {
   const chats = useChats((s) => s.chats);
   const seg = loc.pathname.split('/')[1] || 'chats';
   const tab = seg === 'chats' || seg === '' ? 'chats' : seg === 'channels' ? 'status' : seg;
-  const hasMain = /^\/(chats|channels|communities|ai|settings|admin|business|join|community|c|u|call)\/.+/.test(loc.pathname) || loc.pathname.startsWith('/admin') || loc.pathname.startsWith('/business');
+  const hasMain = /^\/(chats|channels|communities|ai|settings|admin|business|join|community|c|u|call)\/.+/.test(loc.pathname) || loc.pathname.startsWith('/admin') || loc.pathname.startsWith('/business') || loc.pathname === '/advent';
   const unreadChats = useMemo(
     () => Object.values(chats).filter((c) => !c.me.archived && (c.unread > 0 || c.me.markedUnread) && !(c.me.mutedUntil && Date.parse(c.me.mutedUntil) > Date.now())).length,
     [chats],
   );
   useEffect(() => updateAppBadge(), [chats]);
+  // the Advent calendar: which door is due today (the gift button's dot)
+  useEffect(() => watchAdvent(), []);
   useEffect(() => {
     const id = setTimeout(preloadScreens, 1200);
     return () => clearTimeout(id);
@@ -181,6 +186,7 @@ export default function Shell() {
             <Route path="/c/:code" element={<JoinPage kind="channel" />} />
             <Route path="/u/:code" element={<JoinPage kind="contact" />} />
             <Route path="/call/:code" element={<JoinPage kind="call" />} />
+            <Route path="/advent" element={<AdventCalendar />} />
             <Route path="/status/*" element={<Welcome kind="status" />} />
             <Route path="/channels" element={<Welcome kind="status" />} />
             <Route path="/communities" element={<Welcome kind="communities" />} />
