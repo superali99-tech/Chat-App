@@ -72,6 +72,10 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.4.1': [
+    'Start-Animation: Die Weihnachts-Animation kommt jetzt auch, wenn du Verda nach mindestens 30 Sekunden wieder öffnest – nicht nur beim allerersten Start.',
+    'Kommt nicht in die Quere: Öffnest du Verda über eine Benachrichtigung, für einen Anruf oder nach dem Auswählen eines Fotos, bleibt sie weg. Antippen oder „Zurück“ überspringt sie.',
+  ],
   '1.4.0': [
     'Adventskalender: Jeden Tag ein Türchen mit einem neuen 3D-Sticker – oben bei den Chats auf das Geschenk tippen.',
     'Geschenke hinter den Türchen: Verda Plus zum Nikolaus und an Heiligabend, die App-Farbe Weihnachtsrot, der Hintergrund Winternacht und Weihnachts-Reaktionen.',

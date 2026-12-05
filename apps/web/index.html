@@ -115,18 +115,16 @@
       </div>
     </div>
     <script>
-      // Christmas: data-season for the app's design, and the intro once per start (not with "Animationen reduzieren",
-      // after "Weihnachts-Design" was turned off in the settings, or on pages opened from a link such as a call)
+      // Christmas: data-season for the app's design, and the intro when the app starts (not with "Animationen reduzieren",
+      // after "Weihnachts-Design" was turned off in the settings, or on pages opened from a link such as a call).
+      // window.verdaIntro plays it again and skips it: the Android app plays it when it comes back after a while
+      // (src/lib/introAgain.ts) and skips it when a notification or a link opens a screen.
       (function () {
         var el = document.getElementById('xmas-intro');
         try {
           var d = new Date();
           if (!(d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6)) || localStorage.getItem('verda.xmas') === 'off') return el.remove();
           document.documentElement.setAttribute('data-season', 'xmas');
-          var ui = JSON.parse(localStorage.getItem('verda.ui') || '{}') || {};
-          var still = typeof ui.reduceMotion === 'boolean' ? ui.reduceMotion : window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-          if (still || sessionStorage.getItem('verda.intro') || /^\/(call|reset-pin|share)\b/.test(location.pathname)) return el.remove();
-          sessionStorage.setItem('verda.intro', '1');
           var snow = el.querySelector('.xi-snow');
           for (var i = 0; i < 48; i++) {
             var f = document.createElement('i');
@@ -137,26 +135,42 @@
               ';animation-duration:' + fall.toFixed(1) + 's;animation-delay:-' + (Math.random() * fall).toFixed(1) + 's;--dx:' + Math.round((Math.random() - 0.5) * 70) + 'px';
             snow.appendChild(f);
           }
-          el.className = 'play';
-          var done = false;
+          var root = function () {
+            return document.getElementById('root');
+          };
+          var playing = false;
+          var timer = 0;
+          // zooms into the app; returns whether the intro was playing
           var finish = function () {
-            if (done) return;
-            done = true;
-            el.className = 'play out';
-            var root = document.getElementById('root');
-            if (root) root.classList.add('xi-enter');
-            setTimeout(function () {
-              el.remove();
-              if (root) root.classList.remove('xi-enter');
-            }, 900);
-          };
-          var timer = setTimeout(finish, 2300);
-          var skip = function () {
+            if (!playing) return false;
+            playing = false;
             clearTimeout(timer);
-            finish();
+            el.className = 'play out';
+            if (root()) root().classList.add('xi-enter');
+            timer = setTimeout(function () {
+              el.className = '';
+              if (root()) root().classList.remove('xi-enter');
+            }, 900);
+            return true;
           };
-          el.addEventListener('pointerdown', skip);
-          window.addEventListener('keydown', skip, { once: true });
+          var play = function () {
+            if (playing) return;
+            clearTimeout(timer);
+            el.className = '';
+            if (root()) root().classList.remove('xi-enter');
+            void el.offsetWidth; // hidden for a moment, so every animation starts from the beginning
+            el.className = 'play';
+            playing = true;
+            timer = setTimeout(finish, 2300);
+          };
+          el.addEventListener('pointerdown', finish);
+          window.addEventListener('keydown', finish);
+          window.verdaIntro = { play: play, skip: finish };
+          var ui = JSON.parse(localStorage.getItem('verda.ui') || '{}') || {};
+          var still = typeof ui.reduceMotion === 'boolean' ? ui.reduceMotion : window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (still || sessionStorage.getItem('verda.intro') || /^\/(call|reset-pin|share)\b/.test(location.pathname)) return;
+          sessionStorage.setItem('verda.intro', '1');
+          play();
         } catch (e) {
           el.remove();
         }

@@ -7,13 +7,16 @@ import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Contacts } from '@capacitor-community/contacts';
 import { useApp } from './store';
+import { playIntroOnReturn, skipIntro } from './introAgain';
 
 /** Layers that close on Escape: dialogs, menus, media and status viewers. */
 const DISMISSABLE = '.overlay, .menu, .viewer, .story[role="dialog"]';
 
 export function initNativeApp() {
-  // Back button: close what is open, else go back, else move the app to the background like other messengers do
+  // Back button: end the Christmas intro, close what is open, else go back, else move the app to the background like
+  // other messengers do
   void App.addListener('backButton', ({ canGoBack }) => {
+    if (skipIntro()) return;
     if (document.querySelector(DISMISSABLE)) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     else if (canGoBack) history.back();
     else void App.minimizeApp();
@@ -21,7 +24,10 @@ export function initNativeApp() {
   // tapping a notification opens what it is about (chat, incoming call, status)
   void LocalNotifications.addListener('localNotificationActionPerformed', ({ notification }) => {
     const url = notification.extra?.url;
-    if (typeof url === 'string') openWhenReady(url);
+    if (typeof url === 'string') {
+      skipIntro();
+      openWhenReady(url);
+    }
   });
   // the home-screen widget opens chats with verda://open/<path>, while the app runs and when it starts the app
   void App.addListener('appUrlOpen', ({ url }) => openDeepLink(url));
@@ -29,13 +35,17 @@ export function initNativeApp() {
     .then((r) => r?.url && openDeepLink(r.url))
     .catch(() => {});
   void import('./widget').then((w) => w.startWidgetSync());
+  playIntroOnReturn();
 }
 
 /** Only paths of the app itself, e.g. verda://open/chats/<id>. */
 function openDeepLink(url: string) {
   const m = /^verda:\/\/open(\/[\w/-]*)?$/.exec(url);
   const path = m ? m[1] || '/' : null;
-  if (path && /^\/((chats|channels|communities)\/[\w-]{1,64}|calls|status|settings(\/[\w-]{1,40})?|business)?$/.test(path)) openWhenReady(path);
+  if (path && /^\/((chats|channels|communities)\/[\w-]{1,64}|calls|status|settings(\/[\w-]{1,40})?|business)?$/.test(path)) {
+    skipIntro();
+    openWhenReady(path);
+  }
 }
 
 /** Navigates once the app has started (a link that started the app arrives before the screens exist). */
