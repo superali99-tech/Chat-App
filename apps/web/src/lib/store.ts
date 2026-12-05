@@ -46,6 +46,8 @@ export interface ServerConfig {
     storage: string;
   };
   vapidPublicKey: string;
+  /** the Firebase project the Android app starts with to get pushes (null: not set up in the admin console) */
+  fcmClient?: { projectId: string; appId: string; apiKey: string; senderId: string } | null;
   limits: { maxUploadBytes: number; maxGroupMembers: number; maxCallParticipants: number };
   webauthnRpId: string;
 }

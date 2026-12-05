@@ -72,6 +72,12 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.5.0': [
+    'Anruf-Bildschirm: Ruft dich jemand an, erscheint „Anruf von Alex“ mit Annehmen und Ablehnen – wie bei einem normalen Anruf, auch auf dem Sperrbildschirm und mit deinem Klingelton.',
+    'Benachrichtigungen bei geschlossener App: Neue Nachrichten und Anrufe kommen auch an, wenn Verda geschlossen ist (sobald dein Server Firebase eingerichtet hat).',
+    'Name aus deinen Kontakten: Anrufe zeigen den Namen, unter dem du die Person gespeichert hast.',
+    'Für Admins: Firebase unter Einstellungen → Administration → „Push & Anrufe“ einrichten – zwei Dateien hochladen, mit Schritt-für-Schritt-Anleitung.',
+  ],
   '1.4.1': [
     'Start-Animation: Die Weihnachts-Animation kommt jetzt auch, wenn du Verda nach mindestens 30 Sekunden wieder öffnest – nicht nur beim allerersten Start.',
     'Kommt nicht in die Quere: Öffnest du Verda über eine Benachrichtigung, für einen Anruf oder nach dem Auswählen eines Fotos, bleibt sie weg. Antippen oder „Zurück“ überspringt sie.',

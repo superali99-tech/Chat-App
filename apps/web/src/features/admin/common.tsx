@@ -193,6 +193,8 @@ export const AUDIT_ACTION: Record<string, string> = {
   'admin.announcement.update': 'Ankündigung geändert',
   'admin.announcement.delete': 'Ankündigung gelöscht',
   'admin.push.broadcast': 'Push an alle gesendet',
+  'admin.push.fcm': 'Firebase (Push Android) eingerichtet',
+  'admin.push.fcm.remove': 'Firebase (Push Android) entfernt',
   'admin.flag.update': 'Feature-Flag geändert',
   'admin.ticket.reply': 'Ticket beantwortet',
   'admin.ticket.update': 'Ticket geändert',

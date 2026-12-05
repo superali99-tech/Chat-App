@@ -9,7 +9,8 @@
  *
  * Needs JDK 21 and the Android SDK (ANDROID_HOME). android/ is generated and not committed: everything Verda
  * changes in it (permissions, icons, splash screen, version) is applied here, so it can be recreated any time.
- * Verda's own native code (MainActivity, the home-screen widget) lives in native/ and is copied in.
+ * Verda's own native code (MainActivity, the home-screen widget, pushes and the incoming call screen) lives in
+ * native/ and is copied in.
  * VERDA_API_URL builds in a default server; without it the app asks for the server address on first start.
  * --skip-web reuses the existing web build.
  * Built from 1 December to 6 January, the app wears its Christmas look: the icon with a Santa hat and a dark green launch
@@ -115,10 +116,39 @@ const WIDGET = `        <receiver android:name=".VerdaWidgetProvider" android:ex
 const CONTACTS_PERMISSION = `    <uses-permission android:name="android.permission.READ_CONTACTS" />
 `;
 
+// Pushes while the app is closed (Firebase, started from the server's settings: no google-services.json) and the
+// incoming call screen over the lock screen (native/java/app/verda/messenger/VerdaPush.java)
+const PUSH_PERMISSIONS = `    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+`;
+const PUSH = `        <service android:name=".VerdaMessagingService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".IncomingCallActivity"
+            android:exported="false"
+            android:theme="@style/VerdaCallTheme"
+            android:launchMode="singleTask"
+            android:taskAffinity="app.verda.messenger.call"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density" />
+        <receiver android:name=".CallActionReceiver" android:exported="false" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_verda" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/verda_brand" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages" />
+`;
+
 edit(join(main, 'AndroidManifest.xml'), (s, anchor) => {
   if (!s.includes('android.permission.CAMERA')) s = s.replace(anchor('</manifest>'), `${PERMISSIONS}</manifest>`);
   if (!s.includes('android.permission.READ_CONTACTS')) s = s.replace(anchor('</manifest>'), `${CONTACTS_PERMISSION}</manifest>`);
   if (!s.includes('VerdaWidgetProvider')) s = s.replace(anchor('    </application>'), `${WIDGET}    </application>`);
+  if (!s.includes('USE_FULL_SCREEN_INTENT')) s = s.replace(anchor('</manifest>'), `${PUSH_PERMISSIONS}</manifest>`);
+  if (!s.includes('VerdaMessagingService')) s = s.replace(anchor('    </application>'), `${PUSH}    </application>`);
+  if (!s.includes('.VerdaApplication')) s = s.replace(anchor('<application\n'), '<application\n        android:name=".VerdaApplication"\n');
   if (!s.includes('android:allowBackup="false"')) {
     // The private keys stay out of Android's cloud backup (Verda has its own encrypted backup). Servers in the
     // local network usually run without a certificate, so plain http is allowed: the user chooses the server.
@@ -137,6 +167,16 @@ edit(join(android, 'app/build.gradle'), (s, anchor) => {
   s = s.replace(/versionCode \d+/, `versionCode ${major * 10000 + minor * 100 + patch}`).replace(/versionName "[^"]*"/, `versionName "${version}"`);
   // source maps of the web build don't need to ship in the app
   if (!s.includes('!*.map')) s = s.replace(anchor(":!*~'"), ":!*~:!*.map'");
+  // Firebase Cloud Messaging: pushes while the app is closed (VerdaMessagingService)
+  if (!s.includes('firebase-messaging')) {
+    s = s.replace(
+      anchor("    implementation project(':capacitor-android')\n"),
+      `    implementation project(':capacitor-android')
+    implementation platform('com.google.firebase:firebase-bom:35.2.0')
+    implementation 'com.google.firebase:firebase-messaging'
+`,
+    );
+  }
   // release signing from the environment (apk --release); unsigned without it
   if (!s.includes('signingConfigs.verda')) {
     s = s.replace(

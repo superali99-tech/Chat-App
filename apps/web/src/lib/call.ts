@@ -11,7 +11,7 @@ import { api, errorText } from './api';
 import { playHangupTone, startRinging, stopRinging } from './sound';
 import { notificationSettings } from './notify';
 import { toast, useApp, useChats } from './store';
-import { socketEndpoint } from './config';
+import { isNativeApp, socketEndpoint } from './config';
 import { chatTitle, profileName } from './format';
 import { clearSystemNotice, showSystemNotice } from './systemNotice';
 
@@ -592,6 +592,7 @@ export async function joinExisting(call: CallInfo, opts: { video: boolean; t?: T
 
 export async function acceptIncoming(inc: IncomingCall, video: boolean) {
   stopRinging();
+  void clearSystemNotice(`call-${inc.call.id}`);
   useCall.setState({ incoming: S().incoming.filter((i) => i.call.id !== inc.call.id) });
   if (S().phase !== 'idle') await hangup();
   const title = inc.chat?.type === 'group' ? (inc.chat.name ?? 'Gruppe') : inc.caller.displayName ?? 'Anruf';
@@ -601,6 +602,7 @@ export async function acceptIncoming(inc: IncomingCall, video: boolean) {
 
 export function declineIncoming(inc: IncomingCall, busy = false) {
   useCall.setState({ incoming: S().incoming.filter((i) => i.call.id !== inc.call.id) });
+  void clearSystemNotice(`call-${inc.call.id}`);
   if (!S().incoming.length && S().phase === 'idle') stopRinging();
   void appTransport.request('call:decline', { callId: inc.call.id, busy }).catch(() => {});
 }
@@ -732,24 +734,61 @@ export function setLowData(on: boolean) {
 
 /* ───────────── incoming calls (logged-in app) ───────────── */
 
+/** Rings the way a call rings while Verda is open: the app's ringtone, and a notification while it is not on screen. */
+function ringInApp(inc: IncomingCall) {
+  if (S().phase === 'idle') startRinging(false);
+  else navigator.vibrate?.([200, 100, 200]);
+  if (document.visibilityState !== 'visible')
+    void showSystemNotice({
+      title: inc.chat?.type === 'group' ? (inc.chat.name ?? 'Gruppenanruf') : (inc.caller.displayName ?? 'Anruf'),
+      body: inc.call.media === 'video' ? 'Eingehender Videoanruf – tippen zum Annehmen' : 'Eingehender Sprachanruf – tippen zum Annehmen',
+      tag: `call-${inc.call.id}`,
+      url: `/calls?accept=${inc.call.id}`,
+      channel: 'calls',
+      sticky: true,
+    });
+}
+
+/**
+ * In the Android app in the background: the phone's own call screen ("Anruf von Alex", over the lock screen too) with
+ * the phone's ringtone. False where the app cannot show it.
+ */
+async function ringOnPhone(inc: IncomingCall & { declineToken?: string }): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  const group = inc.chat?.type === 'group' || !!inc.call.isGroup;
+  const caller = profileName(useChats.getState().profiles[inc.caller.id], inc.caller.displayName ?? 'Unbekannt');
+  const { showNativeCall } = await import('./nativePush');
+  return showNativeCall({
+    callId: inc.call.id,
+    title: group ? (inc.chat?.name ?? 'Gruppenanruf') : caller,
+    body: group ? `${caller} ruft an` : undefined,
+    media: inc.call.media === 'video' ? 'video' : 'audio',
+    group,
+    chatId: inc.chat?.id,
+    uid: useApp.getState().userId ?? undefined,
+    declineToken: inc.declineToken,
+  });
+}
+
+/** set when the call screen's Annehmen or Ablehnen opened the app: it handles the call, nothing rings again */
+let callLinkAt = 0;
+export function noteCallLink() {
+  callLinkAt = Date.now();
+}
+
 export function wireCalls() {
   const offs = [
-    on('ws:call:incoming', (inc: IncomingCall) => {
+    on('ws:call:incoming', (inc: IncomingCall & { declineToken?: string }) => {
       if (S().incoming.some((i) => i.call.id === inc.call.id) || S().call?.id === inc.call.id) return;
       useCall.setState({ incoming: [...S().incoming, inc] });
       if (inc.caller.id) useChats.getState().setProfiles([{ id: inc.caller.id, displayName: inc.caller.displayName ?? null, avatarUrl: inc.caller.avatarUrl ?? null } as any]);
-      const ring = notificationSettings().calls;
-      if (S().phase === 'idle' && ring) startRinging(false);
-      else if (ring) navigator.vibrate?.([200, 100, 200]);
-      if (document.visibilityState !== 'visible' && ring)
-        void showSystemNotice({
-          title: inc.chat?.type === 'group' ? (inc.chat.name ?? 'Gruppenanruf') : (inc.caller.displayName ?? 'Anruf'),
-          body: inc.call.media === 'video' ? 'Eingehender Videoanruf – tippen zum Annehmen' : 'Eingehender Sprachanruf – tippen zum Annehmen',
-          tag: `call-${inc.call.id}`,
-          url: `/calls?accept=${inc.call.id}`,
-          channel: 'calls',
-          sticky: true,
+      if (!notificationSettings().calls) return;
+      // Verda in the background and not in a call: ring like a phone call; else as before
+      if (document.visibilityState !== 'visible' && S().phase === 'idle')
+        void ringOnPhone(inc).then((shown) => {
+          if (!shown && S().incoming.some((i) => i.call.id === inc.call.id)) ringInApp(inc);
         });
+      else ringInApp(inc);
     }),
     on('ws:call:handled', (d: { callId: string; deviceId?: string }) => {
       void clearSystemNotice(`call-${d.callId}`);
@@ -771,9 +810,21 @@ export function wireCalls() {
     if (S().phase !== 'idle') void transport.request('call:leave', {}).catch(() => {});
   };
   window.addEventListener('beforeunload', beforeUnload);
+  // Verda comes on screen while a call rings on the phone: its own incoming call screen takes over, with its ringtone
+  const onScreen = () => {
+    if (document.visibilityState !== 'visible' || !isNativeApp() || !S().incoming.length) return;
+    for (const inc of S().incoming) void clearSystemNotice(`call-${inc.call.id}`);
+    setTimeout(() => {
+      const st = S();
+      if (document.visibilityState !== 'visible' || st.phase !== 'idle' || !st.incoming.length || Date.now() - callLinkAt < 5_000) return;
+      if (notificationSettings().calls) startRinging(false);
+    }, 900);
+  };
+  document.addEventListener('visibilitychange', onScreen);
   return () => {
     offs.forEach((f) => f());
     window.removeEventListener('beforeunload', beforeUnload);
+    document.removeEventListener('visibilitychange', onScreen);
   };
 }
 

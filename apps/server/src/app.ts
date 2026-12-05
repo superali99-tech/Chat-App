@@ -17,7 +17,7 @@ import keyRoutes from './modules/keys.js';
 import socialRoutes from './modules/social.js';
 import chatRoutes from './modules/chats.js';
 import mediaRoutes from './modules/media.js';
-import pushRoutes, { pushStatus, vapidKeys } from './modules/push.js';
+import pushRoutes, { fcmSetup, pushStatus, vapidKeys } from './modules/push.js';
 import businessRoutes from './modules/business.js';
 import callRoutes from './modules/calls.js';
 import statusRoutes from './modules/status.js';
@@ -119,12 +119,14 @@ export async function buildApp() {
         aiWebSearch: aiAvailable() && config.ai.webSearch,
         gifs: !!config.gif.giphyApiKey,
         turn: config.turn.turnUrls.length > 0,
-        push: pushStatus(),
+        push: await pushStatus(),
         payments: !!config.stripe.secretKey,
         email: !!config.mail.smtpUrl,
         storage: config.storage.driver,
       },
       vapidPublicKey: (await vapidKeys()).publicKey,
+      /** the Firebase project of this server, for push in the Android app (public values, as in google-services.json) */
+      fcmClient: (await fcmSetup()).client,
       limits: { maxUploadBytes: config.storage.maxUploadBytes, maxGroupMembers: 1024, maxCallParticipants: config.calls.maxParticipants },
       webauthnRpId: config.webauthn.rpId,
     };

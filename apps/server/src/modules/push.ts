@@ -9,7 +9,8 @@ import { parse } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
 
 export interface PushPayload {
-  type: 'message' | 'call' | 'missed_call' | 'channel' | 'status' | 'system' | 'order' | 'announcement' | 'support';
+  /** call_cancel: stops the ringing of an incoming call on a phone (answered elsewhere, declined); Android only */
+  type: 'message' | 'call' | 'call_cancel' | 'missed_call' | 'channel' | 'status' | 'system' | 'order' | 'announcement' | 'support';
   title: string;
   body: string;
   chatId?: string;
@@ -18,6 +19,13 @@ export interface PushPayload {
   url?: string;
   badge?: number;
   data?: Record<string, unknown>;
+  /** calls: voice or video */
+  media?: 'audio' | 'video';
+  /** calls: the person rung, and the token that lets the notification decline the call without signing in */
+  uid?: string;
+  declineToken?: string;
+  /** calls: a group call (the title is the group's name, the body who calls) */
+  group?: boolean;
 }
 
 /* ───────────── Web Push (VAPID) ───────────── */
@@ -44,11 +52,91 @@ export async function vapidKeys() {
 
 /* ───────────── FCM HTTP v1 (Android) ───────────── */
 
-let fcmToken: { token: string; exp: number } | null = null;
-async function fcmAccessToken() {
-  if (!config.push.fcmServiceAccount) return null;
-  if (fcmToken && fcmToken.exp > Date.now() + 60_000) return fcmToken;
-  const sa = JSON.parse(config.push.fcmServiceAccount);
+/** What the Android app needs to start Firebase (from google-services.json; public, it ships in every app). */
+export interface FcmClient {
+  projectId: string;
+  appId: string;
+  apiKey: string;
+  senderId: string;
+}
+
+interface ServiceAccount {
+  project_id: string;
+  client_email: string;
+  private_key: string;
+}
+
+/**
+ * Sending needs a service account of the Firebase project; the app needs the project's Android settings. Both come
+ * from the environment (FCM_SERVICE_ACCOUNT_JSON, FCM_ANDROID_CONFIG_JSON) or, without it, from the admin console,
+ * which keeps them in the database.
+ */
+export interface FcmSetup {
+  serviceAccount: ServiceAccount | null;
+  client: FcmClient | null;
+  source: { serviceAccount: 'env' | 'admin' | null; client: 'env' | 'admin' | null };
+}
+
+/** Reads the Android app's settings from a google-services.json. Throws a message for the admin when it does not fit. */
+export function fcmClientFrom(googleServices: any): FcmClient {
+  const project = googleServices?.project_info;
+  const app = (Array.isArray(googleServices?.client) ? googleServices.client : []).find(
+    (c: any) => c?.client_info?.android_client_info?.package_name === config.push.androidPackage,
+  );
+  if (!project?.project_id || !project?.project_number) throw new Error('Das ist keine google-services.json aus Firebase.');
+  if (!app) throw new Error(`In dieser google-services.json fehlt die Android-App „${config.push.androidPackage}“. Lege sie in Firebase mit genau diesem Paketnamen an.`);
+  const appId = app.client_info?.mobilesdk_app_id;
+  const apiKey = app.api_key?.[0]?.current_key;
+  if (!appId || !apiKey) throw new Error('In dieser google-services.json fehlen App-ID oder API-Schlüssel.');
+  return { projectId: String(project.project_id), appId: String(appId), apiKey: String(apiKey), senderId: String(project.project_number) };
+}
+
+/** Checks a service account key file. Throws a message for the admin when it does not fit. */
+export async function serviceAccountFrom(json: any): Promise<ServiceAccount> {
+  if (json?.type !== 'service_account' || !json.project_id || !json.client_email || typeof json.private_key !== 'string') {
+    throw new Error('Das ist kein privater Schlüssel eines Firebase-Dienstkontos (Projekteinstellungen → Dienstkonten).');
+  }
+  try {
+    await importPKCS8(json.private_key, 'RS256');
+  } catch {
+    throw new Error('Der private Schlüssel in der Datei ist beschädigt.');
+  }
+  return { project_id: String(json.project_id), client_email: String(json.client_email), private_key: json.private_key };
+}
+
+let fcmCache: { at: number; setup: FcmSetup } | null = null;
+
+export function forgetFcmSetup() {
+  fcmCache = null;
+  fcmToken = null;
+}
+
+export async function fcmSetup(): Promise<FcmSetup> {
+  if (fcmCache && Date.now() - fcmCache.at < 60_000) return fcmCache.setup;
+  const stored = (await one<{ value: any }>(`SELECT value FROM system_settings WHERE key='fcm'`))?.value ?? {};
+  let serviceAccount: ServiceAccount | null = null;
+  let client: FcmClient | null = null;
+  const source: FcmSetup['source'] = { serviceAccount: null, client: null };
+  try {
+    if (config.push.fcmServiceAccount) [serviceAccount, source.serviceAccount] = [JSON.parse(config.push.fcmServiceAccount), 'env'];
+  } catch {
+    console.error('[push] FCM_SERVICE_ACCOUNT_JSON is not valid JSON');
+  }
+  if (!serviceAccount && stored.serviceAccount) [serviceAccount, source.serviceAccount] = [stored.serviceAccount, 'admin'];
+  try {
+    if (config.push.fcmAndroidConfig) [client, source.client] = [fcmClientFrom(JSON.parse(config.push.fcmAndroidConfig)), 'env'];
+  } catch (e) {
+    console.error('[push] FCM_ANDROID_CONFIG_JSON:', (e as Error).message);
+  }
+  if (!client && stored.client) [client, source.client] = [stored.client, 'admin'];
+  const setup = { serviceAccount, client, source };
+  fcmCache = { at: Date.now(), setup };
+  return setup;
+}
+
+let fcmToken: { token: string; exp: number; email: string } | null = null;
+async function fcmAccessToken(sa: ServiceAccount) {
+  if (fcmToken && fcmToken.email === sa.client_email && fcmToken.exp > Date.now() + 60_000) return fcmToken.token;
   const key = await importPKCS8(sa.private_key, 'RS256');
   const assertion = await new SignJWT({ scope: 'https://www.googleapis.com/auth/firebase.messaging' })
     .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
@@ -64,29 +152,57 @@ async function fcmAccessToken() {
   });
   if (!res.ok) throw new Error(`fcm oauth ${res.status}`);
   const j = (await res.json()) as { access_token: string; expires_in: number };
-  fcmToken = { token: j.access_token, exp: Date.now() + j.expires_in * 1000 };
-  return { ...fcmToken, projectId: sa.project_id as string };
+  fcmToken = { token: j.access_token, exp: Date.now() + j.expires_in * 1000, email: sa.client_email };
+  return fcmToken.token;
+}
+
+/**
+ * Data messages only: the app shows every notification itself, so a call rings with a full-screen incoming call
+ * screen, a call that was answered elsewhere stops ringing, and a tap opens the right chat.
+ */
+export function fcmMessage(token: string, p: PushPayload) {
+  const data: Record<string, string> = {};
+  for (const [k, v] of Object.entries({
+    type: p.type,
+    title: p.title,
+    body: p.body,
+    chatId: p.chatId,
+    callId: p.callId,
+    tag: p.tag,
+    url: p.url,
+    badge: p.badge,
+    media: p.media,
+    uid: p.uid,
+    declineToken: p.declineToken,
+    group: p.group ? '1' : undefined,
+  })) {
+    if (v != null && v !== '') data[k] = String(v);
+  }
+  return {
+    message: {
+      token,
+      data,
+      // every push ends in a notification on the phone (or ends one): high priority wakes the app at once
+      android: { priority: 'high', ...(p.type === 'call' ? { ttl: `${config.calls.ringTimeoutSec}s` } : {}) },
+    },
+  };
 }
 
 async function sendFcm(token: string, p: PushPayload): Promise<'ok' | 'invalid' | 'error'> {
-  const t = await fcmAccessToken();
-  if (!t) return 'error';
-  const projectId = JSON.parse(config.push.fcmServiceAccount).project_id;
-  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`, {
+  const { serviceAccount } = await fcmSetup();
+  if (!serviceAccount) return 'error';
+  const access = await fcmAccessToken(serviceAccount);
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${t.token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: {
-        token,
-        // data-only for calls so the app can show a full-screen incoming call UI
-        ...(p.type === 'call' ? {} : { notification: { title: p.title, body: p.body } }),
-        data: Object.fromEntries(Object.entries({ type: p.type, chatId: p.chatId, callId: p.callId, url: p.url, title: p.title, body: p.body }).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])),
-        android: { priority: 'high', notification: p.type === 'call' ? undefined : { tag: p.tag, channel_id: p.type === 'message' ? 'messages' : 'default' } },
-      },
-    }),
+    headers: { Authorization: `Bearer ${access}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(fcmMessage(token, p)),
   });
-  if (res.status === 404 || res.status === 400) return 'invalid';
-  return res.ok ? 'ok' : 'error';
+  if (res.ok) return 'ok';
+  // a token of an uninstalled app, or of another Firebase project; other errors keep the subscription
+  const err = await res.text().catch(() => '');
+  if (res.status === 404 || res.status === 403 || (res.status === 400 && /registration token/i.test(err))) return 'invalid';
+  console.error('[push] fcm', res.status, err.slice(0, 300));
+  return 'error';
 }
 
 /* ───────────── APNs (iOS) ───────────── */
@@ -184,20 +300,27 @@ export async function pushToDevices(deviceIds: string[], p: PushPayload) {
   );
 }
 
-export async function pushToUsers(userIds: string[], p: PushPayload) {
+/** providers: only these kinds of subscription (call_cancel goes to Android only; Web Push must show something) */
+export async function pushToUsers(userIds: string[], p: PushPayload, opts: { providers?: string[] } = {}) {
   if (!userIds.length) return;
-  const subs = await q(`SELECT * FROM push_subscriptions WHERE user_id = ANY($1::uuid[])`, [userIds]);
+  const subs = await q(`SELECT * FROM push_subscriptions WHERE user_id = ANY($1::uuid[]) AND ($2::text[] IS NULL OR provider = ANY($2::text[]))`, [
+    userIds,
+    opts.providers ?? null,
+  ]);
   await Promise.all(subs.map((s) => deliver(s, p)));
 }
 
-export const pushStatus = () => ({
-  webpush: true,
-  fcm: !!config.push.fcmServiceAccount,
-  apns: !!(config.push.apnsKeyP8 && config.push.apnsKeyId && config.push.apnsTeamId),
-});
+export async function pushStatus() {
+  const fcm = await fcmSetup();
+  return {
+    webpush: true,
+    fcm: !!fcm.serviceAccount,
+    apns: !!(config.push.apnsKeyP8 && config.push.apnsKeyId && config.push.apnsTeamId),
+  };
+}
 
 export default async function pushRoutes(app: FastifyInstance) {
-  app.get('/push/vapid', async () => ({ publicKey: (await vapidKeys()).publicKey, providers: pushStatus() }));
+  app.get('/push/vapid', async () => ({ publicKey: (await vapidKeys()).publicKey, providers: await pushStatus() }));
 
   app.post('/push/subscribe', { preHandler: requireAuth, config: { summary: 'Register a push subscription (WebPush, FCM or APNs token)' } }, async (req) => {
     const body = parse(
@@ -213,6 +336,10 @@ export default async function pushRoutes(app: FastifyInstance) {
        ON CONFLICT (provider, token) DO UPDATE SET user_id=EXCLUDED.user_id, device_id=EXCLUDED.device_id, keys=EXCLUDED.keys`,
       [req.auth!.sub, req.auth!.did, body.provider, body.token, body.keys ?? null],
     );
+    // an app has one token at a time: an older one of this device would bring every notification twice
+    if (body.provider !== 'webpush') {
+      await q(`DELETE FROM push_subscriptions WHERE device_id=$1 AND provider=$2 AND token<>$3`, [req.auth!.did, body.provider, body.token]);
+    }
     return { ok: true };
   });
 

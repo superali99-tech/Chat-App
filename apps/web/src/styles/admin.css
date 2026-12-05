@@ -280,3 +280,23 @@ table.table tbody tr:last-child td { border-bottom: 0; }
 .hours-table td { padding: 4px 0; }
 .hours-table tr.today th, .hours-table tr.today td { font-weight: 700; color: var(--text); }
 .auto-label { margin-bottom: 3px; font-style: italic; }
+
+/* ── Push für die Android-App (Firebase) ── */
+.push-setup-status { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text-2); }
+.push-setup-status > svg { flex: none; margin-top: 1px; color: var(--text-3); }
+.push-setup-status.ok { background: var(--brand-soft); }
+.push-setup-status.ok > svg { color: var(--brand); }
+.push-setup-status b { display: block; color: var(--text); font-size: 15px; }
+.push-setup-status span { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.4; }
+.push-setup-what { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 4px; color: var(--text-2); line-height: 1.45; }
+.push-setup-what > svg { flex: none; margin-top: 2px; color: var(--brand); }
+.push-setup-steps { margin: 12px 0 16px; padding-left: 22px; display: grid; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--text); }
+.push-setup-steps li::marker { color: var(--brand); font-weight: 700; }
+.push-setup-package { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-input); color: var(--text); font: inherit; cursor: pointer; vertical-align: baseline; }
+.push-setup-package code { font-size: 13px; }
+.push-setup-package svg { color: var(--text-3); }
+.push-setup-file { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
+.push-setup-file-icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--bg-input); color: var(--text-3); }
+.push-setup-file-icon.ok { background: var(--brand-soft); color: var(--brand); }
+.push-setup-file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.push-setup-file-text span { overflow-wrap: anywhere; }

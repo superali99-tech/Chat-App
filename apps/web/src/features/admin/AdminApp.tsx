@@ -22,6 +22,7 @@ const TicketDetail = lazy(() => import('./Tickets').then((m) => ({ default: m.Ti
 const Announcements = lazy(() => import('./Platform').then((m) => ({ default: m.Announcements })));
 const Flags = lazy(() => import('./Platform').then((m) => ({ default: m.Flags })));
 const Maintenance = lazy(() => import('./Platform').then((m) => ({ default: m.Maintenance })));
+const PushSetup = lazy(() => import('./Push'));
 const Audit = lazy(() => import('./Logs').then((m) => ({ default: m.Audit })));
 const Security = lazy(() => import('./Logs').then((m) => ({ default: m.Security })));
 const Domains = lazy(() => import('./Logs').then((m) => ({ default: m.Domains })));
@@ -62,6 +63,7 @@ const PAGES: Page[] = [
   { path: 'channels', label: 'Kanäle', perm: 'channels.moderate', routes: [['channels', <Channels />]] },
   { path: 'announcements', label: 'Ankündigungen', perm: 'announcements', routes: [['announcements', <Announcements />]] },
   { path: 'flags', label: 'Funktionen', perm: 'flags', routes: [['flags', <Flags />]] },
+  { path: 'push', label: 'Push & Anrufe', perm: 'integrations', routes: [['push', <PushSetup />]] },
   { path: 'maintenance', label: 'Wartung', perm: 'maintenance', routes: [['maintenance', <Maintenance />]] },
   { path: 'audit', label: 'Audit-Log', perm: 'audit.view', routes: [['audit', <Audit />]] },
   { path: 'security', label: 'Sicherheit', perm: 'security.view', routes: [['security', <Security />]] },

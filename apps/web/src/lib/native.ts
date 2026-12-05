@@ -8,6 +8,8 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Contacts } from '@capacitor-community/contacts';
 import { useApp } from './store';
 import { playIntroOnReturn, skipIntro } from './introAgain';
+import { cancelNativeCall } from './nativePush';
+import { noteCallLink } from './call';
 
 /** Layers that close on Escape: dialogs, menus, media and status viewers. */
 const DISMISSABLE = '.overlay, .menu, .viewer, .story[role="dialog"]';
@@ -38,12 +40,19 @@ export function initNativeApp() {
   playIntroOnReturn();
 }
 
-/** Only paths of the app itself, e.g. verda://open/chats/<id>. */
+/**
+ * Only paths of the app itself, e.g. verda://open/chats/<id>, from the home-screen widget and from pushes (a support
+ * answer: /settings/help/tickets/<id>; the call screen's Annehmen: /calls?accept=<id>).
+ */
 function openDeepLink(url: string) {
-  const m = /^verda:\/\/open(\/[\w/-]*)?$/.exec(url);
-  const path = m ? m[1] || '/' : null;
-  if (path && /^\/((chats|channels|communities)\/[\w-]{1,64}|calls|status|settings(\/[\w-]{1,40})?|business)?$/.test(path)) {
+  const m = /^verda:\/\/open(\/[\w/-]*)?(\?(accept|decline)=[\w-]{8,64})?$/.exec(url);
+  const path = m ? (m[1] || '/') + (m[2] ?? '') : null;
+  if (
+    path &&
+    /^\/((chats|channels|communities)\/[\w-]{1,64}|calls(\?(accept|decline)=[\w-]{8,64})?|status|settings(\/[\w-]{1,40}){0,3}|business(\/[\w-]{1,40}){0,2})?$/.test(path)
+  ) {
     skipIntro();
+    if (m?.[2]) noteCallLink();
     openWhenReady(path);
   }
 }
@@ -165,5 +174,7 @@ export async function nativeNotify(n: { title: string; body: string; tag: string
 }
 
 export async function cancelNativeNotification(tag: string) {
+  // a ringing call: the phone's call screen closes as well
+  if (tag.startsWith('call-')) await cancelNativeCall(tag.slice(5));
   await LocalNotifications.cancel({ notifications: [{ id: notificationId(tag) }] }).catch(() => {});
 }

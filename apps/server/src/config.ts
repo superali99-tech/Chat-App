@@ -113,8 +113,15 @@ export const config = {
     vapidPublicKey: env.VAPID_PUBLIC_KEY ?? '',
     vapidPrivateKey: env.VAPID_PRIVATE_KEY ?? '',
     vapidSubject: env.VAPID_SUBJECT ?? 'mailto:admin@localhost',
-    /** Firebase service account JSON (stringified) for FCM HTTP v1 */
+    /**
+     * Firebase service account JSON (stringified) for FCM HTTP v1. Without it, an admin can upload the service account
+     * in the admin console (Administration → Push & Anrufe); it is kept in the database then.
+     */
     fcmServiceAccount: env.FCM_SERVICE_ACCOUNT_JSON ?? '',
+    /** the Android app's google-services.json (public: it ships in every app); the app starts Firebase with it */
+    fcmAndroidConfig: env.FCM_ANDROID_CONFIG_JSON ?? '',
+    /** package name of the Android app, to find it in google-services.json */
+    androidPackage: env.ANDROID_PACKAGE ?? 'app.verda.messenger',
     apnsKeyP8: env.APNS_KEY_P8 ?? '',
     apnsKeyId: env.APNS_KEY_ID ?? '',
     apnsTeamId: env.APNS_TEAM_ID ?? '',

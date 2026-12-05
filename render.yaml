@@ -58,6 +58,8 @@ services:
       # invoice.paid). Without it, payments are looked up at Stripe when the app asks.
       # Without Stripe, Plus works as a free trial or an admin's gift, and an admin activates business accounts after
       # a bank transfer (Administration → Nutzer → Business freischalten).
+      # Push in the Android app (messages and the "Anruf von …" call screen while the app is closed): a free Firebase
+      # project. Upload its two files in the app: Einstellungen → Administration → Push & Anrufe (step-by-step guide there). Nothing to set here.
       # Verda Plus: the monthly price in cents (shown as "11,99 €"), and a limited offer: until PLUS_PROMO_UNTIL new
       # subscriptions cost PLUS_PROMO_CENTS a month and keep that price (PLUS_PROMO_UNTIL empty: no offer)
       - key: PLUS_PRICE_CENTS
@@ -75,7 +77,7 @@ services:
       # server, so that "Manual Sync" on the Blueprint finds a change and deploys it (a sync without changes deploys
       # nothing). "Manual Deploy" → "Deploy latest commit" on the service works without it.
       - key: VERDA_RELEASE
-        value: "1.4.0"
+        value: "1.5.0"
 
   - type: keyvalue
     name: verda-keyvalue

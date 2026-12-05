@@ -13,7 +13,7 @@ import { invalidateMaintenanceCache, PERMISSIONS, requirePerm, revokeSessions } 
 import { audit } from '../lib/audit.js';
 import { redis } from '../lib/redis.js';
 import { broadcast, getIO, onlineUserCount, toUser } from '../realtime/io.js';
-import { pushToUsers } from './push.js';
+import { fcmClientFrom, fcmSetup, forgetFcmSetup, pushStatus, pushToUsers, serviceAccountFrom } from './push.js';
 import { invalidateFlags } from '../lib/features.js';
 import { PLUS_COLUMNS, plusState, setPlus } from '../lib/plus.js';
 import { activateBusiness, suspendBusiness } from './business.js';
@@ -86,7 +86,7 @@ export default async function adminRoutes(app: FastifyInstance) {
         turn: config.turn.turnUrls.length > 0,
         storage: config.storage.driver,
         mail: !!config.mail.smtpUrl,
-        fcm: !!config.push.fcmServiceAccount,
+        fcm: (await pushStatus()).fcm,
         apns: !!config.push.apnsKeyP8,
         gifs: !!config.gif.giphyApiKey,
         payments: !!config.stripe.secretKey,
@@ -478,6 +478,57 @@ export default async function adminRoutes(app: FastifyInstance) {
     void pushAll(body);
     await audit(req, 'admin.push.broadcast', undefined, { title: body.title });
     return { ok: true };
+  });
+
+  /* ───────────── push in the Android app (Firebase) ───────────── */
+
+  /** What is set up, without the private key. */
+  const fcmState = async () => {
+    const s = await fcmSetup();
+    return {
+      ready: !!(s.serviceAccount && s.client && s.serviceAccount.project_id === s.client.projectId),
+      serviceAccount: s.serviceAccount ? { projectId: s.serviceAccount.project_id, email: s.serviceAccount.client_email, source: s.source.serviceAccount } : null,
+      client: s.client ? { projectId: s.client.projectId, appId: s.client.appId, source: s.source.client } : null,
+      mismatch: !!(s.serviceAccount && s.client && s.serviceAccount.project_id !== s.client.projectId),
+      androidPackage: config.push.androidPackage,
+      devices: (await one<{ n: number }>(`SELECT count(*)::int AS n FROM push_subscriptions WHERE provider='fcm'`))?.n ?? 0,
+    };
+  };
+
+  app.get('/admin/push/fcm', { preHandler: requirePerm('integrations') }, fcmState);
+
+  app.put('/admin/push/fcm', { preHandler: requirePerm('integrations'), config: { summary: 'Set up push in the Android app: google-services.json and the service account key of a Firebase project' } }, async (req) => {
+    const body = parse(z.object({ googleServices: z.unknown().optional(), serviceAccount: z.unknown().optional() }), req.body);
+    const json = (v: unknown) => (typeof v === 'string' ? JSON.parse(v) : v);
+    const stored = (await one<{ value: any }>(`SELECT value FROM system_settings WHERE key='fcm'`))?.value ?? {};
+    const next = { ...stored };
+    try {
+      if (body.googleServices !== undefined) next.client = fcmClientFrom(json(body.googleServices));
+      if (body.serviceAccount !== undefined) next.serviceAccount = await serviceAccountFrom(json(body.serviceAccount));
+    } catch (e) {
+      throw badRequest('fcm_file', e instanceof SyntaxError ? 'Die Datei ist keine JSON-Datei aus Firebase.' : (e as Error).message);
+    }
+    // what will count: the environment wins over the admin console
+    const now = await fcmSetup();
+    const sa = now.source.serviceAccount === 'env' ? now.serviceAccount : next.serviceAccount;
+    const client = now.source.client === 'env' ? now.client : next.client;
+    if (sa && client && sa.project_id !== client.projectId) {
+      throw badRequest('fcm_project_mismatch', `Die Dateien gehören zu verschiedenen Firebase-Projekten („${client.projectId}“ und „${sa.project_id}“).`);
+    }
+    await q(`INSERT INTO system_settings (key, value) VALUES ('fcm', $1) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [next]);
+    forgetFcmSetup();
+    await audit(req, 'admin.push.fcm', undefined, { client: next.client?.projectId ?? null, serviceAccount: next.serviceAccount?.client_email ?? null });
+    // the apps load /config again and sign up for push
+    broadcast('config:update', { push: true });
+    return fcmState();
+  });
+
+  app.delete('/admin/push/fcm', { preHandler: requirePerm('integrations') }, async (req) => {
+    await q(`DELETE FROM system_settings WHERE key='fcm'`);
+    forgetFcmSetup();
+    await audit(req, 'admin.push.fcm.remove');
+    broadcast('config:update', { push: true });
+    return fcmState();
   });
 
   app.get('/admin/flags', { preHandler: requirePerm('flags') }, async () =>

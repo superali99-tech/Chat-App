@@ -147,6 +147,7 @@ export const PERMISSIONS: Record<string, string[]> = {
   admin: [
     'tickets', 'stats.view', 'users.view', 'reports', 'channels.moderate', 'users.ban', 'verification',
     'announcements', 'push.broadcast', 'flags', 'maintenance', 'audit.view', 'security.view', 'domains', 'plus', 'billing',
+    'integrations',
   ],
   superadmin: ['*'],
 };

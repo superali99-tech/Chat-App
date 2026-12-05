@@ -13,7 +13,7 @@ import { initLiveShares } from './live';
 import { maybeAutoBackup, receiveLinkTransfer } from './history';
 import type { ChatSummary, Me } from './types';
 import { featureOn } from './features';
-import { apiBase } from './config';
+import { apiBase, isNativeApp } from './config';
 import { markVersionSeen } from './update';
 
 let unwire: (() => void)[] = [];
@@ -163,6 +163,8 @@ export async function startSession(userId: string, opts: { steal?: boolean } = {
   void replenishPreKeys().catch(() => {});
   void maybeRotateSignedPreKey().catch(() => {});
   if ('Notification' in window && Notification.permission === 'granted') void enablePush(false);
+  // the Android app: pushes while it is closed (Firebase project from the server's settings)
+  if (isNativeApp()) void import('./nativePush').then((p) => p.syncNativePush()).catch(() => {});
   void initLiveShares().catch(() => {});
   void receiveLinkTransfer().catch(() => {});
   const backupTimer = setTimeout(() => void maybeAutoBackup(), 90_000);

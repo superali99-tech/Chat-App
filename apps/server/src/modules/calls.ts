@@ -6,7 +6,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.js';
 import { one, q } from '../db.js';
 import { badRequest, forbidden, notFound, parse, tooMany } from '../lib/http.js';
@@ -67,6 +67,48 @@ export async function expireRingingCalls() {
   for (const c of expired) await finalizeMissed(c);
 }
 
+async function pushMissed(c: any, userIds: string[]) {
+  const caller = await one(`SELECT display_name FROM users WHERE id=$1`, [c.initiator_id]);
+  void pushToUsers(userIds, {
+    type: 'missed_call',
+    title: 'Verpasster Anruf',
+    body: `${caller?.display_name ?? 'Unbekannt'} (${c.media === 'video' ? 'Video' : 'Sprache'})`,
+    callId: c.id,
+    chatId: c.chat_id ?? undefined,
+    tag: `call-${c.id}`,
+  });
+}
+
+/** Stops the ringing on a person's phones: the call was answered on another device, or declined. Android only. */
+function stopRinging(userId: string, callId: string) {
+  void pushToUsers([userId], { type: 'call_cancel', title: '', body: '', callId, tag: `call-${callId}` }, { providers: ['fcm'] });
+}
+
+/**
+ * Lets the incoming call notification decline the call: the phone may have no valid sign-in at that moment (the app
+ * was closed for a long time), so the push carries this token, good for this one call and person.
+ */
+export function declineToken(callId: string, userId: string) {
+  return createHmac('sha256', config.jwtSecret).update(`call-decline:${callId}:${userId}`).digest('base64url');
+}
+
+/** Declines a ringing call for a person: in a one-to-one call that ends it. */
+async function declineCall(callId: string, userId: string, busy: boolean) {
+  const c = await callRow(callId);
+  if (!c) return false;
+  await q(`UPDATE call_participants SET status='declined' WHERE call_id=$1 AND user_id=$2 AND status='ringing'`, [callId, userId]);
+  toUser(userId, 'call:handled', { callId });
+  stopRinging(userId, callId);
+  // a one-to-one call that still rings ends; a late tap on an old notification leaves a running call alone
+  const ended = !c.is_group && (await one(`UPDATE calls SET status='declined', ended_at=now() WHERE id=$1 AND status='ringing' RETURNING id`, [callId]));
+  if (ended) {
+    toUser(c.initiator_id, 'call:ended', { callId, reason: busy ? 'busy' : 'declined' });
+    toRoom(room.call(callId), 'call:ended', { callId, reason: busy ? 'busy' : 'declined' });
+    if (c.chat_id) await postSystemMessage(c.chat_id, c.initiator_id, { type: 'call', callId: c.id, media: c.media, outcome: 'declined' });
+  }
+  return true;
+}
+
 async function finalizeMissed(c: any) {
   const missed = await q(
     `UPDATE call_participants SET status='missed' WHERE call_id=$1 AND status='ringing' AND user_id IS NOT NULL RETURNING user_id`,
@@ -74,10 +116,7 @@ async function finalizeMissed(c: any) {
   );
   const ids = missed.map((m) => m.user_id);
   toUser([...ids, c.initiator_id], 'call:ended', { callId: c.id, reason: 'missed' });
-  if (ids.length) {
-    const caller = await one(`SELECT display_name FROM users WHERE id=$1`, [c.initiator_id]);
-    void pushToUsers(ids, { type: 'missed_call', title: 'Verpasster Anruf', body: `${caller?.display_name ?? 'Unbekannt'} (${c.media === 'video' ? 'Video' : 'Sprache'})`, callId: c.id, chatId: c.chat_id, tag: `call-${c.id}` });
-  }
+  if (ids.length) await pushMissed(c, ids);
   if (c.chat_id) await postSystemMessage(c.chat_id, c.initiator_id, { type: 'call', callId: c.id, media: c.media, outcome: 'missed' });
 }
 
@@ -86,9 +125,12 @@ async function endCallIfEmpty(callId: string) {
   if (live.length > 0) return;
   const c = await one(`UPDATE calls SET status='ended', ended_at=now() WHERE id=$1 AND status IN ('active','ringing') RETURNING *`, [callId]);
   if (!c) return;
-  await q(`UPDATE call_participants SET status=CASE WHEN status='ringing' THEN 'missed' ELSE status END, left_at=coalesce(left_at, now()) WHERE call_id=$1`, [callId]);
+  const missed = await q(`UPDATE call_participants SET status='missed' WHERE call_id=$1 AND status='ringing' AND user_id IS NOT NULL RETURNING user_id`, [callId]);
+  await q(`UPDATE call_participants SET left_at=coalesce(left_at, now()) WHERE call_id=$1`, [callId]);
   const all = (await participantsOf(callId)).map((p) => p.user_id).filter(Boolean);
   toUser(all, 'call:ended', { callId, reason: 'ended' });
+  // the caller hung up while it was still ringing: the phones stop ringing and show a missed call
+  if (missed.length) await pushMissed(c, missed.map((m) => m.user_id));
   if (c.chat_id && c.started_at) {
     const duration = Math.round((Date.now() - new Date(c.started_at).getTime()) / 1000);
     await postSystemMessage(c.chat_id, c.initiator_id, { type: 'call', callId, media: c.media, outcome: 'completed', duration });
@@ -140,6 +182,7 @@ function registerSocket(socket: AppSocket) {
           [d.callId, userId],
         );
         toUser(userId, 'call:handled', { callId: d.callId, deviceId: socket.data.deviceId }); // stop ringing on other devices
+        if (userId !== c.initiator_id) stopRinging(userId, d.callId);
       }
       if (c.status === 'ringing' && live.length >= 1) await q(`UPDATE calls SET status='active', started_at=now() WHERE id=$1`, [d.callId]);
       socket.to(room.call(d.callId)).emit('call:participant-joined', { callId: d.callId, participant: me });
@@ -196,17 +239,7 @@ function registerSocket(socket: AppSocket) {
     safe(async (data) => {
       const d = z.object({ callId: z.string().uuid(), busy: z.boolean().default(false) }).parse(data);
       if (guest) return { ok: false };
-      const c = await callRow(d.callId);
-      if (!c) return { ok: false };
-      await q(`UPDATE call_participants SET status='declined' WHERE call_id=$1 AND user_id=$2 AND status='ringing'`, [d.callId, userId]);
-      toUser(userId, 'call:handled', { callId: d.callId });
-      if (!c.is_group) {
-        await q(`UPDATE calls SET status='declined', ended_at=now() WHERE id=$1 AND status='ringing'`, [d.callId]);
-        toUser(c.initiator_id, 'call:ended', { callId: d.callId, reason: d.busy ? 'busy' : 'declined' });
-        toRoom(room.call(d.callId), 'call:ended', { callId: d.callId, reason: d.busy ? 'busy' : 'declined' });
-        if (c.chat_id) await postSystemMessage(c.chat_id, c.initiator_id, { type: 'call', callId: c.id, media: c.media, outcome: 'declined' });
-      }
-      return { ok: true };
+      return { ok: await declineCall(d.callId, userId, d.busy) };
     }),
   );
 }
@@ -256,15 +289,33 @@ async function ringUsers(c: any, me: string, allowed: string[]) {
     caller: { id: me, displayName: caller?.displayName, avatarUrl: caller?.avatarUrl },
     chat: chat ? { id: c.chat_id, name: chat.name, type: chat.type, avatarUrl: chat.avatar_url } : null,
   };
-  toUser(allowed, 'call:incoming', payload);
-  void pushToUsers(allowed, {
-    type: 'call',
-    title: chat?.type === 'group' ? `${chat.name}` : caller?.displayName ?? 'Anruf',
-    body: c.media === 'video' ? 'Eingehender Videoanruf' : 'Eingehender Sprachanruf',
-    callId: c.id,
-    chatId: c.chat_id ?? undefined,
-    tag: `call-${c.id}`,
-  });
+  // the name each person saved for the caller ("Anruf von Alex"), and who turned call notifications off
+  const [contacts, quiet] = await Promise.all([
+    q(`SELECT owner_id, name FROM contacts WHERE contact_user_id=$1 AND owner_id = ANY($2::uuid[]) AND name IS NOT NULL`, [me, allowed]),
+    q(`SELECT user_id FROM user_settings WHERE user_id = ANY($1::uuid[]) AND data->'notifications'->>'calls' = 'false'`, [allowed]),
+  ]);
+  const savedName = new Map(contacts.map((r) => [r.owner_id as string, r.name as string]));
+  const noPush = new Set(quiet.map((r) => r.user_id as string));
+  const group = chat?.type === 'group' || !!c.is_group;
+  for (const u of allowed) {
+    // the token lets the phone's call screen decline the call, also when the app is closed
+    const token = declineToken(c.id, u);
+    toUser(u, 'call:incoming', { ...payload, declineToken: token });
+    if (noPush.has(u)) continue;
+    const name = savedName.get(u) || caller?.displayName || 'Unbekannt';
+    void pushToUsers([u], {
+      type: 'call',
+      title: group ? `${chat?.name ?? 'Gruppenanruf'}` : name,
+      body: group ? `${name} ruft an` : c.media === 'video' ? 'Eingehender Videoanruf' : 'Eingehender Sprachanruf',
+      callId: c.id,
+      chatId: c.chat_id ?? undefined,
+      tag: `call-${c.id}`,
+      media: c.media === 'video' ? 'video' : 'audio',
+      group,
+      uid: u,
+      declineToken: token,
+    });
+  }
 }
 
 export default async function callRoutes(app: FastifyInstance) {
@@ -303,6 +354,17 @@ export default async function callRoutes(app: FastifyInstance) {
     await q(`INSERT INTO stats_daily (day, calls) VALUES (current_date, 1) ON CONFLICT (day) DO UPDATE SET calls = stats_daily.calls + 1`);
     await ringUsers(c, me, allowed);
     return { call: callOut(c), ringing: allowed.length, silenced: silenced.length };
+  });
+
+  app.post('/calls/:id/push-decline', { config: { summary: 'Decline from the incoming call notification (token from the push)' } }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const body = parse(z.object({ uid: z.string().uuid(), token: z.string().min(20).max(100) }), req.body);
+    if (await rateLimited(`push-decline:${req.ip}`, 30, 600)) throw tooMany();
+    const want = Buffer.from(declineToken(id, body.uid));
+    const got = Buffer.from(body.token);
+    if (want.length !== got.length || !timingSafeEqual(want, got)) throw forbidden('invalid_token');
+    if (!(await declineCall(id, body.uid, false))) throw notFound('call');
+    return { ok: true };
   });
 
   app.post('/calls/:id/invite', { preHandler: requireAuth, config: { summary: 'Ring additional people into a running call' } }, async (req) => {

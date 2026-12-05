@@ -193,13 +193,16 @@ async function notifyOffline(chatId: string, senderId: string, targets: DeviceKe
   const users = [...new Set(offline.map((t) => t.userId))];
   const states = await q(
     `SELECT m.user_id, m.muted_until, c.type, c.name, (SELECT display_name FROM users WHERE id=$2) AS sender_name,
-            (SELECT name FROM contacts WHERE owner_id=m.user_id AND contact_user_id=$2) AS contact_name
+            (SELECT name FROM contacts WHERE owner_id=m.user_id AND contact_user_id=$2) AS contact_name,
+            (SELECT data->'notifications' FROM user_settings WHERE user_id=m.user_id) AS notify
        FROM chat_members m JOIN chats c ON c.id=m.chat_id WHERE m.chat_id=$1 AND m.user_id = ANY($3::uuid[])`,
     [chatId, senderId, users],
   );
   for (const s of states) {
     const muted = s.muted_until && new Date(s.muted_until) > new Date();
     if (muted && !mentions.includes(s.user_id)) continue;
+    // notifications for chats or groups turned off in the settings (as the app itself does)
+    if ((s.type === 'group' ? s.notify?.groups : s.notify?.messages) === false) continue;
     const from = s.contact_name || s.sender_name || 'Jemand';
     const body = hint === 'media' ? '📎 Medien' : 'Neue Nachricht';
     await pushToDevices(

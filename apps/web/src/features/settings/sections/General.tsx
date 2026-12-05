@@ -17,6 +17,7 @@ import {
   Music,
   Palette,
   PhoneCall,
+  PhoneIncoming,
   Play,
   ShieldCheck,
   SmilePlus,
@@ -38,6 +39,7 @@ import { clearMediaForChat, storageUsage } from '../../../lib/db';
 import { chatTitle, fileSize } from '../../../lib/format';
 import { defaultNotificationSettings, notificationSettings, type NotificationSettings } from '../../../lib/notify';
 import { disablePush, enablePush, pushSupported, type PushResult } from '../../../lib/push';
+import type { NativePushState } from '../../../lib/nativePush';
 import { PREMIUM_TONES, playMessageTone, type ToneName } from '../../../lib/sound';
 import { accentName, openPlusUpsell, useAccent, usePlus, useQuickReactions } from '../../../lib/plus';
 import { useUnlock, XMAS_REACTIONS } from '../../../lib/advent';
@@ -294,13 +296,40 @@ export function ChatsSection() {
 
 /* ───────────── Benachrichtigungen ───────────── */
 
-/** Android app: the system's notification permission and a test. */
+/** what Verda can do while the Android app is closed (Firebase from the server, see lib/nativePush.ts) */
+const CLOSED_APP: Record<NativePushState, string> = {
+  active: 'Aktiv – Nachrichten und Anrufe kommen auch an, wenn Verda geschlossen ist',
+  not_configured: 'Noch nicht eingerichtet – ein Admin richtet es unter Einstellungen → Administration → „Push & Anrufe“ ein',
+  unavailable: 'Auf diesem Handy nicht möglich (es fehlen die Google-Dienste)',
+  pending: 'Wird geprüft …',
+};
+
+/** Android app: the system's notification permission, a test, pushes while closed and the call screen. */
 function AppNotificationsGroup() {
   const [perm, setPerm] = useState<'granted' | 'denied' | 'prompt' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [push, setPush] = useState<NativePushState>('pending');
+  const [fullScreen, setFullScreen] = useState<boolean | null>(null);
   useEffect(() => {
     void import('../../../lib/native').then((n) => n.notificationPermission()).then(setPerm);
+    let off = () => {};
+    void import('../../../lib/nativePush').then((p) => {
+      setPush(p.useNativePush.getState().state);
+      off = p.useNativePush.subscribe((st) => setPush(st.state));
+      void p.syncNativePush();
+      void p.fullScreenAllowed().then(setFullScreen);
+    });
+    // back from the system settings: ask again
+    const again = () => {
+      if (document.visibilityState === 'visible') void import('../../../lib/nativePush').then((p) => p.fullScreenAllowed()).then(setFullScreen);
+    };
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      off();
+      document.removeEventListener('visibilitychange', again);
+    };
   }, []);
+  const allowFullScreen = () => void import('../../../lib/nativePush').then((p) => p.openFullScreenSettings());
   const allow = async () => {
     setBusy(true);
     const p = await (await import('../../../lib/native')).requestNotificationPermission();
@@ -332,7 +361,29 @@ function AppNotificationsGroup() {
       />
       {perm === 'granted' && <SettingRow icon={<Bell size={20} />} title="Test-Benachrichtigung anzeigen" onClick={() => void test()} />}
       {perm === 'denied' && <Note>Android fragt nicht noch einmal. Öffne Einstellungen → Apps → Verda → Benachrichtigungen und schalte sie dort ein.</Note>}
-      <Note>Verda meldet neue Nachrichten und Anrufe, solange die App im Hintergrund läuft. Hat Android die App beendet, siehst du neue Nachrichten beim nächsten Öffnen.</Note>
+      <SettingRow
+        icon={<BellRing size={20} />}
+        title="Auch bei geschlossener App"
+        sub={CLOSED_APP[push]}
+        right={push === 'active' ? <span className="tag brand">Aktiv</span> : undefined}
+      />
+      <SettingRow
+        icon={<PhoneIncoming size={20} />}
+        title="Anruf-Bildschirm"
+        sub={fullScreen === false ? 'Ausgeschaltet – Anrufe erscheinen nur als Banner. Tippe auf „Erlauben“ und schalte Verda ein.' : '„Anruf von …“ mit Annehmen und Ablehnen, auch auf dem Sperrbildschirm'}
+        right={
+          fullScreen === false ? (
+            <button className="btn small" onClick={allowFullScreen}>
+              Erlauben
+            </button>
+          ) : fullScreen ? (
+            <span className="tag brand">Aktiv</span>
+          ) : undefined
+        }
+      />
+      {push !== 'active' && (
+        <Note>Bis dahin meldet Verda neue Nachrichten und Anrufe, solange die App im Hintergrund läuft. Hat Android die App beendet, siehst du neue Nachrichten beim nächsten Öffnen.</Note>
+      )}
     </div>
   );
 }
