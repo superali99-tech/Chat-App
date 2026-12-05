@@ -30,6 +30,7 @@ import utilRoutes from './modules/util.js';
 import backupRoutes from './modules/backups.js';
 import plusRoutes from './modules/plus.js';
 import { latestAppRelease } from './lib/appRelease.js';
+import { plusOffer } from './lib/plus.js';
 import { flagsFor } from './lib/features.js';
 
 export async function buildApp() {
@@ -98,7 +99,10 @@ export async function buildApp() {
       appRelease: await latestAppRelease(),
       plus: {
         enabled: config.plus.enabled,
-        price: config.plus.priceLabel,
+        // what a new subscription costs now (price), without the offer (regularPrice), and the offer itself
+        price: plusOffer().price,
+        regularPrice: plusOffer().regularPrice,
+        promo: plusOffer().promo,
         trialDays: config.plus.trialDays,
         payments: !!config.stripe.secretKey,
       },

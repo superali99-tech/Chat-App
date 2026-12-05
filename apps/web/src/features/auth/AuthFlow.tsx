@@ -10,6 +10,8 @@ import { Modal, QR, Spinner } from '../../components/ui';
 import { useT } from '../../i18n';
 import { listAccounts } from '../../lib/accounts';
 import { useApp } from '../../lib/store';
+import { useLogo } from '../../lib/season';
+import { Snowfall } from '../../components/Xmas';
 
 type Step = 'phone' | 'code' | 'pin' | 'link';
 
@@ -59,6 +61,7 @@ export function OtpInput({ value, onChange, length = 6, autoFocus = true, secret
 
 export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
   const t = useT();
+  const logo = useLogo();
   const [step, setStep] = useState<Step>('phone');
   const [country, setCountry] = useState(guessCountry());
   const [phone, setPhone] = useState('');
@@ -155,13 +158,14 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
 
   return (
     <div className="auth">
+      <Snowfall count={24} />
       <div className="auth-card">
         {step !== 'phone' && (
           <button className="icon-btn" style={{ marginBottom: 6 }} onClick={() => { setStep('phone'); setError(''); }} aria-label={t('Zurück')}>
             <ArrowLeft size={20} />
           </button>
         )}
-        <img className="logo" src="/logo.svg" alt="Verda" />
+        <img className="logo" src={logo} alt="Verda" />
         {step === 'phone' && serverMissing && (
           <>
             <h1>{t('Willkommen bei Verda')}</h1>

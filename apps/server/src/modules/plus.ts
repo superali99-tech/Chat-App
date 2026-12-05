@@ -11,7 +11,7 @@ import { config } from '../config.js';
 import { one, q } from '../db.js';
 import { badRequest, conflict, forbidden, unavailable } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
-import { PLUS_COLUMNS, plusState, setPlus, type PlusRow } from '../lib/plus.js';
+import { PLUS_COLUMNS, plusOffer, plusState, setPlus, type PlusRow } from '../lib/plus.js';
 import { rateLimited } from '../lib/redis.js';
 import { toUser } from '../realtime/io.js';
 import { applyBusinessCheckout } from './business.js';
@@ -38,10 +38,13 @@ async function plusRow(userId: string) {
 
 async function statusFor(userId: string) {
   const r = await plusRow(userId);
+  const { price, regularPrice, promo } = plusOffer();
   return {
     ...plusState(r),
     enabled: config.plus.enabled,
-    price: config.plus.priceLabel,
+    price,
+    regularPrice,
+    promo,
     trialDays: config.plus.trialDays,
     payments: paymentsReady(),
     canCancel: !!r?.stripe_subscription_id && plusState(r).active,
@@ -210,11 +213,13 @@ export default async function plusRoutes(app: FastifyInstance) {
       const until = r?.plus_until ? new Date(r.plus_until).getTime() : 0;
       // during the free trial, the first payment is due when the trial ends (Stripe needs at least 48 hours ahead)
       const trialEnd = r?.plus_source === 'trial' && until > Date.now() + 49 * 3_600_000 ? Math.floor(until / 1000) : null;
+      const offer = plusOffer();
       const price: Record<string, string> = config.plus.stripePriceId
         ? { 'line_items[0][price]': config.plus.stripePriceId }
         : {
             'line_items[0][price_data][currency]': 'eur',
-            'line_items[0][price_data][unit_amount]': String(config.plus.priceCents),
+            // during an offer the subscription keeps the offer's price
+            'line_items[0][price_data][unit_amount]': String(offer.cents),
             'line_items[0][price_data][recurring][interval]': 'month',
             'line_items[0][price_data][product_data][name]': `${config.appName} Plus`,
             'line_items[0][price_data][product_data][description]': 'Premium-Sticker, App-Farben, eigene Schnellreaktionen und mehr – monatlich kündbar',

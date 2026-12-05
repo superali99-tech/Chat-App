@@ -1,6 +1,6 @@
 /* Verda service worker: offline app shell, push notifications, share target. */
 const VERSION = 'verda-v1';
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo.svg', '/icons/icon-192.png', '/icons/badge-96.png'];
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/logo.svg', '/logo-xmas.svg', '/xmas-hat.svg', '/icons/icon-192.png', '/icons/badge-96.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

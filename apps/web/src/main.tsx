@@ -9,6 +9,8 @@ import './styles/app.css';
 import './styles/admin.css';
 import './styles/plus.css';
 import './styles/business.css';
+import './styles/xmas.css';
+import './lib/season';
 import { registerServiceWorker } from './lib/push';
 import { isNativeApp } from './lib/config';
 

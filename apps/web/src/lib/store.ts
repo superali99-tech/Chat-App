@@ -15,7 +15,17 @@ export interface ServerConfig {
   /** newest Android app with what is new in it (from the server's release manifest) */
   appRelease?: AppRelease | null;
   /** Verda Plus offer */
-  plus?: { enabled: boolean; price: string; trialDays: number; payments: boolean };
+  plus?: {
+    enabled: boolean;
+    /** what a new subscription costs a month now (during an offer: the offer's price) */
+    price: string;
+    /** the price without the offer */
+    regularPrice?: string;
+    /** a limited offer, e.g. at Christmas: new subscriptions keep its price */
+    promo?: { label: string; until: string } | null;
+    trialDays: number;
+    payments: boolean;
+  };
   publicUrl: string;
   maintenance: { enabled: boolean; message?: string };
   features: Record<string, boolean>;

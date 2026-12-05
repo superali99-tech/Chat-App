@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { ShieldOff } from 'lucide-react';
 import { api, errorText } from '../../lib/api';
 import { Spinner } from '../../components/ui';
+import { useLogo } from '../../lib/season';
 
 /** Opened from the recovery e-mail: disables the two-step verification PIN. */
 export default function ResetPin() {
+  const logo = useLogo();
   const token = new URLSearchParams(window.location.search).get('token') ?? '';
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>(token ? 'idle' : 'error');
   const [error, setError] = useState(token ? '' : 'Der Link ist unvollständig.');
@@ -21,7 +23,7 @@ export default function ResetPin() {
   return (
     <div className="auth">
       <div className="auth-card" style={{ textAlign: 'center' }}>
-        <img className="logo" src="/logo.svg" alt="Verda" />
+        <img className="logo" src={logo} alt="Verda" />
         <h1>PIN zurücksetzen</h1>
         {state === 'done' ? (
           <>

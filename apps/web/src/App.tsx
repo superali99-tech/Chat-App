@@ -10,6 +10,7 @@ import { AppLock, useAppLock } from './features/settings/AppLock';
 import { unlockAudio } from './lib/sound';
 import { isNativeApp } from './lib/config';
 import { applyAccent, restoreAccent, useAccent } from './lib/plus';
+import { useLogo } from './lib/season';
 
 const GuestCall = lazy(() => import('./features/calls/GuestCall'));
 const ResetPin = lazy(() => import('./features/auth/ResetPin'));
@@ -128,9 +129,10 @@ export default function App() {
 
 /** Continues the system's launch screen (logo in the middle); the spinner shows only when a start takes long. */
 function Splash() {
+  const logo = useLogo();
   return (
     <div className="splash">
-      <img src="/logo.svg" alt="Verda" />
+      <img src={logo} alt="Verda" />
       <Spinner />
     </div>
   );
@@ -138,10 +140,11 @@ function Splash() {
 
 function OtherTab() {
   const userId = useApp((s) => s.userId);
+  const logo = useLogo();
   return (
     <div className="auth">
       <div className="auth-card" style={{ textAlign: 'center' }}>
-        <img className="logo" src="/logo.svg" alt="" />
+        <img className="logo" src={logo} alt="" />
         <h1>Verda ist in einem anderen Fenster geöffnet</h1>
         <p className="lead">Aus Sicherheitsgründen (Verschlüsselungsschlüssel dieses Geräts) kann Verda nur in einem Tab gleichzeitig aktiv sein.</p>
         <button className="btn" onClick={() => userId && startSession(userId, { steal: true })}>

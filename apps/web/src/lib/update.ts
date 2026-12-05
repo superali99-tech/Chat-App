@@ -72,7 +72,12 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
-  '1.2.3': ['Anmelden: Verschickt dein Server keine SMS, zeigt die App den Code direkt an – auch für bestehende Konten.'],
+  '1.3.0': [
+    'Frohe Weihnachten: Verda trägt Weihnachtsmütze – mit Schnee, Lichterkette und festlicher Start-Animation bis 6. Januar.',
+    'Weihnachtsangebot: Verda Plus für nur 6,99 € statt 11,99 € im Monat – wer jetzt abonniert, behält den Preis.',
+    'Anmelden: Verschickt dein Server keine SMS, zeigt die App den Code direkt an – auch für bestehende Konten.',
+    'Weihnachts-Design ausschalten: Einstellungen → Chats → Weihnachts-Design.',
+  ],
   '1.2.2': [
     'Verda Plus abonnieren: Direkt in der App bezahlen – Plus ist sofort nach der Zahlung aktiv.',
     'Business-Konto: Die einmalige Gebühr per Karte bezahlen, danach ist alles sofort freigeschaltet.',

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="164 18 288 172">
+  <!-- the Santa hat of the Christmas logo, on its own -->
+  <defs>
+    <linearGradient id="hatRed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fb3a55"/>
+      <stop offset="1" stop-color="#c8102e"/>
+    </linearGradient>
+    <radialGradient id="fur" cx=".5" cy=".3" r=".7">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#cbd5e1"/>
+    </radialGradient>
+  </defs>
+  <g id="hat">
+    <path d="M196 120 C 214 52, 292 22, 352 40 C 396 54, 424 92, 430 150 L 402 150 C 398 118, 386 98, 366 88 C 372 104, 376 116, 376 126 Z" fill="url(#hatRed)"/>
+    <path d="M366 88 C 386 98, 398 118, 402 150 L 418 150 C 414 112, 398 92, 366 88 Z" fill="#9f1239" opacity=".45"/>
+    <rect x="176" y="96" width="232" height="50" rx="25" transform="rotate(10 292 121)" fill="#fff"/>
+    <rect x="176" y="96" width="232" height="50" rx="25" transform="rotate(10 292 121)" fill="url(#fur)" opacity=".35"/>
+    <circle cx="420" cy="160" r="26" fill="#fff"/>
+    <circle cx="414" cy="153" r="9" fill="#e2e8f0" opacity=".9"/>
+  </g>
+</svg>

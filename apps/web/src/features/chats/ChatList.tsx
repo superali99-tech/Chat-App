@@ -15,6 +15,7 @@ import { api } from '../../lib/api';
 import { verifySecret } from '../../lib/applock';
 import { lockedAccessGranted, requestLockedAccess } from './lockedChats';
 import { UpdateCard } from '../../components/UpdateCard';
+import { XmasCard } from '../../components/Xmas';
 
 export function Ticks({ status, size = 16 }: { status?: string; size?: number }) {
   if (!status) return null;
@@ -185,6 +186,7 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
       )}
       <div className="pane-body scroll">
         {!archived && !lockedView && !query && <UpdateCard place="home" />}
+        {!archived && !lockedView && !query && <XmasCard />}
         {!archived && !lockedView && !query && locked.length > 0 && !hideLockedEntry && (
           <button
             className="list-item"

@@ -148,17 +148,19 @@ afterAll(async () => {
 describe('Verda Plus with only a Stripe key', () => {
   it('sells the monthly subscription, notices the payment, cancels, renews and ends without a webhook', async () => {
     const U = await signup('Paula Plus');
-    expect((await api(null, 'GET', '/config')).plus).toMatchObject({ enabled: true, payments: true, price: '2,49 €' });
-    expect(await api(U.token, 'GET', '/plus')).toMatchObject({ active: false, payments: true, trialAvailable: true, price: '2,49 €' });
+    // the Christmas offer: 6,99 € instead of 11,99 € a month, until the end of the year
+    const promo = { label: 'Weihnachtsangebot', until: new Date('2027-01-01T00:00:00+01:00').toISOString() };
+    expect((await api(null, 'GET', '/config')).plus).toMatchObject({ enabled: true, payments: true, price: '6,99 €', regularPrice: '11,99 €', promo });
+    expect(await api(U.token, 'GET', '/plus')).toMatchObject({ active: false, payments: true, trialAvailable: true, price: '6,99 €', regularPrice: '11,99 €', promo });
 
-    // the price comes from PLUS_PRICE_CENTS: no price has to be set up in Stripe
+    // the price comes from the server's settings: no price has to be set up in Stripe
     const { url } = await api(U.token, 'POST', '/plus/checkout');
     expect(url).toMatch(/^https:\/\/checkout\.stripe\.test\/cs_test_/);
     const params = created().at(-1)!.params;
     expect(Object.fromEntries(params)).toMatchObject({
       mode: 'subscription',
       'line_items[0][price_data][currency]': 'eur',
-      'line_items[0][price_data][unit_amount]': '249',
+      'line_items[0][price_data][unit_amount]': '699',
       'line_items[0][price_data][recurring][interval]': 'month',
       'line_items[0][price_data][product_data][name]': 'Verda Plus',
       client_reference_id: U.userId,
@@ -204,6 +206,20 @@ describe('Verda Plus with only a Stripe key', () => {
     expect((await q(`SELECT stripe_subscription_id FROM users WHERE id=$1`, [U.userId]))[0].stripe_subscription_id).toBeNull();
     // the customer can subscribe again
     expect((await api(U.token, 'POST', '/plus/checkout')).url).toMatch(/^https:\/\/checkout\.stripe\.test\//);
+  });
+
+  it('charges the regular price once the offer is over', async () => {
+    const { config } = await import('../src/config.js');
+    const until = config.plus.promo.until;
+    config.plus.promo.until = '2026-01-01T00:00:00+01:00';
+    try {
+      expect((await api(null, 'GET', '/config')).plus).toMatchObject({ price: '11,99 €', regularPrice: '11,99 €', promo: null });
+      const U = await signup('Rita Regulär');
+      await api(U.token, 'POST', '/plus/checkout');
+      expect(created().at(-1)!.params.get('line_items[0][price_data][unit_amount]')).toBe('1199');
+    } finally {
+      config.plus.promo.until = until;
+    }
   });
 
   it('keeps Plus after the free trial: the first payment is due when the trial ends', async () => {

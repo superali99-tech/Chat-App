@@ -23,6 +23,7 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  TreePine,
   Type,
   Users,
   Video,
@@ -47,6 +48,7 @@ import { LANGUAGES } from '../../../i18n';
 import { Modal, SettingRow, Spinner, Toggle, confirmDialog, SkeletonList } from '../../../components/ui';
 import { WallpaperPicker } from '../../chats/ChatInfo';
 import { Note, RadioList, saveSettings } from './common';
+import { isXmasSeason, setXmasDesign, useSeason, XMAS_UNTIL } from '../../../lib/season';
 
 /* ───────────── KI-Assistent ───────────── */
 
@@ -144,6 +146,7 @@ export function ChatsSection() {
   const plus = usePlus();
   const accent = useAccent();
   const reactions = useQuickReactions();
+  const xmas = useSeason((s) => s.xmas);
 
   const archiveAll = async () => {
     const list = Object.values(chats).filter((c) => !c.me.archived && !c.me.locked);
@@ -195,6 +198,14 @@ export function ChatsSection() {
             }
             sub={ACCENTS.find((a) => a.id === accent)?.name}
             onClick={() => setPlusModal('accent')}
+          />
+        )}
+        {isXmasSeason() && (
+          <SettingRow
+            icon={<TreePine size={20} />}
+            title="Weihnachts-Design"
+            sub={`Schnee, Lichterkette, Weihnachtsmütze und Start-Animation – bis ${XMAS_UNTIL}`}
+            right={<Toggle on={xmas} onChange={setXmasDesign} label="Weihnachts-Design" />}
           />
         )}
         <SettingRow icon={<Wallpaper size={20} />} title="Standard-Chathintergrund" sub={me.settings?.wallpaper ? 'Eigene Auswahl' : 'Standard'} onClick={() => setWp(true)} />

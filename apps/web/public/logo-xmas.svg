@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Verda">
+  <!-- the Verda logo for Christmas: snow and a Santa hat -->
+  <defs>
+    <linearGradient id="vg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34d99b"/>
+      <stop offset="1" stop-color="#0a7a52"/>
+    </linearGradient>
+    <linearGradient id="hatRed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fb3a55"/>
+      <stop offset="1" stop-color="#c8102e"/>
+    </linearGradient>
+    <radialGradient id="fur" cx=".5" cy=".3" r=".7">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#cbd5e1"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="124" fill="url(#vg)"/>
+  <g fill="#fff" opacity=".75">
+    <circle cx="70" cy="90" r="7"/>
+    <circle cx="120" cy="60" r="5"/>
+    <circle cx="448" cy="250" r="6"/>
+    <circle cx="60" cy="330" r="5"/>
+    <circle cx="452" cy="380" r="7"/>
+    <circle cx="96" cy="430" r="4"/>
+    <circle cx="400" cy="450" r="5"/>
+    <circle cx="40" cy="200" r="4"/>
+    <circle cx="470" cy="90" r="4"/>
+    <circle cx="122" cy="196" r="5"/>
+    <circle cx="112" cy="300" r="6"/>
+    <circle cx="396" cy="206" r="5"/>
+    <circle cx="402" cy="318" r="6"/>
+    <circle cx="168" cy="116" r="4"/>
+    <circle cx="350" cy="404" r="5"/>
+    <circle cx="214" cy="402" r="4"/>
+    <circle cx="132" cy="250" r="3"/>
+    <circle cx="386" cy="262" r="3"/>
+  </g>
+  <path d="M256 100c-90 0-162 63-162 144 0 43 20 82 55 109l-14 60c-2 9 8 16 16 11l64-37c13 3 27 4 41 4 90 0 162-61 162-147S346 100 256 100z" fill="#fff"/>
+  <path d="M176 178c36 8 64 38 80 86 16-48 44-78 80-86-8 74-38 124-80 150-42-26-72-76-80-150z" fill="url(#vg)"/>
+  <path d="M256 264v64" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".55"/>
+  <g id="hat">
+    <path d="M196 120 C 214 52, 292 22, 352 40 C 396 54, 424 92, 430 150 L 402 150 C 398 118, 386 98, 366 88 C 372 104, 376 116, 376 126 Z" fill="url(#hatRed)"/>
+    <path d="M366 88 C 386 98, 398 118, 402 150 L 418 150 C 414 112, 398 92, 366 88 Z" fill="#9f1239" opacity=".45"/>
+    <rect x="176" y="96" width="232" height="50" rx="25" transform="rotate(10 292 121)" fill="#fff"/>
+    <rect x="176" y="96" width="232" height="50" rx="25" transform="rotate(10 292 121)" fill="url(#fur)" opacity=".35"/>
+    <circle cx="420" cy="160" r="26" fill="#fff"/>
+    <circle cx="414" cy="153" r="9" fill="#e2e8f0" opacity=".9"/>
+  </g>
+</svg>

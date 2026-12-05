@@ -4,10 +4,12 @@ import { Lock, Phone, Video } from 'lucide-react';
 import { api, errorText } from '../../lib/api';
 import { guestTransport, joinExisting, useCall, type CallInfo } from '../../lib/call';
 import { Spinner } from '../../components/ui';
+import { useLogo } from '../../lib/season';
 import { CallScreen } from './CallLayer';
 
 /** Public page: join a call link as a guest (no account, no installation). */
 export default function GuestCall() {
+  const logo = useLogo();
   const { code = '' } = useParams();
   const [info, setInfo] = useState<{ call: CallInfo; host: string | null } | null>(null);
   const [error, setError] = useState('');
@@ -43,7 +45,7 @@ export default function GuestCall() {
   return (
     <div className="auth">
       <div className="auth-card" style={{ textAlign: 'center' }}>
-        <img className="logo" src="/logo.svg" alt="Verda" />
+        <img className="logo" src={logo} alt="Verda" />
         {!info && !error && <Spinner />}
         {error && !info && (
           <>

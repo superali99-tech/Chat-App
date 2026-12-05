@@ -142,6 +142,8 @@ export function PlusSection() {
         )}
       </PlusHero>
 
+      {!active && <PlusPrice offer={offer} />}
+
       <div className="plus-section-title">{active ? 'Deine Vorteile' : 'Das bekommst du'}</div>
       <div className="plus-features">
         {features.map((f) => (
@@ -167,7 +169,7 @@ export function PlusSection() {
                 {state.cancelAtPeriodEnd
                   ? `Gekündigt – endet am ${fmtDate(state.until)}`
                   : state.source === 'stripe'
-                    ? `Verlängert sich am ${fmtDate(state.until)} · ${offer.price} pro Monat`
+                    ? `Verlängert sich am ${fmtDate(state.until)}`
                     : `Endet am ${fmtDate(state.until)} von selbst – es wird nichts berechnet`}
               </div>
             </span>
@@ -204,7 +206,11 @@ export function PlusSection() {
 
       <p className="plus-legal">
         {offer.payments
-          ? `Das Abo kostet ${offer.price} pro Monat und verlängert sich jeden Monat automatisch, bis du es kündigst. Du kannst jederzeit zum Ende des bezahlten Monats kündigen. Bezahlt wird sicher über Stripe. `
+          ? `${
+              promoOf(offer)
+                ? `Im ${offer.promo!.label} kostet das Abo ${offer.price} statt ${offer.regularPrice} pro Monat – wer bis ${lastDay(offer.promo!.until)} abonniert, behält diesen Preis, solange das Abo läuft. `
+                : `Das Abo kostet ${offer.price} pro Monat. `
+            }Es verlängert sich jeden Monat automatisch, bis du es kündigst. Du kannst jederzeit zum Ende des bezahlten Monats kündigen. Bezahlt wird sicher über Stripe. `
           : ''}
         {state.trialAvailable ? `Der kostenlose Testzeitraum (${offer.trialDays} Tage) endet von selbst – es wird nichts berechnet und kein Zahlungsmittel benötigt. ` : ''}
         Premium-Sticker: Fluent Emoji von Microsoft (MIT-Lizenz).
@@ -233,7 +239,11 @@ export function PlusSection() {
             </div>
           ) : (
             <div className="fine">
-              {state.trialAvailable ? 'Ohne Zahlungsmittel · endet automatisch' : offer.payments ? `${offer.price} pro Monat · jederzeit kündbar` : 'Bezahlen ist auf diesem Server noch nicht eingerichtet.'}
+              {state.trialAvailable
+                ? 'Ohne Zahlungsmittel · endet automatisch'
+                : offer.payments
+                  ? `${promoOf(offer) ? `Nur ${offer.price} statt ${offer.regularPrice}` : offer.price} pro Monat · jederzeit kündbar`
+                  : 'Bezahlen ist auf diesem Server noch nicht eingerichtet.'}
             </div>
           )}
         </div>
@@ -254,6 +264,34 @@ export function PlusSection() {
 }
 
 const PITCH = 'Mehr Ausdruck, mehr Farbe, mehr Möglichkeiten – und du unterstützt einen sicheren Messenger ohne Werbung.';
+
+type Offer = NonNullable<ReturnType<typeof usePlus>['offer']>;
+
+/** The offer while it runs (and is cheaper than the regular price). */
+const promoOf = (offer: Offer | null) => (offer?.promo && offer.regularPrice && offer.regularPrice !== offer.price ? offer.promo : null);
+
+/** The last day of an offer that ends at `until` (e.g. midnight after 31 December): "31.12." */
+const lastDay = (until: string) => new Date(Date.parse(until) - 1).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+
+/** The price of Plus: during an offer the offer's price, the regular one crossed out, and until when it runs. */
+function PlusPrice({ offer }: { offer: Offer }) {
+  const promo = promoOf(offer);
+  return (
+    <div className={`plus-price${promo ? ' promo' : ''}`}>
+      {promo && (
+        <div className="tag">
+          <span aria-hidden>🎄</span> {promo.label} · nur bis {lastDay(promo.until)}
+        </div>
+      )}
+      <div className="amount">
+        <b>{offer.price}</b>
+        {promo && <s aria-label={`statt ${offer.regularPrice}`}>{offer.regularPrice}</s>}
+        <span>pro Monat</span>
+      </div>
+      <div className="note">{promo ? `Wer jetzt abonniert, behält den ${/weihnacht/i.test(promo.label) ? 'Weihnachtspreis' : 'Angebotspreis'}.` : 'Jederzeit kündbar.'}</div>
+    </div>
+  );
+}
 
 function PlusHero({ text, children }: { text: string; children?: ReactNode }) {
   return (
@@ -409,7 +447,13 @@ export function PlusPromo() {
       </span>
       <span className="txt">
         <div className="t">Verda Plus</div>
-        <div className="s">{active ? `Aktiv bis ${fmtDate(state.until)} · Vorteile ansehen` : 'Premium-Sticker, App-Farben und mehr'}</div>
+        <div className="s">
+          {active
+            ? `Aktiv bis ${fmtDate(state.until)} · Vorteile ansehen`
+            : promoOf(offer)
+              ? `🎄 ${offer.promo!.label}: ${offer.price} statt ${offer.regularPrice}`
+              : 'Premium-Sticker, App-Farben und mehr'}
+        </div>
       </span>
       {!active && <span className="pill">{state.trialAvailable ? (offer.trialDays >= 28 && offer.trialDays <= 31 ? '1 Monat gratis' : `${offer.trialDays} Tage gratis`) : offer.price}</span>}
       {active && <ChevronRight size={20} />}

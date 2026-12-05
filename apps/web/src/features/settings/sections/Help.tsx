@@ -10,6 +10,7 @@ import { EmptyState, Modal, SettingRow, SkeletonList, Spinner, Toggle, confirmDi
 import { CHANNEL_PRIVACY } from '../../status/StatusTab';
 import { AI_NOTICE } from '../../../lib/ai';
 import { Note } from './common';
+import { useLogo } from '../../../lib/season';
 
 /* ───────────── Familie / Jugendschutz ───────────── */
 
@@ -313,6 +314,7 @@ Du kannst unter „Konto → Kontodaten anfordern“ alle gespeicherten Daten he
 
 export function HelpSection() {
   const me = useApp((s) => s.me);
+  const logo = useLogo();
   const config = useApp((s) => s.config);
   const [tickets, setTickets] = useState<Ticket[] | null>(() => cachedGet('/support/tickets') ?? null);
   const [create, setCreate] = useState<Ticket['kind'] | null>(null);
@@ -388,7 +390,7 @@ export function HelpSection() {
       {text === 'about' && (
         <Modal title="App-Info" onClose={() => setText(null)}>
           <div className="col" style={{ alignItems: 'center', textAlign: 'center' }}>
-            <img src="/logo.svg" alt="" style={{ width: 72 }} />
+            <img src={logo} alt="" style={{ width: 72 }} />
             <h3 style={{ margin: 0 }}>Verda</h3>
             <div className="small muted">
               App {APP_VERSION} · Server {config?.version ?? '–'} · Plattform {platform()}

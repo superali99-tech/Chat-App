@@ -14,9 +14,154 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Verda</title>
     <script src="/runtime-config.js"></script>
+    <style>
+      /* Christmas intro (1 December to 6 January, once per start): drawn before the app's code has loaded */
+      #xmas-intro { display: none; position: fixed; inset: 0; z-index: 1000; overflow: hidden; place-items: center; background: #061a12; color: #fff; font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+      #xmas-intro.play { display: grid; }
+      #xmas-intro .xi-glow { position: absolute; inset: 0; background: radial-gradient(50% 36% at 50% 42%, rgba(255, 214, 120, 0.2), transparent 70%), radial-gradient(90% 60% at 50% 40%, rgba(52, 217, 155, 0.26), transparent 70%); animation: xi-in 0.9s ease backwards; }
+      #xmas-intro .xi-snow { position: absolute; inset: 0; }
+      #xmas-intro .xi-snow i { position: absolute; top: -20px; border-radius: 50%; background: radial-gradient(circle, #fff 45%, rgba(255, 255, 255, 0) 72%); animation: xi-fall 7s linear infinite; }
+      #xmas-intro .xi-snow i.c { border-radius: 0; background: #fff; -webkit-mask: var(--xi-crystal) center / contain no-repeat; mask: var(--xi-crystal) center / contain no-repeat; }
+      #xmas-intro { --xi-crystal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24'%3E%3Cg stroke='%23000' stroke-width='1.8' stroke-linecap='round' fill='none'%3E%3Cpath d='M0-10V10M-3-7.5 0-4.5 3-7.5M-3 7.5 0 4.5 3 7.5'/%3E%3Cpath transform='rotate(60)' d='M0-10V10M-3-7.5 0-4.5 3-7.5M-3 7.5 0 4.5 3 7.5'/%3E%3Cpath transform='rotate(120)' d='M0-10V10M-3-7.5 0-4.5 3-7.5M-3 7.5 0 4.5 3 7.5'/%3E%3C/g%3E%3C/svg%3E"); }
+      #xmas-intro .xi-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; animation: xi-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+      #xmas-intro .xi-hill { position: absolute; border-radius: 50%; }
+      #xmas-intro .xi-hill.a { left: 30vw; width: 100vw; height: 190px; bottom: -100px; background: #b9d3e0; }
+      #xmas-intro .xi-hill.b { left: -30vw; width: 100vw; height: 160px; bottom: -95px; background: #e6f1f7; }
+      #xmas-intro .xi-hill.c { left: 58vw; width: 70vw; height: 130px; bottom: -82px; background: #f3f9fc; }
+      #xmas-intro .xi-tree { position: absolute; width: 44px; height: 64px; }
+      #xmas-intro .xi-tree.t1 { left: calc(14vw - 22px); bottom: 58px; }
+      #xmas-intro .xi-tree.t2 { left: calc(27vw - 16px); bottom: 56px; width: 32px; height: 47px; }
+      #xmas-intro .xi-tree.t3 { left: calc(72vw - 18px); bottom: 86px; width: 36px; height: 52px; }
+      #xmas-intro .xi-tree.t4 { left: calc(90vw - 20px); bottom: 45px; width: 40px; height: 58px; }
+      #xmas-intro .xi-tree .star { fill: #ffd166; transform-box: fill-box; transform-origin: center; animation: xi-pulse 1.4s ease-in-out 1s infinite; }
+      #xmas-intro .xi-stage { position: relative; display: flex; flex-direction: column; align-items: center; margin-bottom: 9vh; }
+      #xmas-intro .xi-logo { position: relative; width: 132px; height: 132px; }
+      #xmas-intro .xi-logo svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+      #xmas-intro .xi-tile { transform-box: fill-box; transform-origin: center; filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.45)); animation: xi-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s backwards; }
+      #xmas-intro .xi-hat { transform-box: fill-box; transform-origin: 30% 90%; animation: xi-drop 0.75s cubic-bezier(0.3, 0.9, 0.3, 1) 0.55s backwards; }
+      #xmas-intro .xi-ring { position: absolute; inset: -8px; border-radius: 40px; border: 2px solid rgba(255, 224, 138, 0.8); opacity: 0; animation: xi-ring 0.9s ease-out 1.05s; }
+      #xmas-intro .xi-star { position: absolute; width: 18px; height: 18px; background: #ffe08a; clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); transform: scale(0); animation: xi-twinkle 1.2s ease-in-out infinite; }
+      #xmas-intro .xi-star.s1 { left: -30px; top: 6px; animation-delay: 1.1s; }
+      #xmas-intro .xi-star.s2 { right: -34px; top: 36px; width: 13px; height: 13px; animation-delay: 1.35s; }
+      #xmas-intro .xi-star.s3 { left: -14px; bottom: -16px; width: 12px; height: 12px; animation-delay: 1.6s; }
+      #xmas-intro .xi-star.s4 { right: -18px; bottom: -6px; width: 20px; height: 20px; animation-delay: 1.25s; }
+      #xmas-intro .xi-star.s5 { left: 50px; top: -44px; width: 11px; height: 11px; animation-delay: 1.5s; }
+      #xmas-intro .xi-title { margin-top: 30px; font-size: 31px; font-weight: 800; letter-spacing: -0.02em; background: linear-gradient(100deg, #fff 30%, #ffe7a3 45%, #fff 60%) 100% 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: xi-up 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.85s backwards, xi-shine 2.4s linear 1.2s infinite; }
+      #xmas-intro .xi-sub { margin-top: 8px; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.78); animation: xi-up 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 1.05s backwards; }
+      #xmas-intro.out { animation: xi-fade 0.5s ease 0.15s forwards; pointer-events: none; }
+      #xmas-intro.out .xi-stage { animation: xi-zoom 0.6s cubic-bezier(0.55, 0, 0.75, 0.3) forwards; }
+      #xmas-intro.out .xi-ground { animation: xi-sink 0.5s ease-in forwards; }
+      #root.xi-enter { animation: xi-enter 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s backwards; }
+      @keyframes xi-in { from { opacity: 0; transform: scale(0.8); } }
+      @keyframes xi-fall { to { transform: translate3d(var(--dx), calc(100vh + 40px), 0) rotate(150deg); } }
+      @keyframes xi-rise { from { transform: translateY(80px); } }
+      @keyframes xi-pop { 0% { opacity: 0; transform: scale(0.3); } 60% { opacity: 1; transform: scale(1.1); } 80% { transform: scale(0.96); } }
+      @keyframes xi-drop { 0% { opacity: 0; transform: translate(-60px, -620px) rotate(-38deg); } 15% { opacity: 1; } 70% { transform: translate(0, 18px) rotate(7deg); } 85% { transform: translate(0, -6px) rotate(-3deg); } }
+      @keyframes xi-ring { from { opacity: 0.9; transform: scale(0.9); } to { opacity: 0; transform: scale(1.7); } }
+      @keyframes xi-twinkle { 0%, 100% { transform: scale(0) rotate(0); opacity: 0; } 50% { transform: scale(1) rotate(45deg); opacity: 1; } }
+      @keyframes xi-pulse { 50% { transform: scale(1.35); opacity: 0.7; } }
+      @keyframes xi-up { from { opacity: 0; transform: translateY(16px); } }
+      @keyframes xi-shine { to { background-position: -50% 0; } }
+      @keyframes xi-fade { to { opacity: 0; } }
+      @keyframes xi-zoom { to { opacity: 0; transform: scale(5); } }
+      @keyframes xi-sink { to { opacity: 0; transform: translateY(70px); } }
+      @keyframes xi-enter { from { opacity: 0; transform: scale(0.9); } }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Christmas intro: shown from 1 December to 6 January when the app starts (see the script below) -->
+    <div id="xmas-intro" aria-hidden="true">
+      <div class="xi-glow"></div>
+      <div class="xi-snow"></div>
+      <div class="xi-ground">
+        <span class="xi-hill a"></span>
+        <svg class="xi-tree t3" viewBox="-30 -6 60 86"><path fill="#0f4a33" d="M0 0 L-15 22 H-8 L-21 42 H-11 L-27 64 H27 L11 42 H21 L8 22 H15 Z"/><path fill="#fff" opacity=".9" d="M0 0 L-6 9 Q0 12 6 9 Z M-8 22 L-12 28 Q-6 30 0 27 Q6 30 12 28 L8 22 Q0 25 -8 22 Z M-11 42 L-15 48 Q-7 50 0 47 Q7 50 15 48 L11 42 Q0 45 -11 42 Z"/><rect x="-4" y="64" width="8" height="12" fill="#4a3021"/><path class="star" d="M0-9 2.4-2.4 9-2 3.8 2 5.6 8.8 0 4.9-5.6 8.8-3.8 2-9-2-2.4-2.4Z"/></svg>
+        <span class="xi-hill b"></span>
+        <span class="xi-hill c"></span>
+        <svg class="xi-tree t1" viewBox="-30 -6 60 86"><path fill="#0f4a33" d="M0 0 L-15 22 H-8 L-21 42 H-11 L-27 64 H27 L11 42 H21 L8 22 H15 Z"/><path fill="#fff" opacity=".9" d="M0 0 L-6 9 Q0 12 6 9 Z M-8 22 L-12 28 Q-6 30 0 27 Q6 30 12 28 L8 22 Q0 25 -8 22 Z M-11 42 L-15 48 Q-7 50 0 47 Q7 50 15 48 L11 42 Q0 45 -11 42 Z"/><rect x="-4" y="64" width="8" height="12" fill="#4a3021"/><path class="star" d="M0-9 2.4-2.4 9-2 3.8 2 5.6 8.8 0 4.9-5.6 8.8-3.8 2-9-2-2.4-2.4Z"/></svg>
+        <svg class="xi-tree t2" viewBox="-30 -6 60 86"><path fill="#0f4a33" d="M0 0 L-15 22 H-8 L-21 42 H-11 L-27 64 H27 L11 42 H21 L8 22 H15 Z"/><path fill="#fff" opacity=".9" d="M0 0 L-6 9 Q0 12 6 9 Z M-8 22 L-12 28 Q-6 30 0 27 Q6 30 12 28 L8 22 Q0 25 -8 22 Z M-11 42 L-15 48 Q-7 50 0 47 Q7 50 15 48 L11 42 Q0 45 -11 42 Z"/><rect x="-4" y="64" width="8" height="12" fill="#4a3021"/></svg>
+        <svg class="xi-tree t4" viewBox="-30 -6 60 86"><path fill="#0f4a33" d="M0 0 L-15 22 H-8 L-21 42 H-11 L-27 64 H27 L11 42 H21 L8 22 H15 Z"/><path fill="#fff" opacity=".9" d="M0 0 L-6 9 Q0 12 6 9 Z M-8 22 L-12 28 Q-6 30 0 27 Q6 30 12 28 L8 22 Q0 25 -8 22 Z M-11 42 L-15 48 Q-7 50 0 47 Q7 50 15 48 L11 42 Q0 45 -11 42 Z"/><rect x="-4" y="64" width="8" height="12" fill="#4a3021"/></svg>
+      </div>
+      <div class="xi-stage">
+        <div class="xi-logo">
+          <span class="xi-ring"></span>
+          <svg viewBox="0 0 512 512">
+            <defs>
+              <linearGradient id="xi-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d99b" /><stop offset="1" stop-color="#0a7a52" /></linearGradient>
+              <linearGradient id="xi-r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb3a55" /><stop offset="1" stop-color="#c8102e" /></linearGradient>
+              <radialGradient id="xi-f" cx=".5" cy=".3" r=".7"><stop offset="0" stop-color="#fff" /><stop offset="1" stop-color="#cbd5e1" /></radialGradient>
+            </defs>
+            <g class="xi-tile">
+              <rect width="512" height="512" rx="124" fill="url(#xi-g)" />
+              <g fill="#fff" opacity=".75"><circle cx="70" cy="90" r="7"/><circle cx="120" cy="60" r="5"/><circle cx="448" cy="250" r="6"/><circle cx="60" cy="330" r="5"/><circle cx="452" cy="380" r="7"/><circle cx="96" cy="430" r="4"/><circle cx="400" cy="450" r="5"/><circle cx="40" cy="200" r="4"/><circle cx="470" cy="90" r="4"/><circle cx="122" cy="196" r="5"/><circle cx="112" cy="300" r="6"/><circle cx="396" cy="206" r="5"/><circle cx="402" cy="318" r="6"/><circle cx="168" cy="116" r="4"/><circle cx="350" cy="404" r="5"/><circle cx="214" cy="402" r="4"/><circle cx="132" cy="250" r="3"/><circle cx="386" cy="262" r="3"/></g>
+              <path d="M256 100c-90 0-162 63-162 144 0 43 20 82 55 109l-14 60c-2 9 8 16 16 11l64-37c13 3 27 4 41 4 90 0 162-61 162-147S346 100 256 100z" fill="#fff" />
+              <path d="M176 178c36 8 64 38 80 86 16-48 44-78 80-86-8 74-38 124-80 150-42-26-72-76-80-150z" fill="url(#xi-g)" />
+              <path d="M256 264v64" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".55" />
+            </g>
+            <g class="xi-hat">
+          <path d="M196 120 C 214 52, 292 22, 352 40 C 396 54, 424 92, 430 150 L 402 150 C 398 118, 386 98, 366 88 C 372 104, 376 116, 376 126 Z" fill="url(#xi-r)"/>
+          <path d="M366 88 C 386 98, 398 118, 402 150 L 418 150 C 414 112, 398 92, 366 88 Z" fill="#9f1239" opacity=".45"/>
+          <rect x="176" y="96" width="232" height="50" rx="25" transform="rotate(10 292 121)" fill="#fff"/>
+          <rect x="176" y="96" width="232" height="50" rx="25" transform="rotate(10 292 121)" fill="url(#xi-f)" opacity=".35"/>
+          <circle cx="420" cy="160" r="26" fill="#fff"/>
+          <circle cx="414" cy="153" r="9" fill="#e2e8f0" opacity=".9"/>
+          </g>
+          </svg>
+          <i class="xi-star s1"></i><i class="xi-star s2"></i><i class="xi-star s3"></i><i class="xi-star s4"></i><i class="xi-star s5"></i>
+        </div>
+        <div class="xi-title">Frohe Weihnachten</div>
+        <div class="xi-sub">Schöne Feiertage wünscht dir Verda</div>
+      </div>
+    </div>
+    <script>
+      // Christmas: data-season for the app's design, and the intro once per start (not with "Animationen reduzieren",
+      // after "Weihnachts-Design" was turned off in the settings, or on pages opened from a link such as a call)
+      (function () {
+        var el = document.getElementById('xmas-intro');
+        try {
+          var d = new Date();
+          if (!(d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6)) || localStorage.getItem('verda.xmas') === 'off') return el.remove();
+          document.documentElement.setAttribute('data-season', 'xmas');
+          var ui = JSON.parse(localStorage.getItem('verda.ui') || '{}') || {};
+          var still = typeof ui.reduceMotion === 'boolean' ? ui.reduceMotion : window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (still || sessionStorage.getItem('verda.intro') || /^\/(call|reset-pin|share)\b/.test(location.pathname)) return el.remove();
+          sessionStorage.setItem('verda.intro', '1');
+          var snow = el.querySelector('.xi-snow');
+          for (var i = 0; i < 48; i++) {
+            var f = document.createElement('i');
+            var size = 2 + Math.random() * 5;
+            if (i % 5 === 0) { f.className = 'c'; size += 7; }
+            var fall = 4.5 + Math.random() * 4.5;
+            f.style.cssText = 'left:' + (Math.random() * 100).toFixed(1) + '%;width:' + size.toFixed(1) + 'px;height:' + size.toFixed(1) + 'px;opacity:' + (0.45 + Math.random() * 0.5).toFixed(2) +
+              ';animation-duration:' + fall.toFixed(1) + 's;animation-delay:-' + (Math.random() * fall).toFixed(1) + 's;--dx:' + Math.round((Math.random() - 0.5) * 70) + 'px';
+            snow.appendChild(f);
+          }
+          el.className = 'play';
+          var done = false;
+          var finish = function () {
+            if (done) return;
+            done = true;
+            el.className = 'play out';
+            var root = document.getElementById('root');
+            if (root) root.classList.add('xi-enter');
+            setTimeout(function () {
+              el.remove();
+              if (root) root.classList.remove('xi-enter');
+            }, 900);
+          };
+          var timer = setTimeout(finish, 2300);
+          var skip = function () {
+            clearTimeout(timer);
+            finish();
+          };
+          el.addEventListener('pointerdown', skip);
+          window.addEventListener('keydown', skip, { once: true });
+        } catch (e) {
+          el.remove();
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

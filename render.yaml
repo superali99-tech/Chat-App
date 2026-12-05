@@ -58,9 +58,16 @@ services:
       # invoice.paid). Without it, payments are looked up at Stripe when the app asks.
       # Without Stripe, Plus works as a free trial or an admin's gift, and an admin activates business accounts after
       # a bank transfer (Administration → Nutzer → Business freischalten).
-      # Verda Plus: the monthly price in cents (shown as "2,49 €")
+      # Verda Plus: the monthly price in cents (shown as "11,99 €"), and a limited offer: until PLUS_PROMO_UNTIL new
+      # subscriptions cost PLUS_PROMO_CENTS a month and keep that price (PLUS_PROMO_UNTIL empty: no offer)
       - key: PLUS_PRICE_CENTS
-        value: "249"
+        value: "1199"
+      - key: PLUS_PROMO_CENTS
+        value: "699"
+      - key: PLUS_PROMO_LABEL
+        value: Weihnachtsangebot
+      - key: PLUS_PROMO_UNTIL
+        value: "2027-01-01T00:00:00+01:00"
       # Verda Business: the one-time setup fee in cents (shown as "30 €"); BUSINESS_FEE_ENABLED=false turns it off
       - key: BUSINESS_FEE_CENTS
         value: "3000"

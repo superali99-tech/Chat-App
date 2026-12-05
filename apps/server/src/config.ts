@@ -5,8 +5,8 @@ const bool = (v: string | undefined, d = false) => (v === undefined ? d : ['1', 
 const num = (v: string | undefined, d: number) => (v === undefined || v === '' ? d : Number(v));
 const list = (v: string | undefined) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
 /** an amount in cents as the app shows it: 249 → "2,49 €", 3000 → "30 €" */
-const euro = (cents: number) => `${Math.floor(cents / 100)}${cents % 100 ? ',' + String(cents % 100).padStart(2, '0') : ''} €`;
-const plusPriceCents = num(env.PLUS_PRICE_CENTS, 249);
+export const euro = (cents: number) => `${Math.floor(cents / 100)}${cents % 100 ? ',' + String(cents % 100).padStart(2, '0') : ''} €`;
+const plusPriceCents = num(env.PLUS_PRICE_CENTS, 1199);
 const businessFeeCents = num(env.BUSINESS_FEE_CENTS, 3000);
 
 const isProd = env.NODE_ENV === 'production';
@@ -155,8 +155,18 @@ export const config = {
     priceCents: plusPriceCents,
     /** the price as shown in the app; by default made from the amount */
     priceLabel: env.PLUS_PRICE_LABEL || euro(plusPriceCents),
-    /** optional: a recurring monthly price set up in Stripe (price_…), used instead of the amount above */
+    /** optional: a recurring monthly price set up in Stripe (price_…), used instead of the amounts here */
     stripePriceId: env.STRIPE_PLUS_PRICE_ID ?? '',
+    /**
+     * A limited offer, e.g. at Christmas: while it runs, new subscriptions cost `cents` a month instead of the
+     * regular price, and keep that price for as long as they run. PLUS_PROMO_UNTIL empty (or in the past): no offer.
+     */
+    promo: {
+      cents: num(env.PLUS_PROMO_CENTS, 699),
+      label: env.PLUS_PROMO_LABEL || 'Weihnachtsangebot',
+      /** the end of the offer (ISO 8601); by default the end of 31 December 2026 in Germany */
+      until: env.PLUS_PROMO_UNTIL ?? '2027-01-01T00:00:00+01:00',
+    },
   },
 
   /** Verda Business accounts: a one-time setup fee, paid with Stripe Checkout (or confirmed by an admin) */

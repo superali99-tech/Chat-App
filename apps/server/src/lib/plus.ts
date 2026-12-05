@@ -1,5 +1,5 @@
 /** Verda Plus: who has it, and what it unlocks on the server. */
-import { config } from '../config.js';
+import { config, euro } from '../config.js';
 import { one, q } from '../db.js';
 import { toUser } from '../realtime/io.js';
 
@@ -11,6 +11,21 @@ export interface PlusRow {
 }
 
 export const PLUS_COLUMNS = 'plus_until, plus_source, plus_trial_used, plus_cancel_at_period_end';
+
+/** What a new subscription costs now: the offer while it runs, else the regular price. */
+export function plusOffer(now = Date.now()) {
+  const p = config.plus.promo;
+  const until = p.until ? Date.parse(p.until) : NaN;
+  const promo = p.cents > 0 && p.cents < config.plus.priceCents && until > now;
+  return {
+    cents: promo ? p.cents : config.plus.priceCents,
+    /** the price to pay a month, e.g. "6,99 €" */
+    price: promo ? euro(p.cents) : config.plus.priceLabel,
+    /** the price without the offer, e.g. "11,99 €" */
+    regularPrice: config.plus.priceLabel,
+    promo: promo ? { label: p.label, until: new Date(until).toISOString() } : null,
+  };
+}
 
 /** chats a user can pin to the top of the list */
 export const PIN_LIMIT = { free: 5, plus: 20 };

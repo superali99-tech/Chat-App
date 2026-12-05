@@ -14,6 +14,8 @@ import { PlusUpsellHost } from '../features/plus/Plus';
 import { StartSheets } from './StartSheets';
 import { featureOn } from '../lib/features';
 import { AnnouncementBanner } from './Announcements';
+import { Snowfall, XmasLights } from './Xmas';
+import { useLogo } from '../lib/season';
 
 // the screens' code is loaded in the background after the start (see preloadScreens), so opening them doesn't wait
 const screens = {
@@ -57,6 +59,7 @@ function Fallback() {
 
 function Welcome({ kind }: { kind?: string }) {
   const t = useT();
+  const logo = useLogo();
   const texts: Record<string, [string, string]> = {
     chats: ['Verda für alle deine Geräte', 'Sende und empfange Nachrichten auf Telefon, Tablet, Computer und im Browser – alles synchron und Ende-zu-Ende-verschlüsselt.'],
     status: ['Aktuelles', 'Status-Updates deiner Kontakte und Kanäle, denen du folgst. Status verschwinden nach 24 Stunden.'],
@@ -68,7 +71,7 @@ function Welcome({ kind }: { kind?: string }) {
   const [title, text] = texts[kind ?? 'chats'] ?? texts.chats;
   return (
     <div className="welcome">
-      <img src="/logo.svg" alt="" />
+      <img src={logo} alt="" />
       <h2>{t(title)}</h2>
       <p style={{ maxWidth: 460, lineHeight: 1.55 }}>{t(text)}</p>
       <div className="lock-note">
@@ -135,6 +138,8 @@ export default function Shell() {
       </nav>
 
       <section className="list-pane" aria-label="Liste">
+        <XmasLights />
+        <Snowfall />
         <AnnouncementBanner skipUpdates={!!update} />
         {maintenance && (
           <div className="banner">
