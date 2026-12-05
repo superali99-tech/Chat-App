@@ -71,6 +71,11 @@ services:
       # Verda Business: the one-time setup fee in cents (shown as "30 €"); BUSINESS_FEE_ENABLED=false turns it off
       - key: BUSINESS_FEE_CENTS
         value: "3000"
+      # The Verda version this file belongs to; the server does not read it. It changes with every release, so that
+      # "Manual Sync" on the Blueprint finds a change and deploys the new release (a sync without changes deploys
+      # nothing). "Manual Deploy" → "Deploy latest commit" on the service works without it.
+      - key: VERDA_RELEASE
+        value: "1.4.0"
 
   - type: keyvalue
     name: verda-keyvalue
