@@ -415,6 +415,70 @@ describe('status, channels and communities', () => {
   });
 });
 
+describe('community servers', () => {
+  it('scopes history, activities, notifications and voice to channel permissions', async () => {
+    const space = await api(A.token, 'POST', '/spaces', { name: 'Community API test' });
+    const id = space.id as string;
+    const channelId = space.channelId as string;
+    const root = `/spaces/${id}`;
+    const channel = `/space-channels/${channelId}`;
+    try {
+      await expect(api(B.token, 'GET', `${channel}/messages`)).rejects.toMatchObject({ status: 404 });
+      await expect(api(B.token, 'POST', `${root}/join`)).rejects.toMatchObject({ status: 404 });
+      const { inviteCode, channels } = await api(A.token, 'GET', root);
+      await api(B.token, 'POST', `/spaces/invites/${inviteCode}`);
+      await api(B.token, 'PATCH', `${root}/notifications`, { mode: 'mentions' });
+
+      const secret = await api(A.token, 'POST', `${root}/channels`, { name: 'intern', staffOnly: true });
+      const privateChannel = `/space-channels/${secret.id}`;
+      await api(A.token, 'POST', `${privateChannel}/messages`, { clientId: randomUUID(), body: 'Nur fürs Team @everyone' });
+      await expect(api(B.token, 'GET', `${privateChannel}/messages`)).rejects.toMatchObject({ status: 404 });
+      expect((await api(B.token, 'GET', `${root}/search?term=Team`)).messages).toEqual([]);
+      expect((await api(B.token, 'GET', '/space-inbox')).entries).toEqual([]);
+
+      const clientId = randomUUID();
+      const live = waitFor(B.socket, 'space:activity', (event) => event.channelId === channelId);
+      const notice = waitFor(B.socket, 'space:notification', (event) => event.channelId === channelId);
+      const body = { clientId, body: '@everyone Willkommen', poll: ['Ja', 'Später'] };
+      const message = await api(A.token, 'POST', `${channel}/messages`, body);
+      expect(await live).toMatchObject({ channelId, messageId: message.id, spaceId: id });
+      expect(await notice).toMatchObject({ mentioned: true, messageId: message.id });
+      expect(await api(A.token, 'POST', `${channel}/messages`, body)).toMatchObject({ id: message.id });
+      expect((await api(B.token, 'GET', '/space-inbox')).entries).toHaveLength(1);
+      const voted = await api(B.token, 'PUT', `${channel}/messages/${message.id}/vote`, { choice: 1 });
+      expect(voted.poll[1]).toMatchObject({ count: 1, mine: true });
+      const reacted = await api(B.token, 'PUT', `${channel}/messages/${message.id}/reaction`, { emoji: '💚', active: true });
+      expect(reacted.reactions).toEqual([{ emoji: '💚', count: 1, mine: true }]);
+      await expect(api(B.token, 'PUT', `${channel}/messages/${message.id}/pin`, { pinned: true })).rejects.toMatchObject({ status: 403 });
+      await api(A.token, 'PUT', `${channel}/messages/${message.id}/pin`, { pinned: true });
+      expect((await api(B.token, 'GET', `${channel}/messages?pinned=1`)).messages[0].id).toBe(message.id);
+
+      const reply = await api(B.token, 'POST', `${channel}/messages`, { clientId: randomUUID(), parentId: message.id, body: 'Thread-Antwort' });
+      expect((await api(A.token, 'GET', `${channel}/messages?parent=${message.id}`)).messages).toMatchObject([{ id: reply.id, parentId: message.id }]);
+      await api(B.token, 'POST', `${channel}/read`, { seq: reply.seq });
+      expect((await api(B.token, 'GET', root)).channels.find((ch: any) => ch.id === channelId).unread).toBe(false);
+      await api(B.token, 'POST', '/space-inbox/read', {});
+      expect((await api(B.token, 'GET', '/space-inbox')).entries[0].readAt).toBeTruthy();
+
+      const voiceChannelId = channels.find((ch: any) => ch.kind === 'voice').id;
+      const voice = `/space-channels/${voiceChannelId}/voice`;
+      const [aCall, bCall] = await Promise.all([api(A.token, 'POST', voice), api(B.token, 'POST', voice)]);
+      expect(aCall.id).toBe(bCall.id);
+      expect(await emit(A.socket, 'call:join', { callId: aCall.id })).toMatchObject({ ok: true });
+      expect(await emit(B.socket, 'call:join', { callId: aCall.id })).toMatchObject({ ok: true });
+      await expect(api(B.token, 'POST', `/calls/${aCall.id}/link`)).rejects.toMatchObject({ status: 403 });
+      const ended = waitFor(B.socket, 'call:ended', (event) => event.callId === aCall.id);
+      await api(A.token, 'DELETE', `${root}/members/${B.userId}?ban=true`);
+      await ended;
+      await expect(api(B.token, 'GET', `${channel}/messages`)).rejects.toMatchObject({ status: 404 });
+      await expect(api(B.token, 'POST', `/spaces/invites/${inviteCode}`)).rejects.toMatchObject({ status: 403 });
+      expect(await emit(B.socket, 'call:join', { callId: aCall.id })).toMatchObject({ ok: false });
+    } finally {
+      await api(A.token, 'DELETE', root);
+    }
+  });
+});
+
 describe('media', () => {
   it('serves an encrypted upload unchanged, also in byte ranges', async () => {
     const blob = randomBytes(70_000);

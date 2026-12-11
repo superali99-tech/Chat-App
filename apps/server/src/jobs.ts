@@ -3,6 +3,7 @@ import { withLock } from './lib/redis.js';
 import { storage } from './lib/storage.js';
 import { mediaIdFromUrl, deleteMedia } from './modules/media.js';
 import { expireRingingCalls } from './modules/calls.js';
+import { expireSpaceFiles } from './modules/spaceMessages.js';
 
 type Log = { info: (...a: any[]) => void; error: (...a: any[]) => void };
 
@@ -21,6 +22,7 @@ export function startJobs(log: Log) {
       await q(`DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at < now()`);
     }),
     every('expire-calls', 10_000, expireRingingCalls),
+    every('expire-space-files', 60_000, expireSpaceFiles),
     every('expire-media', 60_000, async () => {
       const rows = await q(`SELECT id, storage_key, thumb_key FROM media WHERE expires_at < now() LIMIT 500`);
       for (const r of rows) {

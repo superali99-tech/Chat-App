@@ -18,6 +18,7 @@ import { clearSystemNotice, showSystemNotice } from './systemNotice';
 export interface CallInfo {
   id: string;
   chatId: string | null;
+  spaceChannelId?: string;
   initiatorId: string;
   media: 'audio' | 'video';
   isGroup: boolean;

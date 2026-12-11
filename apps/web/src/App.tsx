@@ -11,9 +11,11 @@ import { unlockAudio } from './lib/sound';
 import { isNativeApp } from './lib/config';
 import { applyAccent, restoreAccent, useAccent } from './lib/plus';
 import { useLogo } from './lib/season';
+import { wireSpaceNotices } from './features/spaces/model';
 
 const GuestCall = lazy(() => import('./features/calls/GuestCall'));
 const ResetPin = lazy(() => import('./features/auth/ResetPin'));
+const SpacesApp = lazy(() => import('./features/spaces/SpacesApp'));
 
 let booted = false;
 // the app colour of Verda Plus, before the account has loaded
@@ -91,6 +93,18 @@ export default function App() {
     if (phase === 'ready') setAddingAccount(false);
   }, [phase, userId]);
 
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    return wireSpaceNotices();
+  }, [phase, userId]);
+
+  useEffect(() => {
+    if (phase !== 'ready' || loc.pathname !== '/login') return;
+    const next = new URLSearchParams(loc.search).get('next') ?? '/server';
+    const local = next.startsWith('/') && !next.startsWith('//') && !next.includes('\\');
+    nav(local && next !== '/login' ? next : '/server', { replace: true });
+  }, [phase, loc.pathname, loc.search, nav]);
+
   // public pages that work without an account
   if (loc.pathname.startsWith('/call/') && (phase === 'auth' || !userId)) {
     return (
@@ -111,10 +125,23 @@ export default function App() {
   }
 
   let content;
+  const workspace = (loc.pathname === '/' && !new URLSearchParams(loc.search).has('share')) || /^\/server(?:\/|$)/.test(loc.pathname);
   if (phase === 'boot') content = <Splash />;
-  else if (phase === 'auth' || addingAccount) content = <AuthFlow onCancel={addingAccount ? () => setAddingAccount(false) : undefined} />;
+  else if (addingAccount) content = <AuthFlow onCancel={() => setAddingAccount(false)} />;
   else if (phase === 'other-tab') content = <OtherTab />;
   else if (phase === 'setup') content = <ProfileSetup />;
+  else if (workspace && (phase === 'ready' || phase === 'auth')) content = (
+    <Suspense fallback={<Splash />}>
+      <Routes>
+        <Route path="/" element={<SpacesApp key={userId ?? 'demo'} demo={phase === 'auth'} />} />
+        <Route path="/server/invite/:code" element={<SpacesApp key={userId ?? 'demo'} demo={phase === 'auth'} />} />
+        <Route path="/server/:spaceId?/:channelId?" element={<SpacesApp key={userId ?? 'demo'} demo={phase === 'auth'} />} />
+        <Route path="/server/*" element={<SpacesApp key={userId ?? 'demo'} demo={phase === 'auth'} />} />
+      </Routes>
+    </Suspense>
+  );
+  else if (phase === 'auth') content = <AuthFlow />;
+  else if (loc.pathname === '/login') content = <Splash />;
   else content = <Shell />;
 
   return (

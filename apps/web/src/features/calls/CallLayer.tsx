@@ -417,8 +417,8 @@ export function CallScreen({ onLeft }: { onLeft?: () => void }) {
     { label: lowData ? 'Datensparmodus aus' : 'Datensparmodus an', icon: <Gauge size={18} />, onClick: () => setLowData(!lowData) },
     { label: 'Bild im Bild', icon: <PictureInPicture2 size={18} />, onClick: () => void pip(), hidden: !('pictureInPictureEnabled' in document) },
     'sep',
-    { label: 'Personen hinzufügen', icon: <UserPlus size={18} />, onClick: () => setModal('add'), hidden: guest },
-    { label: 'Anruflink teilen', icon: <Link2 size={18} />, onClick: () => setModal('link'), hidden: guest },
+    { label: 'Personen hinzufügen', icon: <UserPlus size={18} />, onClick: () => setModal('add'), hidden: guest || !!call.spaceChannelId },
+    { label: 'Anruflink teilen', icon: <Link2 size={18} />, onClick: () => setModal('link'), hidden: guest || !!call.spaceChannelId },
   ];
 
   let stage;

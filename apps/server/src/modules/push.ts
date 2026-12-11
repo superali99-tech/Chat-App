@@ -10,7 +10,7 @@ import { requireAuth } from '../lib/auth.js';
 
 export interface PushPayload {
   /** call_cancel: stops the ringing of an incoming call on a phone (answered elsewhere, declined); Android only */
-  type: 'message' | 'call' | 'call_cancel' | 'missed_call' | 'channel' | 'status' | 'system' | 'order' | 'announcement' | 'support';
+  type: 'message' | 'call' | 'call_cancel' | 'missed_call' | 'channel' | 'space' | 'status' | 'system' | 'order' | 'announcement' | 'support';
   title: string;
   body: string;
   chatId?: string;

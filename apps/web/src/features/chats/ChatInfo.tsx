@@ -831,7 +831,7 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
               danger
               title="Chat löschen"
               onClick={async () => {
-                if (await deleteChat(chat)) nav('/');
+                if (await deleteChat(chat)) nav('/chats');
               }}
             />
           )}
