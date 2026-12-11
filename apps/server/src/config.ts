@@ -10,6 +10,9 @@ const plusPriceCents = num(env.PLUS_PRICE_CENTS, 1199);
 const businessFeeCents = num(env.BUSINESS_FEE_CENTS, 3000);
 
 const isProd = env.NODE_ENV === 'production';
+const publicWeb = bool(env.VERDA_PUBLIC_WEB);
+const publicUrl = (env.PUBLIC_URL ?? env.RENDER_EXTERNAL_URL ?? 'http://localhost:5173').replace(/\/$/, '');
+const publicOrigin = new URL(publicUrl);
 
 /**
  * Origins the apps load their pages from: Capacitor on Android (https://localhost) and iOS, the desktop app.
@@ -31,16 +34,17 @@ export const config = {
   env: env.NODE_ENV ?? 'development',
   appName: env.APP_NAME ?? 'Verda',
   version: env.APP_VERSION ?? '1.0.0',
+  publicWeb,
   /** deployed git commit where the host provides it (Render) */
   commit: (env.RENDER_GIT_COMMIT ?? '').slice(0, 7),
   port: num(env.PORT, 4000),
   host: env.HOST ?? '0.0.0.0',
   /** public URL of the web client (links in invites, call links, QR codes) */
-  publicUrl: (env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/$/, ''),
+  publicUrl,
   /** public URL of this API (used for media URLs); on Render it defaults to the service's own URL */
   apiUrl: (env.API_URL ?? env.RENDER_EXTERNAL_URL ?? `http://localhost:${num(env.PORT, 4000)}`).replace(/\/$/, ''),
   /** web client origins; the apps' fixed origins (APP_ORIGINS) are allowed in addition */
-  corsOrigins: [...new Set([...(list(env.CORS_ORIGINS).length ? list(env.CORS_ORIGINS) : ['http://localhost:5173', 'http://localhost:4173', 'http://localhost']), ...APP_ORIGINS])],
+  corsOrigins: [...new Set([...(list(env.CORS_ORIGINS).length ? list(env.CORS_ORIGINS) : ['http://localhost:5173', 'http://localhost:4173', 'http://localhost']), ...APP_ORIGINS, publicOrigin.origin])],
   trustProxy: bool(env.TRUST_PROXY, false),
 
   databaseUrl: env.DATABASE_URL ?? 'postgres://verda:verda@localhost:5432/verda',
@@ -54,21 +58,22 @@ export const config = {
   sms: {
     /** 'twilio' | 'console'. 'console' logs codes to the server log (development only!) */
     provider: (env.SMS_PROVIDER ?? 'console') as 'twilio' | 'console',
+    enabled: !publicWeb || env.SMS_PROVIDER === 'twilio',
     twilioAccountSid: env.TWILIO_ACCOUNT_SID ?? '',
     twilioAuthToken: env.TWILIO_AUTH_TOKEN ?? '',
     twilioFrom: env.TWILIO_FROM ?? '',
     twilioMessagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID ?? '',
     /** expose the code in the API response — only allowed outside production */
-    exposeDevCode: !isProd && bool(env.SMS_DEV_EXPOSE_CODE, true),
+    exposeDevCode: !publicWeb && !isProd && bool(env.SMS_DEV_EXPOSE_CODE, true),
     /** Private servers without SMS ('console'): a number that has no account yet gets its code in the app. */
-    showSignupCode: bool(env.SMS_SHOW_SIGNUP_CODE, false),
+    showSignupCode: !publicWeb && bool(env.SMS_SHOW_SIGNUP_CODE, false),
     /**
      * Private servers without SMS: logins to existing accounts get their code in the app too (on with
      * SMS_SHOW_SIGNUP_CODE unless set). Then anyone who knows a number and the server can sign in to that account;
      * only a two-step PIN still protects it. For trying Verda out: set SMS_SHOW_LOGIN_CODE=false, or set up SMS,
      * before others use the server.
      */
-    showLoginCode: bool(env.SMS_SHOW_LOGIN_CODE, bool(env.SMS_SHOW_SIGNUP_CODE, false)),
+    showLoginCode: !publicWeb && bool(env.SMS_SHOW_LOGIN_CODE, bool(env.SMS_SHOW_SIGNUP_CODE, false)),
   },
 
   mail: {
@@ -77,9 +82,10 @@ export const config = {
   },
 
   webauthn: {
-    rpId: env.WEBAUTHN_RP_ID ?? 'localhost',
+    rpId: env.WEBAUTHN_RP_ID ?? publicOrigin.hostname,
     rpName: env.WEBAUTHN_RP_NAME ?? 'Verda',
-    origins: list(env.WEBAUTHN_ORIGINS).length ? list(env.WEBAUTHN_ORIGINS) : ['http://localhost:5173', 'http://localhost:4173'],
+    origins: list(env.WEBAUTHN_ORIGINS).length ? list(env.WEBAUTHN_ORIGINS) :
+      publicWeb ? [publicOrigin.origin] : ['http://localhost:5173', 'http://localhost:4173', publicOrigin.origin],
   },
 
   storage: {

@@ -1,18 +1,20 @@
-# Verda API server. Build it from the repository root:
-#   docker build -f apps/server/Dockerfile -t verda-server .
-# At runtime it needs PostgreSQL and Redis (DATABASE_URL, REDIS_URL) and the secrets JWT_SECRET and
-# OTP_PEPPER (random, 32+ characters each). Every setting is described in apps/server/src/config.ts.
+# Verda web app and API. Run from the repository root.
+# docker build -f apps/server/Dockerfile -t verda-web .
 FROM node:22-bookworm-slim
 
-# pnpm in the version package.json names (packageManager)
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable
+RUN corepack enable \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends gettext-base nginx \
+    && rm -f /etc/nginx/sites-enabled/default \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY . .
-RUN pnpm install --frozen-lockfile --filter @verda/server... && pnpm --filter @verda/server build
+RUN pnpm install --frozen-lockfile --filter @verda/server... --filter @verda/web... \
+    && pnpm -r --filter @verda/server --filter @verda/web build
 
 WORKDIR /app/apps/server
-ENV NODE_ENV=production
-EXPOSE 4000
-CMD ["node", "dist/index.js"]
+ENV NODE_ENV=production VERDA_PUBLIC_WEB=true
+EXPOSE 10000
+CMD ["bash", "deploy/start.sh"]

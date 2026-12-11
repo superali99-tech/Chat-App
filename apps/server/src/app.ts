@@ -43,7 +43,7 @@ export async function buildApp() {
       redact: ['req.headers.authorization', 'req.body.code', 'req.body.pin', 'req.body.refreshToken'],
       ...(config.isProd ? {} : { transport: undefined }),
     },
-    trustProxy: config.trustProxy,
+    trustProxy: config.publicWeb ? (_address, hop) => hop < 2 : config.trustProxy,
     bodyLimit: 8 * 1024 * 1024,
   });
 
@@ -115,6 +115,8 @@ export async function buildApp() {
       announcements,
       integrations: {
         sms: config.sms.provider,
+        smsLogin: config.sms.enabled,
+        passkeySignup: config.publicWeb,
         signupCodeInApp: config.sms.provider === 'console' && config.sms.showSignupCode,
         loginCodeInApp: config.sms.provider === 'console' && config.sms.showLoginCode,
         ai: aiAvailable(),

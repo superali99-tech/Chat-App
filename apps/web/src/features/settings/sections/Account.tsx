@@ -4,7 +4,7 @@ import { api, cachedGet, errorText } from '../../../lib/api';
 import { logout, refreshMe } from '../../../lib/session';
 import { toast, useApp } from '../../../lib/store';
 import { COUNTRIES, flag, guessCountry } from '../../../lib/countries';
-import { createPasskey, passkeysSupported } from '../../../lib/webauthn';
+import { createPasskey, getPasskey, passkeysSupported } from '../../../lib/webauthn';
 import { listTime } from '../../../lib/format';
 import { Modal, SettingRow, Spinner, Toggle, confirmDialog, promptDialog, SkeletonList } from '../../../components/ui';
 import { OtpInput } from '../../auth/AuthFlow';
@@ -187,6 +187,8 @@ function ChangeNumberModal({ onClose }: { onClose: () => void }) {
 function DeleteAccountModal({ onClose }: { onClose: () => void }) {
   const me = useApp((s) => s.me);
   const userId = useApp((s) => s.userId);
+  const smsLogin = useApp((s) => s.config?.integrations.smsLogin !== false);
+  const byPasskey = !me?.phone || !smsLogin;
   const [step, setStep] = useState<'info' | 'code'>('info');
   const [reason, setReason] = useState('');
   const [code, setCode] = useState('');
@@ -197,6 +199,13 @@ function DeleteAccountModal({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError('');
     try {
+      if (byPasskey) {
+        const { challengeId, options } = await api('/me/delete/passkey/options', { method: 'POST' });
+        const response = await getPasskey(options);
+        await api('/me/delete/passkey/confirm', { body: { challengeId, response, reason: reason || undefined } });
+        await signedOut();
+        return;
+      }
       const r = await api<{ devCode?: string }>('/me/delete/request', { method: 'POST' });
       setDevCode(r.devCode ?? null);
       setStep('code');
@@ -206,13 +215,16 @@ function DeleteAccountModal({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   };
+  const signedOut = async () => {
+    toast('Konto wird gelöscht. Melde dich innerhalb von 30 Tagen wieder an, um es wiederherzustellen.');
+    if (userId) await logout(userId, { remote: false });
+  };
   const confirm = async (c: string) => {
     setBusy(true);
     setError('');
     try {
       await api('/me/delete/confirm', { body: { code: c, reason: reason || undefined } });
-      toast('Konto wird gelöscht. Melde dich innerhalb von 30 Tagen wieder an, um es wiederherzustellen.');
-      if (userId) await logout(userId, { remote: false });
+      await signedOut();
     } catch (e) {
       setError(errorText(e));
       setCode('');
@@ -230,10 +242,11 @@ function DeleteAccountModal({ onClose }: { onClose: () => void }) {
             <li>wird der Chatverlauf auf deinen Geräten gelöscht,</li>
             <li>wird dein verschlüsseltes Backup auf dem Server gelöscht.</li>
           </ul>
-          <p className="small muted">Innerhalb der 30 Tage kannst du die Löschung abbrechen, indem du dich mit {me?.phone} wieder anmeldest.</p>
+          <p className="small muted">{byPasskey ? 'Innerhalb der 30 Tage kannst du die Löschung durch eine Anmeldung mit deinem Passkey abbrechen.' :
+            `Innerhalb der 30 Tage kannst du die Löschung durch eine Anmeldung mit ${me?.phone} abbrechen.`}</p>
           <textarea className="textarea" rows={3} maxLength={500} placeholder="Grund (optional) – hilft uns, Verda zu verbessern" value={reason} onChange={(e) => setReason(e.target.value)} />
           <button className="btn danger" disabled={busy} onClick={() => void request()}>
-            {busy && <Spinner size={16} />} Bestätigungscode senden
+            {busy && <Spinner size={16} />} {byPasskey ? 'Mit Passkey bestätigen' : 'Bestätigungscode senden'}
           </button>
         </div>
       ) : (

@@ -6,7 +6,7 @@ import { one, q, tx } from '../db.js';
 import { badRequest, conflict, forbidden, notFound, parse } from '../lib/http.js';
 import { requireAuth, revokeSessions, signStep, verifyStep } from '../lib/auth.js';
 import { securityEvent } from '../lib/audit.js';
-import { checkOtp, createSession, issueOtp, phoneInput, removeDevice } from './auth.js';
+import { checkOtp, createSession, issueOtp, passkeyChallenge, phoneInput, removeDevice, usernameSchema, verifyPasskey } from './auth.js';
 import { deleteMedia, mediaIdFromUrl, readUpload, storePublicImage } from './media.js';
 import { toUser, toDevice } from '../realtime/io.js';
 import { redis } from '../lib/redis.js';
@@ -30,7 +30,7 @@ export async function meResponse(userId: string) {
   const age = u.birth_year ? new Date().getFullYear() - u.birth_year : null;
   return {
     id: u.id,
-    phone: u.phone,
+    phone: u.phone ?? '',
     username: u.username,
     displayName: u.display_name,
     about: u.about,
@@ -81,11 +81,7 @@ export default async function accountRoutes(app: FastifyInstance) {
       z.object({
         displayName: z.string().trim().min(1).max(60).optional(),
         about: z.string().max(140).optional(),
-        username: z
-          .string()
-          .regex(/^[a-zA-Z][a-zA-Z0-9_.]{2,29}$/, 'Benutzername: 3–30 Zeichen, Buchstaben, Ziffern, _ und .')
-          .nullable()
-          .optional(),
+        username: usernameSchema.nullable().optional(),
         locale: z.string().max(10).optional(),
         birthYear: z.number().int().min(1900).max(2100).optional(),
       }),
@@ -296,19 +292,33 @@ export default async function accountRoutes(app: FastifyInstance) {
 
   app.post('/me/delete/request', async (req) => {
     const u = await one(`SELECT phone FROM users WHERE id=$1`, [req.auth!.sub]);
+    if (!u?.phone) throw badRequest('passkey_required', 'Bestätige die Löschung mit deinem Passkey.');
     return issueOtp(u.phone, 'delete_account', req, req.auth!.sub);
   });
+
+  async function scheduleDeletion(req: Parameters<typeof securityEvent>[2], userId: string, reason?: string) {
+    await q(`UPDATE users SET status='deleting', deletion_requested_at=now() WHERE id=$1`, [userId]);
+    await securityEvent(userId, 'account_deletion_requested', req, { reason });
+    const devices = await q(`SELECT id FROM devices WHERE user_id=$1 AND revoked_at IS NULL`, [userId]);
+    for (const d of devices) await removeDevice(userId, d.id);
+    await revokeSessions({ userId });
+    return { ok: true, purgeAfterDays: 30 };
+  }
 
   app.post('/me/delete/confirm', { config: { summary: 'Delete account (recoverable for 30 days by logging in)' } }, async (req) => {
     const body = parse(z.object({ code: z.string().regex(/^\d{6}$/), reason: z.string().max(500).optional() }), req.body);
     const u = await one(`SELECT phone FROM users WHERE id=$1`, [req.auth!.sub]);
+    if (!u?.phone || !config.sms.enabled) throw badRequest('passkey_required', 'Bestätige die Löschung mit deinem Passkey.');
     await checkOtp(u.phone, 'delete_account', body.code, req);
-    await q(`UPDATE users SET status='deleting', deletion_requested_at=now() WHERE id=$1`, [req.auth!.sub]);
-    await securityEvent(req.auth!.sub, 'account_deletion_requested', req, { reason: body.reason });
-    const devices = await q(`SELECT id FROM devices WHERE user_id=$1 AND revoked_at IS NULL`, [req.auth!.sub]);
-    for (const d of devices) await removeDevice(req.auth!.sub, d.id);
-    await revokeSessions({ userId: req.auth!.sub });
-    return { ok: true, purgeAfterDays: 30 };
+    return scheduleDeletion(req, req.auth!.sub, body.reason);
+  });
+
+  app.post('/me/delete/passkey/options', async (req) => passkeyChallenge(req, req.auth!.sub));
+
+  app.post('/me/delete/passkey/confirm', async (req) => {
+    const body = parse(z.object({ challengeId: z.string().uuid(), response: z.any(), reason: z.string().max(500).optional() }), req.body);
+    const userId = await verifyPasskey(body.challengeId, body.response, req, req.auth!.sub);
+    return scheduleDeletion(req, userId, body.reason);
   });
 
   /* ───────────── GDPR: download personal data ───────────── */
