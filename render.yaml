@@ -1,12 +1,11 @@
-# Verda server on Render (render.com) in one step: API, PostgreSQL and a Redis-compatible Key Value store.
+# Verda on Render (render.com): web app, API, PostgreSQL and a Redis-compatible Key Value store.
 # Deploy: https://render.com/deploy?repo=<URL of this repository>/tree/<branch>
 #
 # Everything runs on Render's free plans, which suit trying Verda out:
 # - the server sleeps after 15 minutes without requests; the next request wakes it, which takes up to a minute
 # - the free database expires after 30 days unless it is upgraded to a paid plan
-# - login codes are not sent by SMS: they appear in the server's log ("Verda-Code: …").
-#   For real SMS set SMS_PROVIDER=twilio and the TWILIO_* variables (apps/server/src/config.ts).
-# The app's server address is the service's URL, e.g. https://verda-server.onrender.com
+# Accounts use website passkeys. Configure SMS_PROVIDER=twilio and the TWILIO_* variables for phone login.
+# The web app opens at the service URL. The API also supports the same-origin /api prefix.
 services:
   - type: web
     name: verda-server
@@ -35,14 +34,7 @@ services:
         value: db
       - key: SMS_PROVIDER
         value: console
-      # Without SMS, a number that has no account yet sees its code in the app; anyone who knows the server's
-      # address can register a number that is not on it yet. Remove this once real SMS are set up.
-      - key: SMS_SHOW_SIGNUP_CODE
-        value: "true"
-      # Logins to existing accounts see their code in the app as well (on with SMS_SHOW_SIGNUP_CODE unless set).
-      # Then anyone who knows a number can sign in to that account; only a two-step PIN still protects it.
-      # Set it to "false" (codes of existing accounts are then in the log), or set up SMS, before others use Verda.
-      - key: SMS_SHOW_LOGIN_CODE
+      - key: VERDA_PUBLIC_WEB
         value: "true"
       - key: DB_POOL_MAX
         value: "10"
@@ -77,7 +69,7 @@ services:
       # server, so that "Manual Sync" on the Blueprint finds a change and deploys it (a sync without changes deploys
       # nothing). "Manual Deploy" → "Deploy latest commit" on the service works without it.
       - key: VERDA_RELEASE
-        value: "1.5.0"
+        value: "1.6.0"
 
   - type: keyvalue
     name: verda-keyvalue

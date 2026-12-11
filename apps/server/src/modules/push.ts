@@ -5,12 +5,12 @@ import * as webpush from 'web-push';
 import { SignJWT, importPKCS8 } from 'jose';
 import { config } from '../config.js';
 import { one, q } from '../db.js';
-import { parse } from '../lib/http.js';
+import { badRequest, parse } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
 
 export interface PushPayload {
   /** call_cancel: stops the ringing of an incoming call on a phone (answered elsewhere, declined); Android only */
-  type: 'message' | 'call' | 'call_cancel' | 'missed_call' | 'channel' | 'status' | 'system' | 'order' | 'announcement' | 'support';
+  type: 'message' | 'call' | 'call_cancel' | 'missed_call' | 'channel' | 'space' | 'status' | 'system' | 'order' | 'announcement' | 'support';
   title: string;
   body: string;
   chatId?: string;
@@ -254,10 +254,22 @@ async function sendApns(token: string, p: PushPayload, voip = false): Promise<'o
 
 /* ───────────── Dispatch ───────────── */
 
+function validWebPushEndpoint(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash) return false;
+    return ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'push.services.mozilla.com', 'web.push.apple.com'].includes(url.hostname)
+      || url.hostname.endsWith('.notify.windows.com');
+  } catch {
+    return false;
+  }
+}
+
 async function deliver(sub: any, p: PushPayload) {
   let result: 'ok' | 'invalid' | 'error' = 'error';
   try {
     if (sub.provider === 'webpush') {
+      if (config.publicWeb && !validWebPushEndpoint(sub.token)) return;
       await vapidKeys();
       try {
         await webpush.sendNotification({ endpoint: sub.token, keys: sub.keys }, JSON.stringify(p), {
@@ -331,6 +343,9 @@ export default async function pushRoutes(app: FastifyInstance) {
       }),
       req.body,
     );
+    if (body.provider === 'webpush' && (!body.keys || (config.publicWeb && !validWebPushEndpoint(body.token)))) {
+      throw badRequest('push_endpoint', 'Die Push-Adresse dieses Browsers wird nicht unterstützt.');
+    }
     await q(
       `INSERT INTO push_subscriptions (user_id, device_id, provider, token, keys) VALUES ($1,$2,$3,$4,$5)
        ON CONFLICT (provider, token) DO UPDATE SET user_id=EXCLUDED.user_id, device_id=EXCLUDED.device_id, keys=EXCLUDED.keys`,

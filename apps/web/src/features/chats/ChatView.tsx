@@ -459,7 +459,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
     {
       label: 'Chat löschen',
       onClick: async () => {
-        if (await deleteChat(chat)) nav('/');
+        if (await deleteChat(chat)) nav('/chats');
       },
       hidden: chat.type === 'group' && !chat.me.left,
       danger: true,
@@ -601,7 +601,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
           </header>
         ) : (
           <header className="pane-header">
-            <button className="icon-btn back-btn" onClick={() => nav('/')} aria-label="Zurück">
+            <button className="icon-btn back-btn" onClick={() => nav('/chats')} aria-label="Zurück">
               <ArrowLeft size={22} />
             </button>
             <button className="row grow header-title" onClick={() => setPanel(panel ? null : {})} style={{ minWidth: 0 }}>

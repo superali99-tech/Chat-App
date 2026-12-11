@@ -5,7 +5,7 @@ import { api, ApiError, errorText } from '../../lib/api';
 import { COUNTRIES, flag, guessCountry } from '../../lib/countries';
 import { completeLogin } from '../../lib/session';
 import { apiBase, customServer, deviceName, needsServerSetup, normalizeServer, serverPlatform, setCustomServer } from '../../lib/config';
-import { getPasskey, passkeysSupported } from '../../lib/webauthn';
+import { createPasskey, getPasskey, passkeysSupported } from '../../lib/webauthn';
 import { Modal, QR, Spinner } from '../../components/ui';
 import { useT } from '../../i18n';
 import { listAccounts } from '../../lib/accounts';
@@ -13,7 +13,7 @@ import { useApp } from '../../lib/store';
 import { useLogo } from '../../lib/season';
 import { Snowfall } from '../../components/Xmas';
 
-type Step = 'phone' | 'code' | 'pin' | 'link';
+type Step = 'phone' | 'code' | 'pin' | 'link' | 'signup';
 
 export function OtpInput({ value, onChange, length = 6, autoFocus = true, secret }: { value: string; onChange: (v: string) => void; length?: number; autoFocus?: boolean; secret?: boolean }) {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
@@ -65,6 +65,7 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
   const [step, setStep] = useState<Step>('phone');
   const [country, setCountry] = useState(guessCountry());
   const [phone, setPhone] = useState('');
+  const [username, setUsername] = useState('');
   const [normalized, setNormalized] = useState('');
   const [code, setCode] = useState('');
   const [devCode, setDevCode] = useState<string | null>(null);
@@ -77,6 +78,8 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
   const [serverOpen, setServerOpen] = useState(false);
   const serverMissing = useMemo(needsServerSetup, []);
   const cfg = useApp((s) => s.config);
+  const smsLogin = cfg?.integrations?.smsLogin !== false;
+  const passkeySignup = !!cfg?.integrations?.passkeySignup;
   const dial = COUNTRIES.find((c) => c.iso === country)?.dial ?? '49';
   const device = useMemo(() => ({ name: deviceName(), platform: serverPlatform() }), []);
 
@@ -156,6 +159,21 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
     }
   };
 
+  const registerPasskey = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const { challengeId, options } = await api('/auth/passkey/signup/options', { auth: false, body: { username: username.trim() } });
+      const response = await createPasskey(options);
+      const result = await api('/auth/passkey/signup/verify', { auth: false, body: { challengeId, response, device } });
+      await completeLogin(result, '');
+    } catch (e) {
+      if ((e as Error).name !== 'NotAllowedError') setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="auth">
       <Snowfall count={24} />
@@ -176,8 +194,9 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
         {step === 'phone' && !serverMissing && (
           <>
             <h1>{t('Willkommen bei Verda')}</h1>
-            <p className="lead">Privat, sicher und Ende-zu-Ende-verschlüsselt. {t('Gib deine Telefonnummer ein')} – du erhältst einen Bestätigungscode per SMS.</p>
-            <form
+            <p className="lead">{smsLogin ? `Ende-zu-Ende-verschlüsselte Direktchats. ${t('Gib deine Telefonnummer ein')} – du erhältst einen Bestätigungscode per SMS.` :
+              'Melde dich mit einem Passkey an. Dein Gerät bestätigt, dass das Konto dir gehört.'}</p>
+            {smsLogin && <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void requestCode();
@@ -205,14 +224,17 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
               <button className="btn block" disabled={busy || phone.replace(/\D/g, '').length < 4}>
                 {busy ? <Spinner size={18} /> : t('Code senden')}
               </button>
-            </form>
-            <div className="divider">oder</div>
+            </form>}
+            {!smsLogin && error && <div className="notice error" role="alert">{error}</div>}
+            {smsLogin && <div className="divider">oder</div>}
             <div className="col">
               {passkeysSupported() && (
-                <button className="btn secondary block" onClick={passkeyLogin} disabled={busy}>
+                <button className={`btn ${smsLogin ? 'secondary ' : ''}block`} onClick={passkeyLogin} disabled={busy}>
                   <KeyRound size={18} /> {t('Mit Passkey anmelden')}
                 </button>
               )}
+              {passkeySignup && passkeysSupported() && <button className="btn secondary block" onClick={() => { setStep('signup'); setError(''); }} disabled={busy}>Konto erstellen</button>}
+              {passkeySignup && !passkeysSupported() && <p className="tiny muted">Für ein neues Konto brauchst du einen Browser oder ein Gerät mit Passkey-Unterstützung.</p>}
               <button className="btn secondary block" onClick={() => setStep('link')}>
                 <QrCode size={18} /> {t('Gerät per QR-Code verknüpfen')}
               </button>
@@ -227,7 +249,7 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
                 </button>
               )}
             </div>
-            {cfg?.integrations?.sms === 'console' && (
+            {smsLogin && cfg?.integrations?.sms === 'console' && (
               <p className="tiny muted" style={{ textAlign: 'center', marginTop: 10 }}>
                 {cfg.integrations.loginCodeInApp
                   ? 'Dieser Server verschickt keine SMS: Dein Code wird dir direkt hier angezeigt.'
@@ -236,6 +258,22 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
                     : 'Dieser Server verschickt keine SMS: Der Code steht im Protokoll (Log) des Servers.'}
               </p>
             )}
+          </>
+        )}
+        {step === 'signup' && (
+          <>
+            <h1>Konto erstellen</h1>
+            <p className="lead">Wähle einen Benutzernamen und speichere einen Passkey auf deinem Gerät.</p>
+            <form onSubmit={(event) => { event.preventDefault(); void registerPasskey(); }}>
+              <div className="field">
+                <label htmlFor="signup-username">Benutzername</label>
+                <input id="signup-username" className="input" autoFocus autoComplete="username" required
+                  pattern="[a-zA-Z][a-zA-Z0-9_.]{2,29}" maxLength={30} value={username} onChange={(event) => setUsername(event.target.value)} />
+                <small className="hint">Beginne mit einem Buchstaben und nutze 3 bis 30 Zeichen.</small>
+              </div>
+              {error && <div className="notice error" role="alert">{error}</div>}
+              <button className="btn block" type="submit" disabled={busy || username.length < 3}>{busy ? <Spinner size={18} /> : 'Passkey erstellen'}</button>
+            </form>
           </>
         )}
         {step === 'code' && (

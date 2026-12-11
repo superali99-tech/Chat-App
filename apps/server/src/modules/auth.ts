@@ -10,7 +10,7 @@ import {
 } from '@simplewebauthn/server';
 import { config } from '../config.js';
 import { one, q, tx } from '../db.js';
-import { badRequest, forbidden, notFound, parse, tooMany, unauthorized } from '../lib/http.js';
+import { badRequest, conflict, forbidden, notFound, parse, tooMany, unauthorized } from '../lib/http.js';
 import { normalizePhone } from '../lib/phone.js';
 import { sendSms } from '../lib/sms.js';
 import { sendMail } from '../lib/mail.js';
@@ -44,6 +44,7 @@ export function phoneInput(phone: string, country?: string) {
 const codeHash = (phone: string, code: string) => sha256hex(`${config.otpPepper}:${phone}:${code}`);
 
 export async function issueOtp(phone: string, purpose: 'login' | 'change_number' | 'delete_account', req: FastifyRequest, userId?: string) {
+  if (!config.sms.enabled) throw badRequest('sms_unavailable', 'Die SMS-Anmeldung ist auf diesem Server nicht eingerichtet.');
   if (await rateLimited(`otp:phone:${phone}`, 5, 3600)) throw tooMany('otp_rate_limited', 'Zu viele Codes angefordert. Bitte später erneut versuchen.');
   if (await rateLimited(`otp:ip:${req.ip}`, 30, 3600)) throw tooMany('otp_rate_limited');
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -92,7 +93,7 @@ export async function checkOtp(phone: string, purpose: string, code: string, req
 
 interface UserRow {
   id: string;
-  phone: string;
+  phone: string | null;
   role: string;
   status: string;
   status_reason: string | null;
@@ -142,6 +143,43 @@ async function finishLogin(user: UserRow, device: z.infer<typeof deviceSchema>, 
   return { ...s, restored, needsProfile: !profile?.display_name, role: user.role };
 }
 
+export const usernameSchema = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_.]{2,29}$/, 'Benutzername: 3–30 Zeichen, Buchstaben, Ziffern, _ und .');
+
+export async function passkeyChallenge(req: FastifyRequest, userId?: string) {
+  if (await rateLimited(`wa:options:${req.ip}`, 60, 300)) throw tooMany();
+  const credentials = userId ? await q<{ id: string; transports: any }>(`SELECT id,transports FROM passkeys WHERE user_id=$1`, [userId]) : undefined;
+  if (credentials && !credentials.length) throw badRequest('passkey_required', 'Richte zuerst in den Kontoeinstellungen einen Passkey ein.');
+  const options = await generateAuthenticationOptions({
+    rpID: config.webauthn.rpId,
+    userVerification: config.publicWeb || userId ? 'required' : 'preferred',
+    allowCredentials: credentials,
+  });
+  const challengeId = randomUUID();
+  await redis.set(`wa:assert:${userId ?? 'login'}:${challengeId}`, options.challenge, 'EX', 300);
+  return { challengeId, options };
+}
+
+export async function verifyPasskey(challengeId: string, response: any, req: FastifyRequest, userId?: string) {
+  const challenge = await redis.getdel(`wa:assert:${userId ?? 'login'}:${challengeId}`);
+  if (!challenge) throw badRequest('challenge_expired');
+  const pk = await one(`SELECT * FROM passkeys WHERE id=$1 AND ($2::uuid IS NULL OR user_id=$2)`, [response?.id, userId ?? null]);
+  if (!pk) throw notFound('passkey_unknown', 'Unbekannter Passkey');
+  const result = await verifyAuthenticationResponse({
+    response,
+    expectedChallenge: challenge,
+    expectedOrigin: config.webauthn.origins,
+    expectedRPID: config.webauthn.rpId,
+    credential: { id: pk.id, publicKey: new Uint8Array(pk.public_key), counter: Number(pk.counter), transports: pk.transports },
+    requireUserVerification: config.publicWeb || !!userId,
+  }).catch(() => null);
+  if (!result?.verified) {
+    await securityEvent(pk.user_id, 'passkey_failed', req);
+    throw unauthorized('passkey_invalid', 'Der Passkey konnte nicht bestätigt werden.');
+  }
+  await q(`UPDATE passkeys SET counter=greatest(counter,$2), last_used_at=now() WHERE id=$1`, [pk.id, result.authenticationInfo.newCounter]);
+  return pk.user_id as string;
+}
+
 export default async function authRoutes(app: FastifyInstance) {
   app.post('/auth/otp/request', { config: { summary: 'Request SMS verification code' } }, async (req) => {
     const body = parse(z.object({ phone: z.string().min(4).max(32), country: z.string().length(2).optional() }), req.body);
@@ -150,6 +188,7 @@ export default async function authRoutes(app: FastifyInstance) {
   });
 
   app.post('/auth/otp/verify', { config: { summary: 'Verify SMS code and sign in / register' } }, async (req) => {
+    if (!config.sms.enabled) throw badRequest('sms_unavailable', 'Die SMS-Anmeldung ist auf diesem Server nicht eingerichtet.');
     const body = parse(
       z.object({ phone: z.string(), code: z.string().regex(/^\d{6}$/), device: deviceSchema, birthYear: z.number().int().min(1900).max(2100).optional() }),
       req.body,
@@ -255,18 +294,63 @@ export default async function authRoutes(app: FastifyInstance) {
 
   /* ───────────── Passkeys (WebAuthn) ───────────── */
 
+  app.post('/auth/passkey/signup/options', async (req) => {
+    if (!config.publicWeb) throw notFound();
+    if (await rateLimited(`wa:signup:${req.ip}`, 15, 3600)) throw tooMany();
+    const { username } = parse(z.object({ username: usernameSchema }), req.body);
+    if (await one(`SELECT 1 FROM users WHERE username=$1`, [username])) throw conflict('username_taken', 'Benutzername ist vergeben.');
+    const userId = randomUUID();
+    const options = await generateRegistrationOptions({
+      rpName: config.webauthn.rpName,
+      rpID: config.webauthn.rpId,
+      userName: username,
+      userID: new TextEncoder().encode(userId),
+      attestationType: 'none',
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    });
+    await redis.set(`wa:signup:${userId}`, JSON.stringify({ username, challenge: options.challenge }), 'EX', 300);
+    return { challengeId: userId, options };
+  });
+
+  app.post('/auth/passkey/signup/verify', async (req) => {
+    if (!config.publicWeb) throw notFound();
+    const { challengeId, response, device } = parse(z.object({ challengeId: z.string().uuid(), response: z.any(), device: deviceSchema }), req.body);
+    const saved = await redis.getdel(`wa:signup:${challengeId}`);
+    if (!saved) throw badRequest('challenge_expired');
+    const { username, challenge } = JSON.parse(saved) as { username: string; challenge: string };
+    const result = await verifyRegistrationResponse({
+      response, expectedChallenge: challenge,
+      expectedOrigin: config.webauthn.origins, expectedRPID: config.webauthn.rpId, requireUserVerification: true,
+    }).catch(() => null);
+    if (!result?.verified || !result.registrationInfo) throw badRequest('passkey_invalid', 'Der Passkey konnte nicht bestätigt werden.');
+    const credential = result.registrationInfo.credential;
+    const user = await tx(async (client) => {
+      const newUser = await one<UserRow>(
+        `INSERT INTO users (id,username) VALUES ($1,$2) ON CONFLICT (username) DO NOTHING RETURNING *`, [challengeId, username], client,
+      );
+      if (!newUser) throw conflict('username_taken', 'Benutzername ist vergeben.');
+      await q(`INSERT INTO passkeys (id,user_id,public_key,counter,transports,name) VALUES ($1,$2,$3,$4,$5,'Passkey')`,
+        [credential.id, newUser.id, Buffer.from(credential.publicKey), credential.counter, credential.transports ?? []], client);
+      await q(`INSERT INTO user_privacy (user_id) VALUES ($1)`, [newUser.id], client);
+      await q(`INSERT INTO user_settings (user_id) VALUES ($1)`, [newUser.id], client);
+      await q(`INSERT INTO stats_daily (day, signups) VALUES (current_date, 1) ON CONFLICT (day) DO UPDATE SET signups=stats_daily.signups+1`, [], client);
+      return newUser;
+    });
+    return { ...(await finishLogin(user, device, req)), isNew: true };
+  });
+
   app.post('/auth/passkey/register/options', { preHandler: requireAuth }, async (req) => {
-    const user = await one(`SELECT id, phone, display_name FROM users WHERE id=$1`, [req.auth!.sub]);
+    const user = await one(`SELECT id, phone, username, display_name FROM users WHERE id=$1`, [req.auth!.sub]);
     const existing = await q(`SELECT id, transports FROM passkeys WHERE user_id=$1`, [user.id]);
     const opts = await generateRegistrationOptions({
       rpName: config.webauthn.rpName,
       rpID: config.webauthn.rpId,
-      userName: user.phone,
-      userDisplayName: user.display_name || user.phone,
+      userName: user.username || user.phone || user.id,
+      userDisplayName: user.display_name || user.username || user.phone || 'Verda',
       userID: new TextEncoder().encode(user.id),
       attestationType: 'none',
       excludeCredentials: existing.map((c) => ({ id: c.id, transports: c.transports })),
-      authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
+      authenticatorSelection: { residentKey: 'required', userVerification: config.publicWeb ? 'required' : 'preferred' },
     });
     await redis.set(`wa:reg:${user.id}`, opts.challenge, 'EX', 300);
     return opts;
@@ -281,7 +365,7 @@ export default async function authRoutes(app: FastifyInstance) {
       expectedChallenge: challenge,
       expectedOrigin: config.webauthn.origins,
       expectedRPID: config.webauthn.rpId,
-      requireUserVerification: false,
+      requireUserVerification: config.publicWeb,
     });
     if (!v.verified || !v.registrationInfo) throw badRequest('passkey_invalid');
     const cred = v.registrationInfo.credential;
@@ -297,33 +381,12 @@ export default async function authRoutes(app: FastifyInstance) {
     return { ok: true, id: cred.id };
   });
 
-  app.post('/auth/passkey/login/options', async () => {
-    const opts = await generateAuthenticationOptions({ rpID: config.webauthn.rpId, userVerification: 'preferred' });
-    const challengeId = randomUUID();
-    await redis.set(`wa:auth:${challengeId}`, opts.challenge, 'EX', 300);
-    return { challengeId, options: opts };
-  });
+  app.post('/auth/passkey/login/options', async (req) => passkeyChallenge(req));
 
   app.post('/auth/passkey/login/verify', async (req) => {
     const body = parse(z.object({ challengeId: z.string().uuid(), response: z.any(), device: deviceSchema }), req.body);
-    const challenge = await redis.getdel(`wa:auth:${body.challengeId}`);
-    if (!challenge) throw badRequest('challenge_expired');
-    const pk = await one(`SELECT * FROM passkeys WHERE id=$1`, [body.response?.id]);
-    if (!pk) throw notFound('passkey_unknown', 'Unbekannter Passkey');
-    const v = await verifyAuthenticationResponse({
-      response: body.response,
-      expectedChallenge: challenge,
-      expectedOrigin: config.webauthn.origins,
-      expectedRPID: config.webauthn.rpId,
-      credential: { id: pk.id, publicKey: new Uint8Array(pk.public_key), counter: Number(pk.counter), transports: pk.transports },
-      requireUserVerification: false,
-    });
-    if (!v.verified) {
-      await securityEvent(pk.user_id, 'passkey_failed', req);
-      throw unauthorized('passkey_invalid');
-    }
-    await q(`UPDATE passkeys SET counter=$2, last_used_at=now() WHERE id=$1`, [pk.id, v.authenticationInfo.newCounter]);
-    const user = await one<UserRow>(`SELECT * FROM users WHERE id=$1`, [pk.user_id]);
+    const userId = await verifyPasskey(body.challengeId, body.response, req);
+    const user = await one<UserRow>(`SELECT * FROM users WHERE id=$1`, [userId]);
     return finishLogin(user!, body.device, req);
   });
 
@@ -333,7 +396,14 @@ export default async function authRoutes(app: FastifyInstance) {
 
   app.delete('/me/passkeys/:id', { preHandler: requireAuth }, async (req) => {
     const { id } = req.params as { id: string };
-    await q(`DELETE FROM passkeys WHERE id=$1 AND user_id=$2`, [id, req.auth!.sub]);
+    const userId = req.auth!.sub;
+    await tx(async (client) => {
+      const user = await one<{ phone: string | null }>(`SELECT phone FROM users WHERE id=$1 FOR UPDATE`, [userId], client);
+      if ((!user?.phone || !config.sms.enabled) && !(await one(
+        `SELECT 1 FROM passkeys WHERE user_id=$1 AND id<>$2`, [userId, id], client,
+      ))) throw conflict('last_passkey', 'Dein Konto braucht mindestens einen Passkey.');
+      await q(`DELETE FROM passkeys WHERE id=$1 AND user_id=$2`, [id, userId], client);
+    });
     await securityEvent(req.auth!.sub, 'passkey_removed', req);
     return { ok: true };
   });

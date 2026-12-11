@@ -30,6 +30,8 @@ import utilRoutes from './modules/util.js';
 import backupRoutes from './modules/backups.js';
 import plusRoutes from './modules/plus.js';
 import adventRoutes from './modules/advent.js';
+import spacesRoutes from './modules/spaces.js';
+import spaceMessageRoutes from './modules/spaceMessages.js';
 import { latestAppRelease } from './lib/appRelease.js';
 import { plusOffer } from './lib/plus.js';
 import { flagsFor } from './lib/features.js';
@@ -41,7 +43,7 @@ export async function buildApp() {
       redact: ['req.headers.authorization', 'req.body.code', 'req.body.pin', 'req.body.refreshToken'],
       ...(config.isProd ? {} : { transport: undefined }),
     },
-    trustProxy: config.trustProxy,
+    trustProxy: config.publicWeb ? (_address, hop) => hop < 2 : config.trustProxy,
     bodyLimit: 8 * 1024 * 1024,
   });
 
@@ -113,6 +115,8 @@ export async function buildApp() {
       announcements,
       integrations: {
         sms: config.sms.provider,
+        smsLogin: config.sms.enabled,
+        passkeySignup: config.publicWeb,
         signupCodeInApp: config.sms.provider === 'console' && config.sms.showSignupCode,
         loginCodeInApp: config.sms.provider === 'console' && config.sms.showLoginCode,
         ai: aiAvailable(),
@@ -152,6 +156,8 @@ export async function buildApp() {
   await app.register(backupRoutes);
   await app.register(plusRoutes);
   await app.register(adventRoutes);
+  await app.register(spacesRoutes);
+  await app.register(spaceMessageRoutes);
 
   return app;
 }

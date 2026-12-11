@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { CircleDashed, MessageCircle, Phone, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
+import { CircleDashed, Leaf, MessageCircle, Phone, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
 import { useApp, useChats } from '../lib/store';
 import { Avatar, Spinner } from './ui';
 import { useT } from '../i18n';
@@ -108,7 +108,8 @@ export default function Shell() {
   }, []);
 
   const tabs: { key: string; path: string; label: string; icon: ReactNode; badge?: number }[] = [
-    { key: 'chats', path: '/', label: t('Chats'), icon: <MessageCircle size={22} />, badge: unreadChats },
+    { key: 'servers', path: '/server', label: 'Server', icon: <Leaf size={22} /> },
+    { key: 'chats', path: '/chats', label: t('Chats'), icon: <MessageCircle size={22} />, badge: unreadChats },
     ...(featureOn('status', config) || featureOn('channels', config) ? [{ key: 'status', path: '/status', label: t('Aktuelles'), icon: <CircleDashed size={22} /> }] : []),
     ...(featureOn('communities', config) ? [{ key: 'communities', path: '/communities', label: t('Communitys'), icon: <Users size={22} /> }] : []),
     { key: 'calls', path: '/calls', label: t('Anrufe'), icon: <Phone size={22} /> },

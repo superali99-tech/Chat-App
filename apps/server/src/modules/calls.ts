@@ -8,7 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.js';
-import { one, q } from '../db.js';
+import { one, q, tx, type Queryable } from '../db.js';
 import { badRequest, forbidden, notFound, parse, tooMany } from '../lib/http.js';
 import { requireAuth, signGuest } from '../lib/auth.js';
 import { rateLimited } from '../lib/redis.js';
@@ -19,6 +19,7 @@ import { activeMemberIds, membership, postSystemMessage } from './messages.js';
 import { getOrCreateDirect } from './chats.js';
 import { pushToUsers } from './push.js';
 import { featureSwitchedOn, featureDisabled, requireFeature } from '../lib/features.js';
+import { channelAccess, channelAudience } from '../lib/spaceAccess.js';
 
 export function iceServers(userId: string, relayOnly = false) {
   const servers: { urls: string[]; username?: string; credential?: string }[] = [];
@@ -57,6 +58,44 @@ async function participantsOf(callId: string) {
 async function liveParticipants(callId: string): Promise<Participant[]> {
   const sockets = await getIO().in(room.call(callId)).fetchSockets();
   return sockets.map((s) => (s.data as any).call as Participant).filter(Boolean);
+}
+
+export async function spaceVoiceRoster(channelIds: string[]) {
+  if (!channelIds.length) return {} as Record<string, string[]>;
+  const calls = await q<{ id: string; space_channel_id: string }>(
+    'SELECT id,space_channel_id FROM calls WHERE space_channel_id=ANY($1::uuid[]) AND status=\'active\'',
+    [channelIds],
+  );
+  const entries = await Promise.all(calls.map(async (call) => {
+    const participants = await liveParticipants(call.id);
+    return [call.space_channel_id, [...new Set(participants.flatMap((p) => p.userId ? [p.userId] : []))]] as const;
+  }));
+  return Object.fromEntries(entries);
+}
+
+async function updateSpaceVoice(channelId: string) {
+  const [roster, users] = await Promise.all([spaceVoiceRoster([channelId]), channelAudience(channelId)]);
+  toUser(users, 'space:voice', { channelId, userIds: roster[channelId] ?? [] });
+}
+
+export async function closeSpaceVoice(callIds: string[], filter?: { userId?: string; staffOnly?: boolean }) {
+  for (const id of callIds) {
+    const call = await callRow(id);
+    const audience = filter?.staffOnly && call ? new Set(await channelAudience(call.space_channel_id)) : null;
+    const sockets = await getIO().in(room.call(id)).fetchSockets();
+    for (const socket of sockets) {
+      const { userId } = socket.data;
+      if ((filter?.userId && filter.userId !== userId) || audience?.has(userId)) continue;
+      await socket.leave(room.call(id));
+      socket.emit('call:ended', { callId: id, reason: 'ended' });
+      toRoom(room.call(id), 'call:participant-left', { callId: id, socketId: socket.id, reason: 'left' });
+      await q("UPDATE call_participants SET status='left', left_at=now() WHERE call_id=$1 AND user_id=$2", [id, userId]);
+    }
+    if (call) {
+      await endCallIfEmpty(id);
+      await updateSpaceVoice(call.space_channel_id);
+    }
+  }
 }
 
 export async function expireRingingCalls() {
@@ -144,51 +183,63 @@ function registerSocket(socket: AppSocket) {
     'call:join',
     safe(async (data) => {
       const d = z.object({ callId: z.string().uuid(), video: z.boolean().default(false), muted: z.boolean().default(false) }).parse(data);
-      const c = await callRow(d.callId);
-      if (!c || c.status === 'ended' || c.status === 'missed') return { ok: false, error: 'call_ended' };
-      if (guest) {
-        if ((socket.data.claims as any).callId !== d.callId) return { ok: false, error: 'forbidden' };
-      } else {
-        const p = await one(`SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=$2`, [d.callId, userId]);
-        const viaLink = c.link_code && (!c.link_expires_at || new Date(c.link_expires_at) > new Date());
-        const viaChat = c.chat_id && (await membership(c.chat_id, userId))?.left_at === null;
-        if (!p && !viaLink && !viaChat) return { ok: false, error: 'forbidden' };
-      }
-      const live = await liveParticipants(d.callId);
-      if (live.length >= config.calls.maxParticipants) return { ok: false, error: 'call_full' };
-      const me: Participant = {
-        key: guest ? `guest:${userId}` : userId,
-        userId: guest ? null : userId,
-        guestName: guest ? (socket.data.claims as any).name : undefined,
-        socketId: socket.id,
-        deviceId: socket.data.deviceId,
-        muted: d.muted,
-        video: d.video,
-        screen: false,
+      const join = async (c: Awaited<ReturnType<typeof callRow>>, client?: Queryable) => {
+        if (!c || ['ended', 'missed', 'declined'].includes(c.status)) return { ok: false, error: 'call_ended' };
+        if (c.space_channel_id) {
+          if (guest) return { ok: false, error: 'forbidden' };
+          await channelAccess(c.space_channel_id, userId, client);
+        } else if (guest) {
+          if ((socket.data.claims as any).callId !== d.callId) return { ok: false, error: 'forbidden' };
+        } else {
+          const p = await one(`SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=$2`, [d.callId, userId]);
+          const viaLink = c.link_code && (!c.link_expires_at || new Date(c.link_expires_at) > new Date());
+          const viaChat = c.chat_id && (await membership(c.chat_id, userId))?.left_at === null;
+          if (!p && !viaLink && !viaChat) return { ok: false, error: 'forbidden' };
+        }
+        const live = await liveParticipants(d.callId);
+        if (live.length >= config.calls.maxParticipants) return { ok: false, error: 'call_full' };
+        const me: Participant = {
+          key: guest ? `guest:${userId}` : userId,
+          userId: guest ? null : userId,
+          guestName: guest ? (socket.data.claims as any).name : undefined,
+          socketId: socket.id,
+          deviceId: socket.data.deviceId,
+          muted: d.muted,
+          video: d.video,
+          screen: false,
+        };
+        (socket.data as any).call = me;
+        (socket.data as any).callId = d.callId;
+        await socket.join(room.call(d.callId));
+        if (guest) {
+          await q(
+            `INSERT INTO call_participants (call_id, guest_id, guest_name, status, joined_at) VALUES ($1,$2,$3,'joined',now())
+             ON CONFLICT (call_id, guest_id) WHERE guest_id IS NOT NULL DO UPDATE SET status='joined', joined_at=now(), left_at=NULL`,
+            [d.callId, userId, me.guestName], client,
+          );
+        } else {
+          await q(
+            `INSERT INTO call_participants (call_id, user_id, status, joined_at) VALUES ($1,$2,'joined',now())
+             ON CONFLICT (call_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET status='joined', joined_at=coalesce(call_participants.joined_at, now()), left_at=NULL`,
+            [d.callId, userId], client,
+          );
+          if (!c.space_channel_id) {
+            toUser(userId, 'call:handled', { callId: d.callId, deviceId: socket.data.deviceId }); // stop ringing on other devices
+            if (userId !== c.initiator_id) stopRinging(userId, d.callId);
+          }
+        }
+        if (c.status === 'ringing' && live.length >= 1) await q(`UPDATE calls SET status='active', started_at=now() WHERE id=$1`, [d.callId]);
+        socket.to(room.call(d.callId)).emit('call:participant-joined', { callId: d.callId, participant: me });
+        const relayOnly = !guest && !!(await one(`SELECT 1 FROM user_privacy WHERE user_id=$1 AND protect_ip_in_calls`, [userId], client));
+        // the new participant creates offers to everyone already in the call (avoids glare)
+        return { ok: true, call: callOut(c), participants: live, self: me, ice: iceServers(userId, relayOnly) };
       };
-      (socket.data as any).call = me;
-      (socket.data as any).callId = d.callId;
-      socket.join(room.call(d.callId));
-      if (guest) {
-        await q(
-          `INSERT INTO call_participants (call_id, guest_id, guest_name, status, joined_at) VALUES ($1,$2,$3,'joined',now())
-           ON CONFLICT (call_id, guest_id) WHERE guest_id IS NOT NULL DO UPDATE SET status='joined', joined_at=now(), left_at=NULL`,
-          [d.callId, userId, me.guestName],
-        );
-      } else {
-        await q(
-          `INSERT INTO call_participants (call_id, user_id, status, joined_at) VALUES ($1,$2,'joined',now())
-           ON CONFLICT (call_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET status='joined', joined_at=coalesce(call_participants.joined_at, now()), left_at=NULL`,
-          [d.callId, userId],
-        );
-        toUser(userId, 'call:handled', { callId: d.callId, deviceId: socket.data.deviceId }); // stop ringing on other devices
-        if (userId !== c.initiator_id) stopRinging(userId, d.callId);
-      }
-      if (c.status === 'ringing' && live.length >= 1) await q(`UPDATE calls SET status='active', started_at=now() WHERE id=$1`, [d.callId]);
-      socket.to(room.call(d.callId)).emit('call:participant-joined', { callId: d.callId, participant: me });
-      const relayOnly = !guest && !!(await one(`SELECT 1 FROM user_privacy WHERE user_id=$1 AND protect_ip_in_calls`, [userId]));
-      // the new participant creates offers to everyone already in the call (avoids glare)
-      return { ok: true, call: callOut(c), participants: live, self: me, ice: iceServers(userId, relayOnly) };
+      const call = await callRow(d.callId);
+      if (!call?.space_channel_id) return join(call);
+      // A room join must see earlier participants before deciding who sends WebRTC offers.
+      const joined = await tx(async (client) => join(await one('SELECT * FROM calls WHERE id=$1 FOR UPDATE', [d.callId], client), client));
+      if (joined.ok) await updateSpaceVoice(call.space_channel_id);
+      return joined;
     }),
   );
 
@@ -198,7 +249,7 @@ function registerSocket(socket: AppSocket) {
       const d = z
         .object({ callId: z.string().uuid(), to: z.string(), data: z.any() })
         .parse(data);
-      if ((socket.data as any).callId !== d.callId) return { ok: false, error: 'not_in_call' };
+      if (!socket.rooms.has(room.call(d.callId)) || (socket.data as any).callId !== d.callId) return { ok: false, error: 'not_in_call' };
       const live = await getIO().in(room.call(d.callId)).fetchSockets();
       const target = live.find((s) => (s.data as any).call?.socketId === d.to);
       if (!target) return { ok: false, error: 'peer_gone' };
@@ -212,7 +263,7 @@ function registerSocket(socket: AppSocket) {
     safe(async (data) => {
       const d = z.object({ callId: z.string().uuid(), muted: z.boolean().optional(), video: z.boolean().optional(), screen: z.boolean().optional(), speaking: z.boolean().optional() }).parse(data);
       const me = (socket.data as any).call as Participant | undefined;
-      if (!me || (socket.data as any).callId !== d.callId) return { ok: false };
+      if (!me || !socket.rooms.has(room.call(d.callId)) || (socket.data as any).callId !== d.callId) return { ok: false };
       Object.assign(me, { muted: d.muted ?? me.muted, video: d.video ?? me.video, screen: d.screen ?? me.screen });
       socket.to(room.call(d.callId)).emit('call:state', { ...d, socketId: socket.id });
       return { ok: true };
@@ -224,10 +275,12 @@ function registerSocket(socket: AppSocket) {
     if (!callId) return;
     delete (socket.data as any).callId;
     delete (socket.data as any).call;
-    socket.leave(room.call(callId));
+    await socket.leave(room.call(callId));
     if (guest) await q(`UPDATE call_participants SET status='left', left_at=now() WHERE call_id=$1 AND guest_id=$2`, [callId, userId]);
     else await q(`UPDATE call_participants SET status='left', left_at=now() WHERE call_id=$1 AND user_id=$2 AND status='joined'`, [callId, userId]);
     toRoom(room.call(callId), 'call:participant-left', { callId, socketId: socket.id, reason });
+    const call = await callRow(callId);
+    if (call?.space_channel_id) await updateSpaceVoice(call.space_channel_id);
     setTimeout(() => void endCallIfEmpty(callId).catch(() => {}), 1500);
   };
 
@@ -239,6 +292,7 @@ function registerSocket(socket: AppSocket) {
     safe(async (data) => {
       const d = z.object({ callId: z.string().uuid(), busy: z.boolean().default(false) }).parse(data);
       if (guest) return { ok: false };
+      if ((await callRow(d.callId))?.space_channel_id) return { ok: false, error: 'forbidden' };
       return { ok: await declineCall(d.callId, userId, d.busy) };
     }),
   );
@@ -250,6 +304,7 @@ function callOut(c: any) {
   return {
     id: c.id,
     chatId: c.chat_id,
+    spaceChannelId: c.space_channel_id ?? undefined,
     initiatorId: c.initiator_id,
     media: c.media,
     isGroup: c.is_group,
@@ -319,6 +374,22 @@ async function ringUsers(c: any, me: string, allowed: string[]) {
 }
 
 export default async function callRoutes(app: FastifyInstance) {
+  app.post('/space-channels/:id/voice', { preHandler: requireAuth }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const me = req.auth!.sub;
+    if (await rateLimited(`space:voice:${me}`, 30, 600)) throw tooMany();
+    const call = await tx(async (client) => {
+      const channel = await channelAccess(id, me, client, true);
+      if (channel.kind !== 'voice') throw badRequest('not_voice_channel', 'Dieser Kanal ist kein Sprachkanal.');
+      const active = await one("SELECT * FROM calls WHERE space_channel_id=$1 AND status='active'", [id], client);
+      return active ?? one(
+        "INSERT INTO calls (space_channel_id,initiator_id,media,is_group,status,started_at) VALUES ($1,$2,'audio',true,'active',now()) RETURNING *",
+        [id, me], client,
+      );
+    });
+    return callOut(call);
+  });
+
   app.get('/calls/ice', { preHandler: requireAuth, config: { summary: 'STUN/TURN servers with short-lived credentials' } }, async (req) => {
     const p = await one(`SELECT protect_ip_in_calls FROM user_privacy WHERE user_id=$1`, [req.auth!.sub]);
     return iceServers(req.auth!.sub, !!p?.protect_ip_in_calls);
@@ -375,6 +446,7 @@ export default async function callRoutes(app: FastifyInstance) {
     if (await rateLimited(`call-invite:${me}`, 60, 600)) throw tooMany();
     let c = await callRow(id);
     if (!c || ['ended', 'missed', 'declined'].includes(c.status)) throw badRequest('call_ended', 'Der Anruf ist bereits beendet.');
+    if (c.space_channel_id) throw forbidden('space_channel', 'Teile stattdessen eine Server-Einladung.');
     const mine = await one(`SELECT 1 FROM call_participants WHERE call_id=$1 AND user_id=$2 AND status='joined'`, [id, me]);
     if (!mine) throw forbidden('not_in_call');
     const total = await one(`SELECT count(*)::int AS n FROM call_participants WHERE call_id=$1 AND status IN ('joined','ringing')`, [id]);
@@ -400,6 +472,7 @@ export default async function callRoutes(app: FastifyInstance) {
     if (!mine) throw forbidden('not_in_call');
     let c = await callRow(id);
     if (!c) throw notFound();
+    if (c.space_channel_id) throw forbidden('space_channel', 'Teile stattdessen eine Server-Einladung.');
     if (!c.link_code || (c.link_expires_at && new Date(c.link_expires_at) < new Date()))
       c = await one(`UPDATE calls SET link_code=$2, link_expires_at=now() + interval '1 day', is_group=true WHERE id=$1 RETURNING *`, [id, randomBytes(9).toString('base64url')]);
     return callOut(c);
@@ -450,7 +523,7 @@ export default async function callRoutes(app: FastifyInstance) {
               (SELECT array_agg(DISTINCT x.user_id) FROM call_participants x WHERE x.call_id=c.id AND x.user_id IS NOT NULL AND x.user_id<>$1) AS others,
               (SELECT count(*) FROM call_participants x WHERE x.call_id=c.id AND x.guest_id IS NOT NULL)::int AS guests
          FROM call_participants p JOIN calls c ON c.id=p.call_id
-        WHERE p.user_id=$1 AND NOT p.hidden ORDER BY c.created_at DESC LIMIT 300`,
+        WHERE p.user_id=$1 AND NOT p.hidden AND c.space_channel_id IS NULL ORDER BY c.created_at DESC LIMIT 300`,
       [me],
     );
     const profiles = await profilesFor(me, rows.flatMap((r) => r.others ?? []));

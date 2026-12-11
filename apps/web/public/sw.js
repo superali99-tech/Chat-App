@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io')) return;
   // hashed build assets, icons and sticker packs: cache first
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/stickers/')) {
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/stickers/') || url.pathname.startsWith('/studio/')) {
     e.respondWith(
       caches.match(req).then(
         (hit) =>
@@ -81,7 +81,7 @@ self.addEventListener('push', (e) => {
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const focused = clients.some((c) => c.focused && c.visibilityState === 'visible');
       // the open app shows its own in-app notification
-      if (focused && p.type === 'message') return;
+      if (focused && (p.type === 'message' || p.type === 'space')) return;
       const isCall = p.type === 'call';
       await self.registration.showNotification(p.title || 'Verda', {
         body: p.body || '',
