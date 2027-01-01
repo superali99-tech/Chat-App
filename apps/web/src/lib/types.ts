@@ -112,11 +112,11 @@ export interface Delivery {
 export interface PlusState {
   active: boolean;
   until: string | null;
-  /** trial | stripe | admin | advent (days given away in December 2026) */
+  /** trial | order (bought without a card) | stripe | admin | advent (days given away in December 2026) */
   source: string | null;
   cancelAtPeriodEnd: boolean;
   trialAvailable: boolean;
-  /** how a subscription is paid (servers from 1.8 on) */
+  /** what was bought (servers from 1.8 on) */
   plan?: 'month' | 'year' | null;
   /** when a subscription made now is charged for the first time; null: at once (only from /plus, servers from 1.8.1 on) */
   firstCharge?: string | null;

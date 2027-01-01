@@ -1,14 +1,15 @@
 /**
- * Subscribing to Verda Plus: who (name, contact), where (address), and an overview with the card. The card number is
+ * Getting Verda Plus: who (name, contact), where (address), and an overview. Without a card, buying there makes it
+ * active at once; what was typed in stays on this device. By card, the details go to Stripe, and the card number is
  * typed in on Stripe's page only, never here: Verda neither sees nor keeps it.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CalendarCheck, Check, CreditCard, Info, Lock, MapPin, RefreshCw, User } from 'lucide-react';
+import { CalendarCheck, Check, CreditCard, Crown, Info, Lock, MapPin, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import { Modal, Spinner } from '../../components/ui';
 import { api } from '../../lib/api';
 import { COUNTRIES, guessCountry } from '../../lib/countries';
 import { kv } from '../../lib/db';
-import { subscribePlus, usePlus, type PlusBilling } from '../../lib/plus';
+import { boughtDirectly, subscribePlus, usePlus, type PlusBilling } from '../../lib/plus';
 import { useApp } from '../../lib/store';
 import type { PlusState } from '../../lib/types';
 import { PlusPrice } from './PlusPrice';
@@ -53,6 +54,17 @@ const STEPS: { name: string; icon: ReactNode; fields: (keyof PlusBilling)[] }[] 
   { name: 'Karte', icon: <CreditCard size={16} />, fields: [] },
 ];
 
+const CONFIRM = { name: 'Kaufen', icon: <Crown size={16} /> };
+
+/** The end of a month or a year that is bought now, after the days that are left (31 January + 1 month: 28 February). */
+function endOf(plan: 'month' | 'year', until: string | null) {
+  const from = new Date(Math.max(Date.now(), until ? Date.parse(until) : 0));
+  const end = new Date(from);
+  end.setMonth(from.getMonth() + (plan === 'year' ? 12 : 1));
+  if (end.getDate() !== from.getDate()) end.setDate(0);
+  return end;
+}
+
 const day = (d: Date | string) => new Date(d).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: ReactNode }) {
@@ -93,6 +105,7 @@ export function SubscribeModal({ plan, onPlan, onClose, onActive }: { plan: 'mon
     edited.current = true;
     setB((x) => ({ ...x, ...patch }));
   };
+  const direct = boughtDirectly(offer);
   const errors = errorsOf(b);
   const wrong = STEPS[step].fields.some((f) => errors[f]);
   const shown: Errors = tried ? errors : {};
@@ -105,7 +118,9 @@ export function SubscribeModal({ plan, onPlan, onClose, onActive }: { plan: 'mon
         : state.active && state.source !== 'stripe'
           ? state.until
           : null;
-  const price = plan === 'year' && offer.year ? `${offer.year.price} im Jahr` : `${offer.price} im Monat`;
+  const amount = plan === 'year' && offer.year ? offer.year.price : offer.price;
+  const price = `${amount} ${plan === 'year' ? 'im Jahr' : 'im Monat'}`;
+  const steps = direct ? [...STEPS.slice(0, 2), CONFIRM] : STEPS;
 
   const show = (n: number) => {
     setStep(n);
@@ -125,16 +140,23 @@ export function SubscribeModal({ plan, onPlan, onClose, onActive }: { plan: 'mon
     }
     if (!grownUp) return setTried(true);
     setBusy(true);
-    const r = await subscribePlus(plan, b);
+    const r = await subscribePlus(plan, direct ? undefined : b);
     setBusy(false);
     if (!r) return;
     onClose();
     if (r === 'active') onActive();
   };
 
+  const ageCheck = (
+    <label className={`sub-check${tried && !grownUp ? ' invalid' : ''}`}>
+      <input type="checkbox" checked={grownUp} onChange={(e) => setGrownUp(e.target.checked)} />
+      <span>Ich bin mindestens 18 Jahre alt oder meine Eltern sind einverstanden.</span>
+    </label>
+  );
+
   return (
     <Modal
-      title="Verda Plus abonnieren"
+      title={direct ? 'Verda Plus kaufen' : 'Verda Plus abonnieren'}
       onClose={onClose}
       footer={
         <div className="sub-foot">
@@ -145,14 +167,14 @@ export function SubscribeModal({ plan, onPlan, onClose, onActive }: { plan: 'mon
           )}
           <button className="btn gold" disabled={busy || (step === 2 && !offer.payments)} onClick={() => void next()}>
             {busy && <Spinner size={16} />}
-            {step < 2 ? 'Weiter' : offer.payments ? 'Zahlungspflichtig abonnieren' : 'Bald verfügbar'}
+            {step < 2 ? 'Weiter' : !offer.payments ? 'Bald verfügbar' : direct ? 'Jetzt kaufen' : 'Zahlungspflichtig abonnieren'}
           </button>
         </div>
       }
     >
       <div className="subscribe" ref={body}>
         <ol className="sub-steps" aria-label={`Schritt ${step + 1} von 3`}>
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <li key={s.name} className={i < step ? 'done' : i === step ? 'on' : ''} aria-current={i === step ? 'step' : undefined}>
               <span>{i < step ? <Check size={16} strokeWidth={3} /> : s.icon}</span>
               {s.name}
@@ -163,7 +185,7 @@ export function SubscribeModal({ plan, onPlan, onClose, onActive }: { plan: 'mon
         {!offer.payments && (
           <p className="sub-note">
             <Info size={18} />
-            <span>Kartenzahlung ist noch nicht freigeschaltet. Du kannst dir alles ansehen – es wird nichts gesendet und nichts abgebucht.</span>
+            <span>{direct ? 'Dein Verda-Server braucht noch ein Update. Danach kannst du hier ohne Bankkarte kaufen.' : 'Kartenzahlung ist noch nicht freigeschaltet. Du kannst dir alles ansehen – es wird nichts gesendet und nichts abgebucht.'}</span>
           </p>
         )}
 
@@ -177,7 +199,7 @@ export function SubscribeModal({ plan, onPlan, onClose, onActive }: { plan: 'mon
                 <input id="p-last" className="input" maxLength={80} autoComplete="family-name" value={b.lastName} onChange={(e) => set({ lastName: e.target.value })} />
               </Field>
             </div>
-            <Field id="p-mail" label="E-Mail" error={shown.email} hint="Dorthin kommen deine Rechnungen.">
+            <Field id="p-mail" label="E-Mail" error={shown.email} hint={direct ? undefined : 'Dorthin kommen deine Rechnungen.'}>
               <input id="p-mail" className="input" type="email" inputMode="email" maxLength={200} autoComplete="email" placeholder="name@beispiel.de" value={b.email} onChange={(e) => set({ email: e.target.value })} />
             </Field>
             <Field id="p-tel" label="Telefon" error={shown.phone}>
@@ -223,7 +245,37 @@ export function SubscribeModal({ plan, onPlan, onClose, onActive }: { plan: 'mon
           </div>
         )}
 
-        {step === 2 && (
+        {step === 2 && direct && (
+          <div key="buy" className="sub-step">
+            {offer.year && <PlusPrice offer={offer} plan={plan} onPlan={onPlan} plain />}
+            <ul className="sub-sum">
+              <li className="now">
+                <span>{plan === 'year' ? 'Ein Jahr' : 'Ein Monat'} Verda Plus</span>
+                <b>{amount}</b>
+              </li>
+              <li>
+                <span>
+                  <CalendarCheck size={17} /> Aktiv bis
+                </span>
+                <b>{day(endOf(plan, state.active ? state.until : null))}</b>
+              </li>
+              <li>
+                <span>
+                  <CreditCard size={17} /> Bankkarte
+                </span>
+                <b>nicht nötig</b>
+              </li>
+            </ul>
+            <p className="sub-fine">Es wird nichts abgebucht. Plus ist sofort aktiv und endet von selbst.</p>
+            <p className="sub-safe">
+              <ShieldCheck size={17} />
+              <span>Deine Angaben bleiben auf diesem Gerät.</span>
+            </p>
+            {ageCheck}
+          </div>
+        )}
+
+        {step === 2 && !direct && (
           <div key="card" className="sub-step">
             <div className="bank-card" aria-hidden="true">
               <span className="brand">
@@ -263,10 +315,7 @@ export function SubscribeModal({ plan, onPlan, onClose, onActive }: { plan: 'mon
             <p className="sub-fine">
               {due ? `Heute wird nichts abgebucht. Kündigst du vor dem ${day(due)}, zahlst du nichts.` : `Der Betrag wird heute abgebucht. Du kannst jederzeit zum Ende des bezahlten ${plan === 'year' ? 'Jahres' : 'Monats'} kündigen.`}
             </p>
-            <label className={`sub-check${tried && !grownUp ? ' invalid' : ''}`}>
-              <input type="checkbox" checked={grownUp} onChange={(e) => setGrownUp(e.target.checked)} />
-              <span>Ich bin mindestens 18 Jahre alt oder meine Eltern sind einverstanden.</span>
-            </label>
+            {ageCheck}
           </div>
         )}
       </div>

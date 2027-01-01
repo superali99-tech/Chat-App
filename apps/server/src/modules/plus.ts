@@ -1,6 +1,8 @@
 /**
- * Verda Plus subscription: status, free trial, paying with Stripe Checkout, and Stripe's webhook.
- * Paying needs only STRIPE_SECRET_KEY: the price is PLUS_PRICE_CENTS a month or PLUS_YEAR_PRICE_CENTS a year (or prices
+ * Verda Plus: status, free trial, buying, and paying by card with Stripe Checkout and its webhook.
+ * Without card payments (CARD_PAYMENTS, off by default) a month or a year is active as soon as it is bought, nothing is
+ * charged, and it ends by itself.
+ * Paying by card needs CARD_PAYMENTS=true and STRIPE_SECRET_KEY: the price is PLUS_PRICE_CENTS a month or PLUS_YEAR_PRICE_CENTS a year (or prices
  * set up in Stripe, STRIPE_PLUS_PRICE_ID and STRIPE_PLUS_YEAR_PRICE_ID).
  * Payments, renewals and cancellations are looked up at Stripe when the app asks for the account, so the webhook
  * (STRIPE_WEBHOOK_SECRET) is optional; with it they arrive at once. Without Stripe the free trial still works, and
@@ -13,12 +15,13 @@ import { config } from '../config.js';
 import { one, q } from '../db.js';
 import { badRequest, conflict, forbidden, parse, unavailable } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
-import { PLUS_COLUMNS, plusOffer, plusState, setPlus, type PlusPlan, type PlusRow } from '../lib/plus.js';
+import { PLUS_COLUMNS, buyPlus, plusOffer, plusState, setPlus, shop, type PlusPlan, type PlusRow } from '../lib/plus.js';
 import { rateLimited } from '../lib/redis.js';
 import { toUser } from '../realtime/io.js';
 import { applyBusinessCheckout } from './business.js';
 
-const paymentsReady = () => config.plus.enabled && !!config.stripe.secretKey;
+/** Stripe can be asked: also without card payments, for subscriptions from before they were turned off */
+const stripeReady = () => config.plus.enabled && !!config.stripe.secretKey;
 
 async function stripe(path: string, params?: Record<string, string>, method: 'GET' | 'POST' | 'DELETE' = 'POST') {
   const res = await fetch(`${config.stripe.apiUrl}/v1/${path}`, {
@@ -60,7 +63,7 @@ async function statusFor(userId: string) {
     promo,
     year,
     trialDays: config.plus.trialDays,
-    payments: paymentsReady(),
+    ...shop(),
     /** the first payment of a subscription made now (null: today) */
     firstCharge: firstCharge(r)?.toISOString() ?? null,
     canCancel: !!r?.stripe_subscription_id && plusState(r).active,
@@ -113,7 +116,7 @@ async function applyCheckout(session: any, userId: string | null) {
  * subscription at the end of its paid period (renewed, or over). Stripe is asked at most a few times per account.
  */
 export async function syncPlus(userId: string) {
-  if (!paymentsReady()) return;
+  if (!stripeReady()) return;
   try {
     const r = await one<{ stripe_checkout_id: string | null; stripe_subscription_id: string | null; due: boolean }>(
       `SELECT stripe_checkout_id, stripe_subscription_id,
@@ -172,7 +175,7 @@ async function customerFor(userId: string, existing: string | null, b: z.infer<t
  */
 export async function stopSubscription(userId: string, now = false) {
   const r = await plusRow(userId);
-  if (!r?.stripe_subscription_id || !paymentsReady()) return;
+  if (!r?.stripe_subscription_id || !stripeReady()) return;
   const path = `subscriptions/${r.stripe_subscription_id}`;
   await applySubscription(now ? await stripe(path, undefined, 'DELETE') : await stripe(path, { cancel_at_period_end: 'true' }), userId);
 }
@@ -225,7 +228,7 @@ export default async function plusRoutes(app: FastifyInstance) {
           if (!(await rateLimited(`checkout-done:${req.ip}`, 60, 600))) {
             const session = await stripe(`checkout/sessions/${query.session_id}`, undefined, 'GET');
             if (session?.mode === 'payment') await applyBusinessCheckout(session);
-            else if (session?.mode === 'subscription' && paymentsReady()) await applyCheckout(session, session.client_reference_id ?? session.metadata?.userId ?? null);
+            else if (session?.mode === 'subscription' && stripeReady()) await applyCheckout(session, session.client_reference_id ?? session.metadata?.userId ?? null);
           }
         } catch {
           /* the app and the webhook pick the payment up as well */
@@ -272,12 +275,19 @@ export default async function plusRoutes(app: FastifyInstance) {
       return statusFor(me);
     });
 
-    auth.post('/plus/checkout', { config: { summary: 'Stripe Checkout page for subscribing to Verda Plus' } }, async (req) => {
+    auth.post('/plus/checkout', { config: { summary: 'Buy Verda Plus: active at once (url null), or the Stripe Checkout page to pay by card' } }, async (req) => {
       const me = req.auth!.sub;
       // apps before 1.8 send nothing and mean the month
       const { plan, billing } = parse(z.object({ plan: z.enum(['month', 'year']).default('month'), billing: billingSchema.optional() }), req.body ?? {});
-      if (!paymentsReady()) throw unavailable('payments_not_configured', 'Bezahlen ist auf diesem Server noch nicht eingerichtet.');
+      if (!config.plus.enabled) throw forbidden('plus_disabled', 'Verda Plus ist auf diesem Server nicht verfügbar.');
+      if (!shop().payments) throw unavailable('payments_not_configured', 'Bezahlen ist auf diesem Server noch nicht eingerichtet.');
       if (await rateLimited(`plus-checkout:${me}`, 10, 3600)) throw badRequest('rate_limited', 'Bitte versuche es später erneut.');
+      const offer = plusOffer();
+      if (plan === 'year' && !offer.year) throw badRequest('no_year_plan', 'Das Jahresabo gibt es auf diesem Server nicht.');
+      if (!config.payments.card) {
+        if (!(await buyPlus(me, plan))) throw conflict('already_plus', 'Du hast Verda Plus bereits.');
+        return { url: null, plus: await statusFor(me) };
+      }
       let r = await plusRow(me);
       const customer = billing ? await customerFor(me, r?.stripe_customer_id ?? null, billing) : r?.stripe_customer_id ?? null;
       // a payment page that is still open is used again, so nobody pays twice; one that was paid counts now
@@ -297,8 +307,6 @@ export default async function plusRoutes(app: FastifyInstance) {
       if (r?.stripe_subscription_id && plusState(r).active && !r.plus_cancel_at_period_end) throw conflict('already_plus', 'Du hast Verda Plus bereits.');
       const done = `${config.apiUrl}/plus/checkout/done`;
       const charge = firstCharge(r);
-      const offer = plusOffer();
-      if (plan === 'year' && !offer.year) throw badRequest('no_year_plan', 'Das Jahresabo gibt es auf diesem Server nicht.');
       const stripePrice = plan === 'year' ? config.plus.stripeYearPriceId : config.plus.stripePriceId;
       const price: Record<string, string> = stripePrice
         ? { 'line_items[0][price]': stripePrice }
@@ -338,7 +346,7 @@ export default async function plusRoutes(app: FastifyInstance) {
     auth.post('/plus/cancel', { config: { summary: 'Cancel the subscription at the end of the paid period' } }, async (req) => {
       const me = req.auth!.sub;
       const r = await plusRow(me);
-      if (!r?.stripe_subscription_id || !paymentsReady()) throw badRequest('nothing_to_cancel', 'Es gibt kein laufendes Abo. Einen Testzeitraum beendest du mit „Testzeitraum beenden“.');
+      if (!r?.stripe_subscription_id || !stripeReady()) throw badRequest('nothing_to_cancel', 'Es gibt kein laufendes Abo. Einen Testzeitraum beendest du mit „Testzeitraum beenden“.');
       await applySubscription(await stripe(`subscriptions/${r.stripe_subscription_id}`, { cancel_at_period_end: 'true' }), me);
       return statusFor(me);
     });
@@ -346,7 +354,7 @@ export default async function plusRoutes(app: FastifyInstance) {
     auth.post('/plus/resume', { config: { summary: 'Keep a cancelled subscription running' } }, async (req) => {
       const me = req.auth!.sub;
       const r = await plusRow(me);
-      if (!r?.stripe_subscription_id || !paymentsReady()) throw badRequest('nothing_to_resume', 'Es gibt kein Abo zum Fortsetzen.');
+      if (!r?.stripe_subscription_id || !stripeReady()) throw badRequest('nothing_to_resume', 'Es gibt kein Abo zum Fortsetzen.');
       await applySubscription(await stripe(`subscriptions/${r.stripe_subscription_id}`, { cancel_at_period_end: 'false' }), me);
       return statusFor(me);
     });

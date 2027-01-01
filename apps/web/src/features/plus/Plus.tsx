@@ -36,6 +36,7 @@ import {
   PLUS_BADGES,
   PLUS_WALLPAPERS,
   applyAccent,
+  boughtDirectly,
   endPlusTrial,
   openPlusUpsell,
   requirePlus,
@@ -70,7 +71,7 @@ export function PlusCrown({ size, title = 'Verda Plus', badge }: { size?: number
   );
 }
 
-const SOURCE: Record<string, string> = { trial: 'Testzeitraum', stripe: 'Abo', admin: 'Geschenk vom Verda-Team', advent: 'Geschenk' };
+const SOURCE: Record<string, string> = { trial: 'Testzeitraum', order: 'Gekauft', stripe: 'Abo', admin: 'Geschenk vom Verda-Team', advent: 'Geschenk' };
 
 export function trialLabel(days: number) {
   if (days === 30 || days === 31) return '1 Monat kostenlos testen';
@@ -258,6 +259,7 @@ export function PlusSection() {
   const [chosen, setPlan] = useState<'month' | 'year'>('year');
   const plan = offer?.year ? chosen : 'month';
   const [subscribing, setSubscribing] = useState(false);
+  const direct = !!offer && boughtDirectly(offer);
 
   if (!me) return null;
   if (hidden)
@@ -283,7 +285,7 @@ export function PlusSection() {
     if (
       !(await confirmDialog(
         'Testzeitraum beenden?',
-        'Verda Plus endet sofort: KI ohne Schlüssel, Effekte, Premium-Sticker, App-Farben und alle anderen Vorteile sind dann wieder gesperrt. Einen zweiten Testzeitraum gibt es nicht – abonnieren kannst du jederzeit.',
+        'Verda Plus endet sofort: KI ohne Schlüssel, Effekte, Premium-Sticker, App-Farben und alle anderen Vorteile sind dann wieder gesperrt. Einen zweiten Testzeitraum gibt es nicht – kaufen kannst du Plus jederzeit.',
         { confirmLabel: 'Jetzt beenden', danger: true },
       ))
     )
@@ -327,7 +329,7 @@ export function PlusSection() {
           <div className="section-title">Mitgliedschaft</div>
           <div className="setting">
             <span className="txt">
-              <div>{state.source === 'trial' ? 'Kostenloser Testzeitraum' : state.source === 'stripe' ? subName(state.plan) : state.source === 'advent' ? 'Geschenk' : 'Verda Plus'}</div>
+              <div>{state.source === 'trial' ? 'Kostenloser Testzeitraum' : state.source === 'stripe' ? subName(state.plan) : state.source === 'order' ? boughtName(state.plan) : state.source === 'advent' ? 'Geschenk' : 'Verda Plus'}</div>
               <div className="sub">
                 {state.cancelAtPeriodEnd
                   ? `Gekündigt – endet am ${fmtDate(state.until)}`
@@ -345,11 +347,13 @@ export function PlusSection() {
                   {waiting
                     ? 'Warte auf die Bestätigung deiner Karte …'
                     : // the server lets the first payment wait for the end of the trial when that is two days or more away
-                      `${state.until && new Date(state.until).getTime() > Date.now() + 49 * 3_600_000 ? `Ab ${fmtDate(state.until)} ` : ''}${offer.price} pro Monat${offer.year ? ` oder ${offer.year.price} im Jahr` : ''}`}
+                      direct
+                      ? `${offer.price} für einen Monat${offer.year ? ` oder ${offer.year.price} für ein Jahr` : ''} – deine restlichen Tage bleiben dir.`
+                      : `${state.until && new Date(state.until).getTime() > Date.now() + 49 * 3_600_000 ? `Ab ${fmtDate(state.until)} ` : ''}${offer.price} pro Monat${offer.year ? ` oder ${offer.year.price} im Jahr` : ''}`}
                 </div>
               </span>
               <button className="btn small gold" disabled={!!busy} onClick={() => setSubscribing(true)}>
-                Abonnieren
+                {direct ? 'Kaufen' : 'Abonnieren'}
               </button>
             </div>
           )}
@@ -379,12 +383,15 @@ export function PlusSection() {
       )}
 
       <p className="plus-legal">
-        {`${
+        {direct
+          ? `Ein Monat kostet ${offer.price}${promoOf(offer) ? ` statt ${offer.regularPrice}` : ''}${offer.year ? `, ein Jahr ${offer.year.price}` : ''}. Du kaufst ohne Bankkarte, es wird nichts abgebucht. Plus ist sofort aktiv und endet von selbst. `
+          : `${
               promoOf(offer)
                 ? `${offer.promo!.label}: Das Monatsabo kostet ${offer.price} statt ${offer.regularPrice} pro Monat – wer bis ${lastDay(offer.promo!.until)} abonniert, behält diesen Preis, solange das Abo läuft. `
                 : `Das Monatsabo kostet ${offer.price} pro Monat${offer.year ? `, das Jahresabo ${offer.year.price} pro Jahr` : ''}. `
             }Das Abo verlängert sich automatisch um ${offer.year ? 'denselben Zeitraum' : 'einen Monat'}, bis du es kündigst. Du kannst jederzeit zum Ende des bezahlten Zeitraums kündigen. Bezahlt wird sicher über Stripe. `}
-        {state.trialAvailable ? `Der kostenlose Testzeitraum (${offer.trialDays} Tage) endet von selbst und braucht kein Zahlungsmittel. Abonnierst du gleich, ist der erste Monat ebenfalls kostenlos: Abgebucht wird erst danach. ` : ''}
+        {state.trialAvailable && direct ? `Der kostenlose Testzeitraum (${offer.trialDays} Tage) endet ebenfalls von selbst. ` : ''}
+        {state.trialAvailable && !direct ? `Der kostenlose Testzeitraum (${offer.trialDays} Tage) endet von selbst und braucht kein Zahlungsmittel. Abonnierst du gleich, ist der erste Monat ebenfalls kostenlos: Abgebucht wird erst danach. ` : ''}
         Premium-Sticker: Fluent Emoji von Microsoft (MIT-Lizenz).
       </p>
 
@@ -396,7 +403,7 @@ export function PlusSection() {
             </button>
           )}
           <button className={`btn large block ${state.trialAvailable ? 'secondary' : 'gold'}`} disabled={!!busy} onClick={() => setSubscribing(true)}>
-            Jetzt abonnieren
+            {direct ? 'Jetzt kaufen' : 'Jetzt abonnieren'}
           </button>
           {waiting ? (
             <div className="fine plus-waiting">
@@ -404,7 +411,9 @@ export function PlusSection() {
             </div>
           ) : (
             <div className="fine">
-              {state.trialAvailable
+              {direct
+                ? `${plan === 'year' ? `${offer.year!.price} für ein Jahr` : `${offer.price} für einen Monat`} · ohne Bankkarte, sofort aktiv`
+                : state.trialAvailable
                 ? 'Testen geht ohne Karte und endet von selbst'
                 : plan === 'year'
                   ? `${offer.year!.price} für ein ganzes Jahr · jederzeit kündbar`
@@ -441,6 +450,7 @@ function FeatureWindows({ open, onClose }: { open: FeatureWindow | null; onClose
 const PITCH = 'KI ohne Schlüssel, Effekte, Später senden und vieles mehr – und du unterstützt einen sicheren Messenger ohne Werbung.';
 
 const subName = (plan: string | null | undefined) => (plan === 'year' ? 'Jahresabo' : 'Monatsabo');
+const boughtName = (plan: string | null | undefined) => (plan === 'year' ? 'Ein Jahr Verda Plus' : 'Ein Monat Verda Plus');
 
 function PlusHero({ text, children }: { text: string; children?: ReactNode }) {
   return (
@@ -473,7 +483,7 @@ function PlusPreview({ features }: { features: Feature[] }) {
         <button className="btn large block unavailable" disabled>
           <Crown size={19} strokeWidth={2.4} /> Wartet auf das Server-Update
         </button>
-        <div className="fine">Verda Plus ist fertig eingebaut. Sobald dein Verda-Server aktualisiert ist, kannst du es hier testen und abonnieren.</div>
+        <div className="fine">Verda Plus ist fertig eingebaut. Sobald dein Verda-Server aktualisiert ist, kannst du es hier testen und kaufen.</div>
       </div>
     </div>
   );
@@ -547,16 +557,16 @@ export function SubscriptionsSection() {
             <div>Verda Plus</div>
             <div className="sub">
               {active
-                ? `${state.source === 'trial' ? 'Testzeitraum' : state.source === 'stripe' ? subName(state.plan) : 'Geschenk'} · ${state.cancelAtPeriodEnd ? 'endet' : 'aktiv bis'} ${fmtDate(state.until)}`
+                ? `${state.source === 'trial' ? 'Testzeitraum' : state.source === 'stripe' ? subName(state.plan) : state.source === 'order' ? 'Gekauft' : 'Geschenk'} · ${state.cancelAtPeriodEnd ? 'endet' : 'aktiv bis'} ${fmtDate(state.until)}`
                 : state.trialAvailable
-                  ? `Nicht abonniert · ${offer.trialDays} Tage kostenlos testen`
-                  : 'Nicht abonniert'}
+                  ? `Nicht aktiv · ${offer.trialDays} Tage kostenlos testen`
+                  : 'Nicht aktiv'}
             </div>
           </span>
           <ChevronRight size={18} className="muted" />
         </button>
       </div>
-      <p className="setting-note">Abos verwaltest du hier in Verda. Bezahlte Abos laufen über Stripe; die Rechnungen kommen per E-Mail von Stripe.</p>
+      <p className="setting-note">{boughtDirectly(offer) ? 'Abos verwaltest du hier in Verda. Gekauft wird ohne Bankkarte; Verda Plus endet von selbst.' : 'Abos verwaltest du hier in Verda. Bezahlte Abos laufen über Stripe; die Rechnungen kommen per E-Mail von Stripe.'}</p>
     </div>
   );
 }

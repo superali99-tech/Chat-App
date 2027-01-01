@@ -51,11 +51,11 @@ export function plusState(r: PlusRow | undefined) {
   return {
     active,
     until: until ? until.toISOString() : null,
-    /** trial | stripe | admin */
+    /** trial | order (bought in the app without a card) | stripe | admin | advent */
     source: active ? r?.plus_source ?? null : null,
     cancelAtPeriodEnd: active && !!r?.plus_cancel_at_period_end,
-    /** how a running subscription is paid */
-    plan: active && r?.plus_source === 'stripe' ? ((r.plus_plan as PlusPlan | null | undefined) ?? 'month') : null,
+    /** what was bought: a month or a year */
+    plan: active && (r?.plus_source === 'stripe' || r?.plus_source === 'order') ? ((r.plus_plan as PlusPlan | null | undefined) ?? 'month') : null,
     trialAvailable: config.plus.enabled && config.plus.trialDays > 0 && !r?.plus_trial_used && !active,
   };
 }
@@ -64,6 +64,26 @@ export async function hasPlus(userId: string): Promise<boolean> {
   if (!config.plus.enabled) return false;
   const r = await one<{ ok: boolean }>(`SELECT coalesce(plus_until > now(), false) AS ok FROM users WHERE id=$1`, [userId]);
   return !!r?.ok;
+}
+
+/** Whether the app can sell something now, and how: without a card at once, or by card on Stripe's page. */
+export const shop = () => ({
+  payments: !config.payments.card || !!config.stripe.secretKey,
+  checkout: config.payments.card ? ('card' as const) : ('direct' as const),
+});
+
+/**
+ * Buys a month or a year of Plus without a card: it counts at once, after the days of a trial or gift that are left,
+ * and ends by itself. False if Plus has been bought already and still runs (also for a second tap at the same moment).
+ */
+export async function buyPlus(userId: string, plan: PlusPlan): Promise<boolean> {
+  const bought = await one(
+    `UPDATE users SET plus_until = greatest(now(), coalesce(plus_until, now())) + $2::interval, plus_source='order', plus_plan=$3, plus_cancel_at_period_end=false
+      WHERE id=$1 AND NOT (coalesce(plus_until > now(), false) AND coalesce(plus_source IN ('order', 'stripe'), false)) RETURNING 1`,
+    [userId, plan === 'year' ? '1 year' : '1 month', plan],
+  );
+  if (bought) toUser(userId, 'me:update', {});
+  return !!bought;
 }
 
 /** Sets until when a user has Plus, and tells the user's devices. */

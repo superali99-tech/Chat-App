@@ -1,5 +1,5 @@
 /**
- * Paying for Verda Plus and the business setup fee with nothing but STRIPE_SECRET_KEY: no Stripe price and no webhook.
+ * Paying by card (CARD_PAYMENTS) for Verda Plus and the business setup fee with nothing but STRIPE_SECRET_KEY: no Stripe price and no webhook.
  * Stripe itself is played by a small local server that answers the few API calls Verda makes.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -173,6 +173,7 @@ const sessionOf = (url: string) => url.split('/').pop()!;
 const created = () => calls.filter((c) => c.method === 'POST' && c.path === 'checkout/sessions');
 
 beforeAll(async () => {
+  process.env.CARD_PAYMENTS = 'true';
   process.env.STRIPE_SECRET_KEY = 'sk_test_verda';
   process.env.STRIPE_API_URL = await startStripe();
   process.env.ANTHROPIC_API_KEY = SERVER_KEY;
@@ -396,7 +397,7 @@ describe('business setup fee with only a Stripe key', () => {
     const billing = { legalName: 'Bea Test GmbH', legalForm: 'GmbH', representative: 'Bea Test', street: 'Hauptstraße 1', zip: '10115', city: 'Berlin', country: 'DE', taxNumber: '12/345/67890', billingEmail: 'rechnung@example.com' };
     const profile = await api(U.token, 'PUT', '/business/me', { name: 'Bea Shop', category: 'Lebensmittel', billing });
     expect(profile.status).toBe('pending_payment');
-    expect((await api(U.token, 'GET', '/business/me')).fee).toEqual({ required: true, cents: 8000, label: '80 €', payments: true });
+    expect((await api(U.token, 'GET', '/business/me')).fee).toEqual({ required: true, cents: 8000, label: '80 €', payments: true, checkout: 'card' });
     const { url } = await api(U.token, 'POST', '/business/activation/checkout');
     const params = created().at(-1)!.params;
     expect(Object.fromEntries(params)).toMatchObject({ mode: 'payment', 'line_items[0][price_data][unit_amount]': '8000', 'metadata[kind]': 'business_fee', customer_email: 'rechnung@example.com' });

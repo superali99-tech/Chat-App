@@ -90,7 +90,7 @@ export default async function adminRoutes(app: FastifyInstance) {
         fcm: (await pushStatus()).fcm,
         apns: !!config.push.apnsKeyP8,
         gifs: !!config.gif.giphyApiKey,
-        payments: !!config.stripe.secretKey,
+        payments: config.payments.card && !!config.stripe.secretKey,
       },
     };
   });

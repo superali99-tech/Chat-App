@@ -34,7 +34,7 @@ import adventRoutes from './modules/advent.js';
 import spacesRoutes from './modules/spaces.js';
 import spaceMessageRoutes from './modules/spaceMessages.js';
 import { latestAppRelease } from './lib/appRelease.js';
-import { PIN_LIMIT, plusOffer } from './lib/plus.js';
+import { PIN_LIMIT, plusOffer, shop } from './lib/plus.js';
 import { flagsFor } from './lib/features.js';
 
 export async function buildApp() {
@@ -111,7 +111,8 @@ export async function buildApp() {
         year: plusOffer().year,
         pins: PIN_LIMIT.plus,
         trialDays: config.plus.trialDays,
-        payments: !!config.stripe.secretKey,
+        // whether it can be bought, and how: 'direct' (at once, without a card) or 'card' (Stripe)
+        ...shop(),
       },
       publicUrl: config.publicUrl,
       maintenance: await maintenanceState(),
@@ -130,7 +131,7 @@ export async function buildApp() {
         gifs: !!config.gif.giphyApiKey,
         turn: config.turn.turnUrls.length > 0,
         push: await pushStatus(),
-        payments: !!config.stripe.secretKey,
+        payments: shop().payments,
         email: !!config.mail.smtpUrl,
         storage: config.storage.driver,
       },

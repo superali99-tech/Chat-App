@@ -23,6 +23,12 @@ export function hasPlus(s = useApp.getState()) {
   return !!s.me?.plus?.active;
 }
 
+/**
+ * Plus is bought without a card: active at once, nothing is charged, and it ends by itself. A server before its update
+ * says nothing about it; one that already took cards goes on doing so.
+ */
+export const boughtDirectly = (offer: { payments: boolean; checkout?: 'direct' | 'card' }) => (offer.checkout ? offer.checkout === 'direct' : !offer.payments);
+
 export function usePlus() {
   const me = useApp((s) => s.me);
   const config = useApp((s) => s.config);
@@ -139,10 +145,11 @@ export interface PlusBilling {
 }
 
 /**
- * Opens Stripe's payment page in the browser and waits for the payment: the server looks it up at Stripe, so Plus is
- * there as soon as the person comes back. 'active': a payment made earlier has just been found.
+ * Buys Plus. Without a card it is active at once ('active'). By card: opens Stripe's payment page in the browser and
+ * waits for the payment; the server looks it up at Stripe, so Plus is there as soon as the person comes back.
+ * `billing` is for Stripe only.
  */
-export async function subscribePlus(plan: 'month' | 'year', billing: PlusBilling): Promise<'opened' | 'active' | false> {
+export async function subscribePlus(plan: 'month' | 'year', billing?: PlusBilling): Promise<'opened' | 'active' | false> {
   try {
     const r = await api<{ url: string | null; plus?: PlusState }>('/plus/checkout', { body: { plan, billing } });
     if (!r.url) {

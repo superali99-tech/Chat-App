@@ -24,7 +24,10 @@ export interface ServerConfig {
     /** a limited offer: new subscriptions keep its price */
     promo?: { label: string; until: string } | null;
     trialDays: number;
+    /** it can be bought now */
     payments: boolean;
+    /** how: at once without a card, or by card on Stripe's page (servers from 1.8.3 on) */
+    checkout?: 'direct' | 'card';
     /** a whole year, paid at once (servers from 1.8 on) */
     year?: { price: string; perMonth: string; savePercent: number } | null;
     /** chats a member can pin */

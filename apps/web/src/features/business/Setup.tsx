@@ -1,6 +1,6 @@
 /**
  * Becoming a Verda Business: what it offers, a short setup (company, tax details, address) and the one-time setup
- * fee that activates the account. Until it is paid (or an admin confirms it) the business is not visible.
+ * fee that activates the account: bought at once without a card, or paid by card. Until then (or an admin confirms it) the business is not visible.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { softly } from '../../lib/motion';
@@ -101,7 +101,7 @@ export function legalLine(b: Pick<Billing, 'legalName' | 'legalForm'>) {
 
 const euro = (fee: BusinessFee) => fee.label || `${(fee.cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} €`;
 
-/** Opens Stripe Checkout in the browser; 'activated' when a payment made earlier is found. */
+/** Buys the account: 'activated' at once without a card (or when a payment made earlier is found); by card, opens Stripe Checkout in the browser. */
 export async function payBusinessFee(): Promise<'opened' | 'activated' | null> {
   const r = await api<{ url?: string; activated?: boolean }>('/business/activation/checkout', { method: 'POST' });
   if (r.activated) return 'activated';
@@ -160,7 +160,7 @@ export function BusinessLanding({ fee, onStart }: { fee: BusinessFee; onStart: (
             <Check size={15} strokeWidth={3} /> Dein Konto und deine Chats bleiben
           </li>
           <li>
-            <Check size={15} strokeWidth={3} /> Rechnung per E-Mail
+            <Check size={15} strokeWidth={3} /> {fee.checkout === 'direct' ? 'Ohne Bankkarte, sofort aktiv' : 'Rechnung per E-Mail'}
           </li>
         </ul>
       </div>
@@ -189,10 +189,10 @@ export function BusinessLanding({ fee, onStart }: { fee: BusinessFee; onStart: (
           <span>2</span> Steuernummer oder USt-IdNr. angeben
         </li>
         <li>
-          <span>3</span> Anschrift für die Rechnung
+          <span>3</span> {fee.checkout === 'direct' ? 'Anschrift angeben' : 'Anschrift für die Rechnung'}
         </li>
         <li>
-          <span>4</span> {fee.required ? `${euro(fee)} bezahlen – fertig` : fee.outdated ? 'Einmalige Gebühr bezahlen – fertig' : 'Fertig'}
+          <span>4</span> {fee.required ? `${euro(fee)} ${fee.checkout === 'direct' ? 'kaufen ohne Bankkarte' : 'bezahlen'} – fertig` : fee.outdated ? 'Einmalige Gebühr bezahlen – fertig' : 'Fertig'}
         </li>
       </ol>
 
@@ -285,7 +285,7 @@ export function AddressFields({ b, set, errors }: { b: Billing; set: (patch: Par
           ))}
         </select>
       </Field>
-      <Field id="b-mail" label="E-Mail für Rechnungen" hint="Hierhin schicken wir die Rechnung." error={errors.billingEmail}>
+      <Field id="b-mail" label="E-Mail des Unternehmens" hint="Für Rechnungen und Fragen zu deinem Konto." error={errors.billingEmail}>
         <input id="b-mail" className="input" type="email" inputMode="email" maxLength={200} value={b.billingEmail} onChange={(e) => set({ billingEmail: e.target.value })} autoComplete="email" />
       </Field>
     </>
@@ -294,10 +294,10 @@ export function AddressFields({ b, set, errors }: { b: Billing; set: (patch: Par
 
 /* ───────────── the setup ───────────── */
 
-const STEPS: { title: string; sub: string; icon: ReactNode }[] = [
+const STEPS: { title: string; sub: string; /** without a card there is no invoice */ direct?: string; icon: ReactNode }[] = [
   { title: 'Dein Unternehmen', sub: 'So sieht dich deine Kundschaft.', icon: <Building2 size={22} /> },
-  { title: 'Rechtliches und Steuern', sub: 'Für die Rechnung und das Impressum.', icon: <Landmark size={22} /> },
-  { title: 'Anschrift', sub: 'Wohin die Rechnung geht.', icon: <MapPin size={22} /> },
+  { title: 'Rechtliches und Steuern', sub: 'Für die Rechnung und das Impressum.', direct: 'Für dein Impressum.', icon: <Landmark size={22} /> },
+  { title: 'Anschrift', sub: 'Wohin die Rechnung geht.', direct: 'Wo dein Unternehmen sitzt.', icon: <MapPin size={22} /> },
   { title: 'Prüfen und abschließen', sub: 'Stimmt alles?', icon: <ShieldCheck size={22} /> },
 ];
 const STEP_FIELDS: (keyof Billing)[][] = [[], ['legalName', 'representative', 'taxNumber', 'vatId'], ['street', 'zip', 'city', 'billingEmail'], []];
@@ -354,11 +354,13 @@ export function SetupWizard({
       const body = initial
         ? { ...profileBody(initial), name: shop.name.trim(), category: shop.category, description: shop.description.trim(), billing }
         : { name: shop.name.trim(), category: shop.category, description: shop.description.trim(), address, hours: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin' }, billing };
-      const p = await api<BusinessProfile>('/business/me', { method: 'PUT', body });
+      let p = await api<BusinessProfile>('/business/me', { method: 'PUT', body });
       let paying = false;
       if (p.status === 'pending_payment' && fee.payments) {
         try {
-          paying = (await payBusinessFee()) === 'opened';
+          const r = await payBusinessFee();
+          paying = r === 'opened';
+          if (r === 'activated') p = (await api<{ profile: BusinessProfile | null }>('/business/me')).profile ?? p;
         } catch (e) {
           toast(errorText(e), 'error');
         }
@@ -372,6 +374,7 @@ export function SetupWizard({
   };
 
   const s = STEPS[step];
+  const direct = fee.checkout === 'direct';
   const country = COUNTRIES.find(([c]) => c === billing.country)?.[1] ?? billing.country;
   return (
     <div className="biz-wizard" ref={top}>
@@ -387,7 +390,7 @@ export function SetupWizard({
             Schritt {step + 1} von {STEPS.length}
           </div>
           <h2>{s.title}</h2>
-          <p>{s.sub}</p>
+          <p>{(direct && s.direct) || s.sub}</p>
         </div>
       </div>
 
@@ -461,11 +464,11 @@ export function SetupWizard({
             {fee.required && (
               <div className="biz-fee-row">
                 <span className="ic">
-                  <CreditCard size={20} />
+                  {direct ? <Briefcase size={20} /> : <CreditCard size={20} />}
                 </span>
                 <span className="grow">
                   <b>Einrichtungsgebühr</b>
-                  <span className="small muted">einmalig, Rechnung per E-Mail</span>
+                  <span className="small muted">{direct ? 'einmalig, ohne Bankkarte – es wird nichts abgebucht' : 'einmalig, Rechnung per E-Mail'}</span>
                 </span>
                 <b className="amount">{euro(fee)}</b>
               </div>
@@ -487,8 +490,8 @@ export function SetupWizard({
           </button>
         ) : (
           <button className="btn large block" disabled={busy || !accepted} onClick={() => void finish()}>
-            {busy ? <Spinner size={18} /> : fee.required && fee.payments ? <CreditCard size={19} /> : <Check size={19} strokeWidth={2.6} />}
-            {!busy && (fee.required ? (fee.payments ? `Weiter zur Zahlung (${euro(fee)})` : initial ? 'Angaben speichern' : 'Freischaltung beantragen') : 'Business-Konto erstellen')}
+            {busy ? <Spinner size={18} /> : fee.required && fee.payments && !direct ? <CreditCard size={19} /> : <Check size={19} strokeWidth={2.6} />}
+            {!busy && (fee.required ? (direct ? `Für ${euro(fee)} kaufen` : fee.payments ? `Weiter zur Zahlung (${euro(fee)})` : initial ? 'Angaben speichern' : 'Freischaltung beantragen') : 'Business-Konto erstellen')}
           </button>
         )}
         <button className="btn ghost block" onClick={() => (step === 0 ? onCancel() : setStep(step - 1))}>
@@ -519,6 +522,7 @@ export function ActivationPage({
 }) {
   const [busy, setBusy] = useState<null | 'pay' | 'check' | 'cancel'>(null);
   const [waiting, setWaiting] = useState(paying);
+  const direct = fee.checkout === 'direct';
 
   // back from the payment page: look for the payment now and every few seconds for a while
   useEffect(() => {
@@ -568,12 +572,14 @@ export function ActivationPage({
   return (
     <div className="biz-landing">
       <div className="biz-hero2 small">
-        <span className="orb">{waiting ? <Clock size={34} /> : <CreditCard size={34} />}</span>
+        <span className="orb">{waiting ? <Clock size={34} /> : direct ? <Briefcase size={34} /> : <CreditCard size={34} />}</span>
         <h1>{waiting ? 'Warte auf die Zahlung …' : 'Fast geschafft!'}</h1>
         <p>
           {waiting
             ? 'Schließe die Zahlung im Browser ab. Sobald sie da ist, wird „' + profile.name + '“ automatisch freigeschaltet.'
-            : fee.payments
+            : direct
+              ? `Kaufe Verda Business einmalig für ${euro(fee)} – danach ist „${profile.name}“ sofort freigeschaltet. Ohne Bankkarte, es wird nichts abgebucht.`
+              : fee.payments
               ? `Bezahle die einmalige Einrichtungsgebühr von ${euro(fee)} – danach ist „${profile.name}“ sofort freigeschaltet.`
               : `Wir prüfen deine Angaben. Die Rechnung über ${euro(fee)} kommt per E-Mail${b?.billingEmail ? ` an ${b.billingEmail}` : ''}. Nach dem Zahlungseingang schalten wir „${profile.name}“ frei.`}
         </p>
@@ -587,7 +593,7 @@ export function ActivationPage({
           <Check size={16} strokeWidth={3} /> Steuerangaben und Anschrift
         </li>
         <li className={waiting ? 'busy' : ''}>
-          {waiting ? <span className="dots" aria-hidden="true"><i /><i /><i /></span> : <CreditCard size={16} />} Einrichtungsgebühr {euro(fee)}
+          {waiting ? <span className="dots" aria-hidden="true"><i /><i /><i /></span> : direct ? <Briefcase size={16} /> : <CreditCard size={16} />} Einrichtungsgebühr {euro(fee)}
         </li>
       </ul>
 
@@ -612,7 +618,7 @@ export function ActivationPage({
       <div className="plus-cta biz-cta">
         {fee.payments && (
           <button className="btn large block" disabled={!!busy} onClick={() => void pay()}>
-            {busy === 'pay' ? <Spinner size={18} /> : <CreditCard size={19} />} {waiting ? 'Zahlungsseite erneut öffnen' : `${euro(fee)} bezahlen`}
+            {busy === 'pay' ? <Spinner size={18} /> : direct ? <Check size={19} strokeWidth={2.6} /> : <CreditCard size={19} />} {waiting ? 'Zahlungsseite erneut öffnen' : direct ? `Für ${euro(fee)} kaufen` : `${euro(fee)} bezahlen`}
           </button>
         )}
         {(waiting || !fee.payments) && (

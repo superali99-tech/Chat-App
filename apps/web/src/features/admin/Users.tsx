@@ -66,9 +66,9 @@ type DetailsResponse = Omit<UserRow, 'reports'> & {
 
 const LIMIT = 50;
 
-const PLUS_SOURCE: Record<string, string> = { trial: 'Testzeitraum', stripe: 'bezahltes Abo', admin: 'vom Team geschenkt', advent: 'Geschenk' };
+const PLUS_SOURCE: Record<string, string> = { trial: 'Testzeitraum', order: 'gekauft', stripe: 'bezahltes Abo', admin: 'vom Team geschenkt', advent: 'Geschenk' };
 const BUSINESS_STATUS: Record<string, string> = { pending_payment: 'wartet auf die Einrichtungsgebühr', active: 'aktiv', suspended: 'gesperrt' };
-const BUSINESS_SOURCE: Record<string, string> = { stripe: 'per Karte bezahlt', admin: 'vom Team freigeschaltet', free: 'kostenlos', legacy: 'vor der Gebühr erstellt' };
+const BUSINESS_SOURCE: Record<string, string> = { order: 'in der App gekauft', stripe: 'per Karte bezahlt', admin: 'vom Team freigeschaltet', free: 'kostenlos', legacy: 'vor der Gebühr erstellt' };
 
 export default function Users() {
   const nav = useNavigate();

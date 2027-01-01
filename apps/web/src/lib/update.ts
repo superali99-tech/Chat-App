@@ -72,6 +72,10 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.8.3': [
+    'Verda Plus kaufen ohne Bankkarte: Monat oder Jahr auswählen, kaufen – und alles ist sofort freigeschaltet.',
+    'Business-Konto: Auch hier brauchst du keine Karte mehr. Nach dem Kauf ist dein Unternehmen sofort aktiv.',
+  ],
   '1.8.2': [
     'Kontakte: Erlaubst du den Zugriff, erkennt Verda das jetzt richtig und zeigt dir, wer schon dabei ist.',
     'Besser auf Tablets: Die Leiste am unteren Rand verdeckt keine Knöpfe mehr.',

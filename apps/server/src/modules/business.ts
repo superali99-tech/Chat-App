@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { one, q, tx } from '../db.js';
 import { badRequest, conflict, forbidden, notFound, parse, unavailable } from '../lib/http.js';
 import { rateLimited } from '../lib/redis.js';
+import { shop } from '../lib/plus.js';
 import { requireAuth } from '../lib/auth.js';
 import { toUser } from '../realtime/io.js';
 import { postSystemMessage } from './messages.js';
@@ -143,14 +144,13 @@ const billingSchema = z
   });
 
 const feeRequired = () => config.business.feeEnabled && config.business.feeCents > 0;
-const feePayments = () => !!config.stripe.secretKey;
 
 export function feeOffer() {
-  return { required: feeRequired(), cents: config.business.feeCents, label: config.business.feeLabel, payments: feePayments() };
+  return { required: feeRequired(), cents: config.business.feeCents, label: config.business.feeLabel, ...shop() };
 }
 
 /** Activates a business account (fee paid, or confirmed by an admin): all business features and the profile go live. */
-export async function activateBusiness(userId: string, source: 'stripe' | 'admin', paymentId?: string | null) {
+export async function activateBusiness(userId: string, source: 'order' | 'stripe' | 'admin', paymentId?: string | null) {
   const b = await one(
     `UPDATE business_profiles SET status='active', activated_at=coalesce(activated_at, now()), activation_source=$2, stripe_payment_id=coalesce($3, stripe_payment_id), updated_at=now()
       WHERE user_id=$1 AND status<>'active' RETURNING name`,
@@ -192,7 +192,7 @@ export async function applyBusinessCheckout(session: any) {
 }
 
 async function checkPendingPayment(b: any) {
-  if (b?.status !== 'pending_payment' || !b.stripe_session_id || !feePayments()) return false;
+  if (b?.status !== 'pending_payment' || !b.stripe_session_id || !config.stripe.secretKey) return false;
   const session = await stripeApi(`checkout/sessions/${b.stripe_session_id}`, undefined, 'GET').catch(() => null);
   return session ? applyBusinessCheckout(session) : false;
 }
@@ -311,15 +311,19 @@ export default async function businessRoutes(app: FastifyInstance) {
     return { profile: own ? profileOut(own) : null, staffOf, fee: feeOffer(), legalForms: LEGAL_FORMS };
   });
 
-  app.post('/business/activation/checkout', { config: { summary: 'Stripe Checkout page for the one-time business setup fee' } }, async (req) => {
+  app.post('/business/activation/checkout', { config: { summary: 'Buy the business account: active at once, or the Stripe Checkout page to pay the one-time fee by card' } }, async (req) => {
     const me = req.auth!.sub;
     const b = await one(`SELECT status, billing, stripe_session_id FROM business_profiles WHERE user_id=$1`, [me]);
     if (!b) throw badRequest('no_business', 'Richte zuerst dein Business-Konto ein.');
     if (b.status === 'active') throw conflict('already_active', 'Dein Business-Konto ist bereits freigeschaltet.');
     if (b.status === 'suspended') throw forbidden('business_suspended', 'Dieses Business-Konto ist gesperrt. Wende dich an den Support.');
-    if (!feePayments()) throw unavailable('payments_not_configured', 'Bezahlen per Karte ist auf diesem Server noch nicht eingerichtet.');
+    if (!shop().payments) throw unavailable('payments_not_configured', 'Bezahlen per Karte ist auf diesem Server noch nicht eingerichtet.');
     if (await rateLimited(`business-checkout:${me}`, 10, 3600)) throw badRequest('rate_limited', 'Bitte versuche es später erneut.');
     if (await checkPendingPayment({ ...b, status: 'pending_payment' })) return { activated: true };
+    if (!config.payments.card) {
+      await activateBusiness(me, 'order');
+      return { activated: true };
+    }
     const done = `${config.apiUrl}/plus/checkout/done`;
     const session = await stripeApi('checkout/sessions', {
       mode: 'payment',

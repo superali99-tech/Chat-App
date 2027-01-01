@@ -23,7 +23,7 @@ export interface BusinessProfile {
   status: 'pending_payment' | 'active' | 'suspended';
   billing: Billing | null;
   activatedAt: string | null;
-  activationSource: 'stripe' | 'admin' | 'free' | 'legacy' | null;
+  activationSource: 'order' | 'stripe' | 'admin' | 'free' | 'legacy' | null;
 }
 
 /** company details for invoices: legal name and form, address, tax number or VAT ID */
@@ -47,8 +47,10 @@ export interface BusinessFee {
   required: boolean;
   cents: number;
   label: string;
-  /** paying by card in the app (Stripe) is set up on this server */
+  /** it can be bought in the app now */
   payments: boolean;
+  /** how: at once without a card, or by card on Stripe's page (servers from 1.8.3 on) */
+  checkout?: 'direct' | 'card';
   /** (app only) the server predates the setup with tax details and the fee: it needs its update first */
   outdated?: boolean;
 }

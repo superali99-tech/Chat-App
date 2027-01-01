@@ -116,7 +116,8 @@ export default function BusinessApp() {
     setSetup(null);
     setPaying(nowPaying);
     if (p.status === 'active') {
-      toast('Unternehmensprofil erstellt', 'success');
+      if (fee.required) setWelcome(true);
+      else toast('Unternehmensprofil erstellt', 'success');
       nav('/business/profile');
     }
   };

@@ -158,6 +158,14 @@ export const config = {
     giphyApiKey: env.GIPHY_API_KEY ?? '',
   },
 
+  payments: {
+    /**
+     * Paying by card (Stripe). Off: what people buy in the app (Verda Plus, the business account) is theirs at once and
+     * nothing is charged, also when a Stripe key is set. On: it needs STRIPE_SECRET_KEY.
+     */
+    card: bool(env.CARD_PAYMENTS, false),
+  },
+
   stripe: {
     secretKey: env.STRIPE_SECRET_KEY ?? '',
     webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? '',
@@ -170,7 +178,7 @@ export const config = {
     enabled: bool(env.PLUS_ENABLED, true),
     /** free trial for accounts that never had one; 0 turns the trial off */
     trialDays: num(env.PLUS_TRIAL_DAYS, 30),
-    /** the monthly price in cents (EUR); paying needs only STRIPE_SECRET_KEY */
+    /** the monthly price in cents (EUR) */
     priceCents: plusPriceCents,
     /** the price as shown in the app; by default made from the amount */
     priceLabel: env.PLUS_PRICE_LABEL || euro(plusPriceCents),
@@ -192,7 +200,7 @@ export const config = {
     },
   },
 
-  /** Verda Business accounts: a one-time setup fee, paid with Stripe Checkout (or confirmed by an admin) */
+  /** Verda Business accounts: a one-time setup fee (how it is paid: `payments.card`; an admin can also confirm it) */
   business: {
     /** false makes business accounts free again (they are active at once) */
     feeEnabled: bool(env.BUSINESS_FEE_ENABLED, true),

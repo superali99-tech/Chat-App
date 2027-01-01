@@ -37,7 +37,7 @@ const INTEGRATIONS: [string, string][] = [
   ['apns', 'Push iOS (APNs)'],
   ['ai', 'KI-Assistent'],
   ['gifs', 'GIF-Suche'],
-  ['payments', 'Zahlungen (Stripe)'],
+  ['payments', 'Kartenzahlung (Stripe)'],
 ];
 
 export default function Dashboard() {

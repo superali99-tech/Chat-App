@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import type { usePlus } from '../../lib/plus';
+import { boughtDirectly, type usePlus } from '../../lib/plus';
 
 export type Offer = NonNullable<ReturnType<typeof usePlus>['offer']>;
 
@@ -12,6 +12,7 @@ export const lastDay = (until: string) => new Date(Date.parse(until) - 1).toLoca
 /** The price of Plus. With a yearly plan: the two to choose from; during an offer also the regular price crossed out. */
 export function PlusPrice({ offer, plan, onPlan, plain }: { offer: Offer; plan: 'month' | 'year'; onPlan: (p: 'month' | 'year') => void; plain?: boolean }) {
   const promo = promoOf(offer);
+  const direct = boughtDirectly(offer);
   const y = offer.year;
   if (!y)
     return (
@@ -24,9 +25,9 @@ export function PlusPrice({ offer, plan, onPlan, plain }: { offer: Offer; plan: 
         <div className="amount">
           <b>{offer.price}</b>
           {promo && <s aria-label={`statt ${offer.regularPrice}`}>{offer.regularPrice}</s>}
-          <span>pro Monat</span>
+          <span>{direct ? 'für einen Monat' : 'pro Monat'}</span>
         </div>
-        <div className="note">{promo ? 'Wer jetzt abonniert, behält den Angebotspreis.' : 'Jederzeit kündbar.'}</div>
+        <div className="note">{direct ? 'Ohne Bankkarte. Endet von selbst.' : promo ? 'Wer jetzt abonniert, behält den Angebotspreis.' : 'Jederzeit kündbar.'}</div>
       </div>
     );
   return (
@@ -43,7 +44,7 @@ export function PlusPrice({ offer, plan, onPlan, plain }: { offer: Offer; plan: 
         <span className="mark">{plan === 'month' && <Check size={14} strokeWidth={3.4} />}</span>
         <span className="nm">Ein Monat</span>
         <span className="pr">{offer.price}</span>
-        <span className="per">{promo ? <s>{offer.regularPrice}</s> : 'jeden Monat kündbar'}</span>
+        <span className="per">{promo ? <s>{offer.regularPrice}</s> : direct ? 'endet von selbst' : 'jeden Monat kündbar'}</span>
       </button>
     </div>
   );
