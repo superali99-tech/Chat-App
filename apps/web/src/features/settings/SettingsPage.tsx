@@ -8,7 +8,7 @@ import ProfileSection from './sections/Profile';
 import AccountSection from './sections/Account';
 import PrivacySection from './sections/Privacy';
 import SecuritySection from './sections/Security';
-import { AccessibilitySection, AiSection, ChatsSection, NotificationsSection, StorageSection } from './sections/General';
+import { AccessibilitySection, AiSection, ChatsSection, DesignSection, LanguageSection, NotificationsSection, StorageSection } from './sections/General';
 import { BroadcastsSection, ContactsSection, StarredSection } from './sections/Lists';
 import { FamilySection, HelpSection, InboxSection } from './sections/Help';
 import { MyOrders as OrdersSection } from '../business/shop';
@@ -24,6 +24,8 @@ const PAGES: Record<string, ComponentType> = {
   security: SecuritySection,
   ai: AiSection,
   chats: ChatsSection,
+  design: DesignSection,
+  language: LanguageSection,
   notifications: NotificationsSection,
   storage: StorageSection,
   backups: BackupsSection,

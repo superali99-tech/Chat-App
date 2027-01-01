@@ -256,13 +256,13 @@ describe('push in the Android app', () => {
 
   it('names the caller as the owner of the phone saved them, says who calls in a group, and respects call notifications turned off', async () => {
     const [{ phone }] = await q(`SELECT phone FROM users WHERE id=$1`, [caller.userId]);
-    await q(`INSERT INTO contacts (owner_id, phone, name, contact_user_id) VALUES ($1,$2,'Alex vom Weihnachtsmarkt',$3)`, [callee.userId, phone, caller.userId]);
+    await q(`INSERT INTO contacts (owner_id, phone, name, contact_user_id) VALUES ($1,$2,'Alex vom Chor',$3)`, [callee.userId, phone, caller.userId]);
 
-    // one to one: "Anruf von Alex vom Weihnachtsmarkt"; the open app gets the same decline token for its call screen
+    // one to one: "Anruf von Alex vom Chor"; the open app gets the same decline token for its call screen
     const incoming = waitFor(callee.socket!, 'call:incoming', (d) => d.call.media === 'audio' && !d.call.isGroup);
     const r = await api(caller.token, 'POST', '/calls', { userIds: [callee.userId] });
     const ring = (await pushesTo(calleePhone, 'call', 4)).find((m) => m.data.callId === r.call.id)!;
-    expect(ring.data).toMatchObject({ title: 'Alex vom Weihnachtsmarkt', body: 'Eingehender Sprachanruf' });
+    expect(ring.data).toMatchObject({ title: 'Alex vom Chor', body: 'Eingehender Sprachanruf' });
     expect(ring.data.group).toBeUndefined();
     expect((await incoming).declineToken).toBe(ring.data.declineToken);
     expect((await emit(callee.socket!, 'call:decline', { callId: r.call.id })).ok).toBe(true);
@@ -271,7 +271,7 @@ describe('push in the Android app', () => {
     const clara = await signup('Clara Dritte');
     const g = await api(caller.token, 'POST', '/calls', { userIds: [callee.userId, clara.userId] });
     const gring = (await pushesTo(calleePhone, 'call', 5)).find((m) => m.data.callId === g.call.id)!;
-    expect(gring.data).toMatchObject({ title: 'Gruppenanruf', body: 'Alex vom Weihnachtsmarkt ruft an', group: '1' });
+    expect(gring.data).toMatchObject({ title: 'Gruppenanruf', body: 'Alex vom Chor ruft an', group: '1' });
     expect((await emit(caller.socket!, 'call:join', { callId: g.call.id })).ok).toBe(true);
     await emit(caller.socket!, 'call:leave', {});
 

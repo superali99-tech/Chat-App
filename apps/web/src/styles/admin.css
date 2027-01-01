@@ -23,7 +23,7 @@ table.table .num { text-align: right; }
 .segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 12px; background: var(--bg-input); align-self: flex-start; }
 .segmented button { border: 0; background: transparent; padding: 7px 14px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--text-2); }
 .segmented button:hover { color: var(--text); }
-.segmented button.active { background: var(--bg-elev); color: var(--text); box-shadow: var(--shadow); }
+.segmented button.active, .segmented button.on { background: var(--tab-on); color: var(--tab-on-fg); font-weight: 650; }
 
 /* radio rows: inside settings groups (.setting) and stand-alone */
 .radio-row { cursor: pointer; align-items: flex-start; line-height: 1.4; }

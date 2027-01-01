@@ -59,7 +59,7 @@ services:
       - key: PLUS_PROMO_CENTS
         value: "699"
       - key: PLUS_PROMO_LABEL
-        value: Weihnachtsangebot
+        value: Angebot
       - key: PLUS_PROMO_UNTIL
         value: "2027-01-01T00:00:00+01:00"
       # Verda Business: the one-time setup fee in cents (shown as "30 €"); BUSINESS_FEE_ENABLED=false turns it off
@@ -69,7 +69,7 @@ services:
       # server, so that "Manual Sync" on the Blueprint finds a change and deploys it (a sync without changes deploys
       # nothing). "Manual Deploy" → "Deploy latest commit" on the service works without it.
       - key: VERDA_RELEASE
-        value: "1.6.0"
+        value: "1.7.0"
 
   - type: keyvalue
     name: verda-keyvalue

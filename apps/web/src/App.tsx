@@ -10,12 +10,14 @@ import { AppLock, useAppLock } from './features/settings/AppLock';
 import { unlockAudio } from './lib/sound';
 import { isNativeApp } from './lib/config';
 import { applyAccent, restoreAccent, useAccent } from './lib/plus';
-import { useLogo } from './lib/season';
 import { wireSpaceNotices } from './features/spaces/model';
 
 const GuestCall = lazy(() => import('./features/calls/GuestCall'));
 const ResetPin = lazy(() => import('./features/auth/ResetPin'));
 const SpacesApp = lazy(() => import('./features/spaces/SpacesApp'));
+
+/** Phones, in the app and the browser: the layout with the tab bar (760px in global.css). */
+const smallScreen = () => isNativeApp() || window.matchMedia('(max-width: 760px)').matches;
 
 let booted = false;
 // the app colour of Verda Plus, before the account has loaded
@@ -100,9 +102,10 @@ export default function App() {
 
   useEffect(() => {
     if (phase !== 'ready' || loc.pathname !== '/login') return;
-    const next = new URLSearchParams(loc.search).get('next') ?? '/server';
+    const home = smallScreen() ? '/chats' : '/server';
+    const next = new URLSearchParams(loc.search).get('next') ?? home;
     const local = next.startsWith('/') && !next.startsWith('//') && !next.includes('\\');
-    nav(local && next !== '/login' ? next : '/server', { replace: true });
+    nav(local && next !== '/login' ? next : home, { replace: true });
   }, [phase, loc.pathname, loc.search, nav]);
 
   // public pages that work without an account
@@ -125,7 +128,10 @@ export default function App() {
   }
 
   let content;
-  const workspace = (loc.pathname === '/' && !new URLSearchParams(loc.search).has('share')) || /^\/server(?:\/|$)/.test(loc.pathname);
+  // "/" is the community workspace on the web (as a demo before signing in); phones start with the chats and the tab bar,
+  // and the app with the sign-in
+  const appStart = phase === 'ready' ? smallScreen() : isNativeApp();
+  const workspace = (loc.pathname === '/' && !appStart && !new URLSearchParams(loc.search).has('share')) || /^\/server(?:\/|$)/.test(loc.pathname);
   if (phase === 'boot') content = <Splash />;
   else if (addingAccount) content = <AuthFlow onCancel={() => setAddingAccount(false)} />;
   else if (phase === 'other-tab') content = <OtherTab />;
@@ -156,10 +162,9 @@ export default function App() {
 
 /** Continues the system's launch screen (logo in the middle); the spinner shows only when a start takes long. */
 function Splash() {
-  const logo = useLogo();
   return (
     <div className="splash">
-      <img src={logo} alt="Verda" />
+      <img src="/logo.svg" alt="Verda" />
       <Spinner />
     </div>
   );
@@ -167,11 +172,10 @@ function Splash() {
 
 function OtherTab() {
   const userId = useApp((s) => s.userId);
-  const logo = useLogo();
   return (
     <div className="auth">
       <div className="auth-card" style={{ textAlign: 'center' }}>
-        <img className="logo" src={logo} alt="" />
+        <img className="logo" src="/logo.svg" alt="" />
         <h1>Verda ist in einem anderen Fenster geöffnet</h1>
         <p className="lead">Aus Sicherheitsgründen (Verschlüsselungsschlüssel dieses Geräts) kann Verda nur in einem Tab gleichzeitig aktiv sein.</p>
         <button className="btn" onClick={() => userId && startSession(userId, { steal: true })}>

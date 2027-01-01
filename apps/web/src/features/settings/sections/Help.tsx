@@ -10,7 +10,6 @@ import { EmptyState, Modal, SettingRow, SkeletonList, Spinner, Toggle, confirmDi
 import { CHANNEL_PRIVACY } from '../../status/StatusTab';
 import { AI_NOTICE } from '../../../lib/ai';
 import { Note } from './common';
-import { useLogo } from '../../../lib/season';
 
 /* ───────────── Familie / Jugendschutz ───────────── */
 
@@ -314,7 +313,6 @@ Du kannst unter „Konto → Kontodaten anfordern“ alle gespeicherten Daten he
 
 export function HelpSection() {
   const me = useApp((s) => s.me);
-  const logo = useLogo();
   const config = useApp((s) => s.config);
   const [tickets, setTickets] = useState<Ticket[] | null>(() => cachedGet('/support/tickets') ?? null);
   const [create, setCreate] = useState<Ticket['kind'] | null>(null);
@@ -390,7 +388,7 @@ export function HelpSection() {
       {text === 'about' && (
         <Modal title="App-Info" onClose={() => setText(null)}>
           <div className="col" style={{ alignItems: 'center', textAlign: 'center' }}>
-            <img src={logo} alt="" style={{ width: 72 }} />
+            <img src="/logo.svg" alt="" style={{ width: 72 }} />
             <h3 style={{ margin: 0 }}>Verda</h3>
             <div className="small muted">
               App {APP_VERSION} · Server {config?.version ?? '–'} · Plattform {platform()}
@@ -419,7 +417,7 @@ export function HelpSection() {
 const FAQ: [string, string][] = [
   ['Wer kann meine Nachrichten lesen?', 'Nur du und die Empfänger. Nachrichten werden auf deinem Gerät verschlüsselt und erst auf dem Gerät des Empfängers entschlüsselt. Der Server und seine Administratoren sehen nur verschlüsselte Daten.'],
   ['Was bedeuten die Häkchen?', 'Uhr: wird gesendet. Ein Häkchen: beim Server angekommen. Zwei graue Häkchen: auf dem Gerät des Empfängers zugestellt. Zwei grüne Häkchen: gelesen (bei Sprachnachrichten: angehört). In Gruppen erscheinen die Häkchen, wenn alle Mitglieder zugestellt bzw. gelesen haben.'],
-  ['Wie nutze ich Verda auf dem Computer?', 'Öffne Verda im Browser oder in der Desktop-App, wähle „Mit QR-Code verknüpfen“ und scanne den Code unter Einstellungen → Verknüpfte Geräte. Dein Telefon muss danach nicht online bleiben.'],
+  ['Wie nutze ich Verda auf dem Computer?', 'Öffne Verda im Browser oder in der Desktop-App, wähle „Mit QR-Code verknüpfen“ und scanne den Code unter Du → Verknüpfte Geräte. Dein Telefon muss danach nicht online bleiben.'],
   ['Ich habe mein Telefon verloren. Was tun?', 'Registriere deine Nummer auf einem neuen Gerät – damit werden alte Geräte abgemeldet. Mit Zwei-Schritt-Verifizierung brauchst du zusätzlich deine PIN. Dein Verlauf lässt sich aus einem verschlüsselten Backup wiederherstellen.'],
   ['Warum kommen Anrufe nicht zustande?', 'Für Anrufe über verschiedene Netzwerke (z. B. Mobilfunk ↔ Firmen-WLAN) braucht der Server einen TURN-Relay. Wenn der Betreiber keinen eingerichtet hat, funktionieren Anrufe nur in einfachen Netzwerken.'],
   ['Wie erstelle ich eine Community?', 'Tab „Communitys“ → „Neue Community“. Füge bestehende Gruppen hinzu oder erstelle neue. Ankündigungen erreichen alle Mitglieder.'],

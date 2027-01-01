@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Camera, ChevronRight, Megaphone, Plus, Users } from 'lucide-react';
+import { Camera, ChevronRight, Leaf, Megaphone, Plus, Users } from 'lucide-react';
 import { api, errorText, upload, cachedGet, ApiError } from '../../lib/api';
 import { on } from '../../lib/bus';
 import { listTime } from '../../lib/format';
@@ -173,8 +173,18 @@ export default function CommunitiesTab() {
         )}
       </div>
       <div className="pane-body scroll">
+        <button className="list-item" onClick={() => nav('/server')}>
+          <div className="avatar center" style={{ width: 46, height: 46, borderRadius: 14, background: 'var(--brand-soft)', color: 'var(--brand)' }}>
+            <Leaf size={22} />
+          </div>
+          <div className="body">
+            <div className="name">Server</div>
+            <div className="preview">Text- und Sprachkanäle</div>
+          </div>
+          <ChevronRight size={18} color="var(--text-3)" />
+        </button>
         <button className="list-item" onClick={() => setCreate(true)}>
-          <div className="avatar center" style={{ width: 46, height: 46, borderRadius: 12, background: 'var(--grad)', color: '#fff' }}>
+          <div className="avatar center" style={{ width: 46, height: 46, borderRadius: 14, background: 'var(--grad)', color: '#fff' }}>
             <Users size={22} />
           </div>
           <div className="body">

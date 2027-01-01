@@ -24,6 +24,6 @@ export async function requestLockedAccess(): Promise<boolean> {
     if (pin) toast('Falsche PIN', 'error');
     return false;
   }
-  toast('Richte zuerst eine App-Sperre ein (Einstellungen → Datenschutz → App-Sperre).', 'error');
+  toast('Richte zuerst eine App-Sperre ein (Du → Datenschutz → App-Sperre).', 'error');
   return false;
 }

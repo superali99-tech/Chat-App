@@ -228,7 +228,7 @@ a.btn { text-decoration: none; }
 .reaction-slots button { aspect-ratio: 1; border: 0; border-radius: 16px; background: var(--bg-input); font-size: 26px; line-height: 1; }
 .reaction-slots button.on { box-shadow: inset 0 0 0 2px var(--brand); background: var(--brand-soft); }
 
-/* the price, and a limited offer (Christmas) with the regular price crossed out */
+/* the price, and a limited offer with the regular price crossed out */
 .plus-price { margin: 14px 14px 0; padding: 16px 18px; border-radius: 22px; background: var(--bg-elev); border: 1px solid var(--border); box-shadow: var(--shadow); text-align: center; }
 .plus-price .tag { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 750; color: #fff; background: linear-gradient(135deg, #e11d48, #b91c1c); box-shadow: 0 8px 18px -10px rgba(225, 29, 72, 0.9); }
 .plus-price .amount { display: flex; align-items: baseline; justify-content: center; gap: 10px; flex-wrap: wrap; }

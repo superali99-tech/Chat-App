@@ -50,7 +50,6 @@ import { startCall } from '../calls/CallLayer';
 import type { ChatDetails, ChatSummary, DeviceKeyInfo, LocalMessage, PublicProfile } from '../../lib/types';
 import { BusinessInfo, CatalogModal } from '../business/shop';
 import { PlusCrown } from '../plus/Plus';
-import { useUnlock, WINTER_WALLPAPER } from '../../lib/advent';
 
 /* ───────────── shared dialogs ───────────── */
 
@@ -86,9 +85,6 @@ export const WALLPAPERS = [
 
 export function WallpaperPicker({ value, onChange, chatId }: { value: string | null | undefined; onChange: (v: string | null) => void; chatId?: string }) {
   const file = useRef<HTMLInputElement>(null);
-  // Winternacht, a gift from the Advent calendar
-  const winter = useUnlock('wallpaper:winter');
-  const list = winter ? [...WALLPAPERS, WINTER_WALLPAPER] : WALLPAPERS;
   const pickImage = async (f: File) => {
     const bmp = await createImageBitmap(f);
     const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
@@ -107,13 +103,12 @@ export function WallpaperPicker({ value, onChange, chatId }: { value: string | n
   return (
     <div>
       <div className="wp-grid">
-        {list.map((w) => (
+        {WALLPAPERS.map((w) => (
           <button
             key={w || 'none'}
             className={`wp${(value ?? '') === w ? ' on' : ''}`}
             style={{ background: w || 'var(--bg-chat)' }}
             onClick={() => onChange(w || null)}
-            title={w === WINTER_WALLPAPER ? 'Winternacht – aus dem Adventskalender' : undefined}
           >
             {!w && <span className="tiny">Standard</span>}
           </button>
@@ -766,7 +761,7 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
               <Toggle
                 on={chat.me.locked}
                 onChange={async (v) => {
-                  if (v && !(await getLockConfig()).enabled) return toast('Richte zuerst die App-Sperre ein (Einstellungen → Datenschutz).', 'error');
+                  if (v && !(await getLockConfig()).enabled) return toast('Richte zuerst die App-Sperre ein (Du → Datenschutz).', 'error');
                   await setChatState(chat.id, { locked: v });
                 }}
               />

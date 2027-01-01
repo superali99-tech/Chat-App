@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
-  Archive, ArchiveRestore, BellOff, Check, CheckCheck, Clock, EllipsisVertical, Lock, MessageSquarePlus, Pin, PinOff, Search, Star, Trash2, X, Users, Mail, MailOpen, ArrowLeft, AlertCircle, ListPlus, Megaphone, AtSign,
+  Archive, ArchiveRestore, BellOff, Check, CheckCheck, Clock, EllipsisVertical, Lock, MessageSquarePlus, Pin, PinOff, Search, Star, Trash2, X, Users, UsersRound, Mail, MailOpen, ArrowLeft, AlertCircle, ListPlus, Megaphone, MonitorSmartphone, Leaf, Settings, Sparkles,
 } from 'lucide-react';
 import { useApp, useChats, useLive, toast } from '../../lib/store';
 import { Avatar, EmptyState, Menu, useLongPress, useMenu, promptDialog, choiceDialog } from '../../components/ui';
@@ -15,7 +15,8 @@ import { api } from '../../lib/api';
 import { verifySecret } from '../../lib/applock';
 import { lockedAccessGranted, requestLockedAccess } from './lockedChats';
 import { UpdateCard } from '../../components/UpdateCard';
-import { AdventButton, XmasCard } from '../../components/Xmas';
+import { NewYearCard } from '../../components/NewYear';
+import { useFeature } from '../../lib/features';
 
 export function Ticks({ status, size = 16 }: { status?: string; size?: number }) {
   if (!status) return null;
@@ -39,6 +40,8 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
   const previews = useChats((s) => s.previews);
   const loaded = useChats((s) => s.loaded);
   const me = useApp((s) => s.me);
+  const ai = useFeature('ai');
+  const communities = useFeature('communities');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<string>('all');
   const [archived, setArchived] = useState(initialArchived);
@@ -137,19 +140,18 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
           </>
         ) : (
           <>
-            <h1>{t('Chats')}</h1>
-            <AdventButton />
-            <button className="icon-btn" onClick={() => setNewChat(true)} title={t('Neuer Chat')} aria-label={t('Neuer Chat')}>
+            <h1 className="app-name">Verda</h1>
+            <button className="icon-btn wide-only" onClick={() => setNewChat(true)} title={t('Neuer Chat')} aria-label={t('Neuer Chat')}>
               <MessageSquarePlus size={21} />
             </button>
             <button className="icon-btn" onClick={(e) => headerMenu.openAt(e.currentTarget, undefined)} aria-label="Menü">
-              <EllipsisVertical size={20} />
+              <EllipsisVertical size={23} />
             </button>
           </>
         )}
       </div>
       <div className="search">
-        <Search size={17} />
+        <Search size={21} />
         <input placeholder={t('Suchen …')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('Suchen')} />
         {query && (
           <button className="icon-btn" style={{ width: 28, height: 28 }} onClick={() => setQuery('')} aria-label="Suche leeren">
@@ -187,7 +189,7 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
       )}
       <div className="pane-body scroll">
         {!archived && !lockedView && !query && <UpdateCard place="home" />}
-        {!archived && !lockedView && !query && <XmasCard />}
+        {!archived && !lockedView && !query && <NewYearCard />}
         {!archived && !lockedView && !query && locked.length > 0 && !hideLockedEntry && (
           <button
             className="list-item"
@@ -195,7 +197,7 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
               if (lockedAccessGranted() || (await requestLockedAccess())) setLockedView(true);
             }}
           >
-            <div className="avatar" style={{ width: 46, height: 46, background: 'var(--bg-input)', color: 'var(--text-2)' }}>
+            <div className="avatar" style={{ width: 50, height: 50, background: 'var(--bg-input)', color: 'var(--text-2)' }}>
               <Lock size={20} />
             </div>
             <div className="body">
@@ -206,7 +208,7 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
         )}
         {!archived && !lockedView && !query && archivedCount > 0 && (
           <button className="list-item" onClick={() => setArchived(true)}>
-            <div className="avatar" style={{ width: 46, height: 46, background: 'var(--bg-input)', color: 'var(--brand)' }}>
+            <div className="avatar" style={{ width: 50, height: 50, background: 'var(--bg-input)', color: 'var(--brand)' }}>
               <Archive size={20} />
             </div>
             <div className="body">
@@ -248,9 +250,16 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
         )}
       </div>
       {!archived && !lockedView && (
-        <button className="fab" onClick={() => setNewChat(true)} aria-label={t('Neuer Chat')} title={t('Neuer Chat')}>
-          <MessageSquarePlus size={24} />
-        </button>
+        <div className="fabs">
+          {ai && (
+            <button className="fab-ai" onClick={() => nav('/ai')}>
+              <Sparkles size={19} /> {t('KI fragen')}
+            </button>
+          )}
+          <button className="fab" onClick={() => setNewChat(true)} aria-label={t('Neuer Chat')} title={t('Neuer Chat')}>
+            <MessageSquarePlus size={25} />
+          </button>
+        </div>
       )}
       {menu.menu && (
         <Menu
@@ -267,11 +276,16 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
           onClose={headerMenu.close}
           items={[
             { label: t('Neue Gruppe'), icon: <Users size={18} />, onClick: () => setNewGroup(true) },
-            { label: t('Neue Community'), icon: <Users size={18} />, onClick: () => nav('/communities?new=1') },
+            { label: t('Neue Community'), icon: <UsersRound size={18} />, onClick: () => nav('/communities?new=1'), hidden: !communities },
             { label: 'Neue Broadcast-Liste', icon: <Megaphone size={18} />, onClick: () => nav('/settings/broadcasts') },
+            'sep',
+            { label: 'Server', icon: <Leaf size={18} />, onClick: () => nav('/server') },
+            { label: t('KI-Assistent'), icon: <Sparkles size={18} />, onClick: () => nav('/ai'), hidden: !ai },
+            { label: t('Verknüpfte Geräte'), icon: <MonitorSmartphone size={18} />, onClick: () => nav('/settings/devices') },
+            'sep',
             { label: t('Markierte Nachrichten'), icon: <Star size={18} />, onClick: () => nav('/settings/starred') },
-            { label: 'Alle als gelesen markieren', icon: <MailOpen size={18} />, onClick: () => markAllRead() },
-            { label: t('Verknüpfte Geräte'), icon: <AtSign size={18} />, onClick: () => nav('/settings/devices') },
+            { label: 'Alles als gelesen', icon: <MailOpen size={18} />, onClick: () => markAllRead() },
+            { label: t('Einstellungen'), icon: <Settings size={18} />, onClick: () => nav('/settings') },
           ]}
         />
       )}
@@ -316,7 +330,7 @@ async function toggleLock(c: ChatSummary) {
     const { getLockConfig } = await import('../../lib/applock');
     const cfg = await getLockConfig();
     if (!cfg.pin && !cfg.biometricId) {
-      toast('Richte zuerst eine App-Sperre (PIN oder Biometrie) unter Einstellungen → Datenschutz ein.', 'error');
+      toast('Richte zuerst eine App-Sperre (PIN oder Biometrie) unter Du → Datenschutz ein.', 'error');
       return;
     }
   } else if (!lockedAccessGranted() && !(await requestLockedAccess())) return;
@@ -364,7 +378,7 @@ function ChatRow({ chat, preview, active, onClick, onMenu }: { chat: ChatSummary
 
   return (
     <button className={`list-item${active ? ' active' : ''}`} onClick={onClick} {...lp} aria-label={`${title}${unread ? `, ${chat.unread} ungelesen` : ''}`}>
-      <Avatar name={title} url={avatarUrl} id={chat.type === 'group' ? chat.id : chat.peer?.id ?? chat.id} size={52} online={chat.type === 'direct' && !!presence?.online} />
+      <Avatar name={title} url={avatarUrl} id={chat.type === 'group' ? chat.id : chat.peer?.id ?? chat.id} size={50} online={chat.type === 'direct' && !!presence?.online} />
       <div className="body">
         <div className="line1">
           <span className="name">

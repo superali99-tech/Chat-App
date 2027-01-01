@@ -8,6 +8,8 @@ import { randomBytes } from 'node:crypto';
 
 const DAY = 86_400;
 const now = () => Math.floor(Date.now() / 1000);
+/** a limited offer that is running: 6,99 € instead of 11,99 € a month */
+const PROMO = { label: 'Angebot', until: new Date(Date.now() + 7 * DAY * 1000).toISOString() };
 
 /* ───────────── a stand-in for Stripe's API ───────────── */
 
@@ -126,6 +128,8 @@ beforeAll(async () => {
   process.env.STRIPE_API_URL = await startStripe();
   delete process.env.STRIPE_PLUS_PRICE_ID;
   delete process.env.STRIPE_WEBHOOK_SECRET;
+  process.env.PLUS_PROMO_LABEL = PROMO.label;
+  process.env.PLUS_PROMO_UNTIL = PROMO.until;
   ({ redis } = await import('../src/lib/redis.js'));
   await redis.flushdb();
   const { migrate } = await import('../src/migrate.js');
@@ -145,13 +149,19 @@ afterAll(async () => {
   stripeServer?.close();
 });
 
+describe('Apps up to 1.6', () => {
+  it('hear that the Advent calendar is closed', async () => {
+    const U = await signup('Ada Alt');
+    expect(await api(U.token, 'GET', '/advent')).toMatchObject({ season: null, today: null, openUpTo: 0, opened: [] });
+    expect((await api(U.token, 'GET', '/me')).advent).toBeUndefined();
+  });
+});
+
 describe('Verda Plus with only a Stripe key', () => {
   it('sells the monthly subscription, notices the payment, cancels, renews and ends without a webhook', async () => {
     const U = await signup('Paula Plus');
-    // the Christmas offer: 6,99 € instead of 11,99 € a month, until the end of the year
-    const promo = { label: 'Weihnachtsangebot', until: new Date('2027-01-01T00:00:00+01:00').toISOString() };
-    expect((await api(null, 'GET', '/config')).plus).toMatchObject({ enabled: true, payments: true, price: '6,99 €', regularPrice: '11,99 €', promo });
-    expect(await api(U.token, 'GET', '/plus')).toMatchObject({ active: false, payments: true, trialAvailable: true, price: '6,99 €', regularPrice: '11,99 €', promo });
+    expect((await api(null, 'GET', '/config')).plus).toMatchObject({ enabled: true, payments: true, price: '6,99 €', regularPrice: '11,99 €', promo: PROMO });
+    expect(await api(U.token, 'GET', '/plus')).toMatchObject({ active: false, payments: true, trialAvailable: true, price: '6,99 €', regularPrice: '11,99 €', promo: PROMO });
 
     // the price comes from the server's settings: no price has to be set up in Stripe
     const { url } = await api(U.token, 'POST', '/plus/checkout');

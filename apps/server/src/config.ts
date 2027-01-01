@@ -171,14 +171,14 @@ export const config = {
     /** optional: a recurring monthly price set up in Stripe (price_…), used instead of the amounts here */
     stripePriceId: env.STRIPE_PLUS_PRICE_ID ?? '',
     /**
-     * A limited offer, e.g. at Christmas: while it runs, new subscriptions cost `cents` a month instead of the
+     * A limited offer: while it runs, new subscriptions cost `cents` a month instead of the
      * regular price, and keep that price for as long as they run. PLUS_PROMO_UNTIL empty (or in the past): no offer.
      */
     promo: {
       cents: num(env.PLUS_PROMO_CENTS, 699),
-      label: env.PLUS_PROMO_LABEL || 'Weihnachtsangebot',
-      /** the end of the offer (ISO 8601); by default the end of 31 December 2026 in Germany */
-      until: env.PLUS_PROMO_UNTIL ?? '2027-01-01T00:00:00+01:00',
+      label: env.PLUS_PROMO_LABEL || 'Angebot',
+      /** the end of the offer (ISO 8601) */
+      until: env.PLUS_PROMO_UNTIL ?? '',
     },
   },
 

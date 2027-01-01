@@ -72,27 +72,28 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.7.0': [
+    'Frohes neues Jahr 2027: Verda startet mit einem Feuerwerk. Abschalten kannst du es unter Du → Design → Start-Animation.',
+    'Neue Tastenleiste: Chats, Aktuelles, Communitys, Anrufe und „Du“ – mit deinem Profilbild und einem Punkt, wenn es Neues gibt.',
+    'Alles unter „Du“: Profil, Konten und alle Einstellungen stehen jetzt in einer übersichtlichen Liste.',
+    'Aufgeräumt: Design, App-Sprache und Chats haben eigene Seiten, und die Listen sind klarer und ruhiger.',
+    'KI und Server: Den KI-Assistenten öffnest du über „KI fragen“ bei den Chats, die Server über Communitys oder das Menü oben rechts.',
+  ],
   '1.5.0': [
     'Anruf-Bildschirm: Ruft dich jemand an, erscheint „Anruf von Alex“ mit Annehmen und Ablehnen – wie bei einem normalen Anruf, auch auf dem Sperrbildschirm und mit deinem Klingelton.',
     'Benachrichtigungen bei geschlossener App: Neue Nachrichten und Anrufe kommen auch an, wenn Verda geschlossen ist (sobald dein Server Firebase eingerichtet hat).',
     'Name aus deinen Kontakten: Anrufe zeigen den Namen, unter dem du die Person gespeichert hast.',
-    'Für Admins: Firebase unter Einstellungen → Administration → „Push & Anrufe“ einrichten – zwei Dateien hochladen, mit Schritt-für-Schritt-Anleitung.',
+    'Für Admins: Firebase unter Du → Administration → „Push & Anrufe“ einrichten – zwei Dateien hochladen, mit Schritt-für-Schritt-Anleitung.',
   ],
   '1.4.1': [
-    'Start-Animation: Die Weihnachts-Animation kommt jetzt auch, wenn du Verda nach mindestens 30 Sekunden wieder öffnest – nicht nur beim allerersten Start.',
+    'Start-Animation: Sie kommt jetzt auch, wenn du Verda nach mindestens 30 Sekunden wieder öffnest – nicht nur beim allerersten Start.',
     'Kommt nicht in die Quere: Öffnest du Verda über eine Benachrichtigung, für einen Anruf oder nach dem Auswählen eines Fotos, bleibt sie weg. Antippen oder „Zurück“ überspringt sie.',
   ],
   '1.4.0': [
-    'Adventskalender: Jeden Tag ein Türchen mit einem neuen 3D-Sticker – oben bei den Chats auf das Geschenk tippen.',
-    'Geschenke hinter den Türchen: Verda Plus zum Nikolaus und an Heiligabend, die App-Farbe Weihnachtsrot, der Hintergrund Winternacht und Weihnachts-Reaktionen.',
-    'Kein Schummeln: Welches Türchen dran ist, entscheidet das deutsche Datum – verpasste Türchen kannst du bis 6. Januar nachholen.',
-    'Testzeitraum beenden: Verda Plus testen und jederzeit selbst beenden – unter Einstellungen → Abos → Verda Plus.',
+    'Testzeitraum beenden: Verda Plus testen und jederzeit selbst beenden – unter Du → Abos → Verda Plus.',
   ],
   '1.3.0': [
-    'Frohe Weihnachten: Verda trägt Weihnachtsmütze – mit Schnee, Lichterkette und festlicher Start-Animation bis 6. Januar.',
-    'Weihnachtsangebot: Verda Plus für nur 6,99 € statt 11,99 € im Monat – wer jetzt abonniert, behält den Preis.',
     'Anmelden: Verschickt dein Server keine SMS, zeigt die App den Code direkt an – auch für bestehende Konten.',
-    'Weihnachts-Design ausschalten: Einstellungen → Chats → Weihnachts-Design.',
   ],
   '1.2.2': [
     'Verda Plus abonnieren: Direkt in der App bezahlen – Plus ist sofort nach der Zahlung aktiv.',

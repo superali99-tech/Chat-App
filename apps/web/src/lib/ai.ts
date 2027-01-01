@@ -18,7 +18,7 @@ export const AI_NOTICE =
   'Der KI-Assistent wird von einem externen Anbieter (Anthropic, Claude) betrieben. Ende-zu-Ende-verschlüsselte Chats sind für die KI grundsätzlich nicht sichtbar.\n\n' +
   '• An die KI wird nur übermittelt, was du im KI-Assistenten eingibst oder ausdrücklich freigibst (z. B. ausgewählte Nachrichten zum Zusammenfassen oder Übersetzen). Vor jeder Freigabe aus einem Chat wird dir der Inhalt angezeigt.\n' +
   '• Der API-Schlüssel liegt ausschließlich auf dem Server. Deine Anfragen werden nicht zum Training verwendet.\n' +
-  '• KI-Verläufe kannst du jederzeit löschen. Die Zustimmung kannst du in Einstellungen → Datenschutz → KI-Assistent widerrufen.\n' +
+  '• KI-Verläufe kannst du jederzeit löschen. Die Zustimmung kannst du in Du → Datenschutz → KI-Assistent widerrufen.\n' +
   '• KI-Antworten können fehlerhaft sein. Prüfe wichtige Informationen.';
 
 let cached: { at: number; s: AiStatus } | null = null;

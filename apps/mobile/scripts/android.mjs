@@ -13,8 +13,7 @@
  * native/ and is copied in.
  * VERDA_API_URL builds in a default server; without it the app asks for the server address on first start.
  * --skip-web reuses the existing web build.
- * Built from 1 December to 6 January, the app wears its Christmas look: the icon with a Santa hat and a dark green launch
- * screen that flows into the web client's Christmas intro. VERDA_ICON=xmas or VERDA_ICON=normal decides by hand.
+ * The launch screen has the night sky of the web client's start animation (fireworks), so it flows into it.
  */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -34,10 +33,8 @@ const [command = 'sync', ...flags] = process.argv.slice(2);
 if (!['sync', 'apk'].includes(command)) fail(`unknown command "${command}" (sync | apk)`);
 const release = flags.includes('--release');
 const version = JSON.parse(readFileSync(join(web, 'package.json'), 'utf8')).version;
-const today = new Date();
-const xmas = process.env.VERDA_ICON ? process.env.VERDA_ICON === 'xmas' : today.getMonth() === 11 || (today.getMonth() === 0 && today.getDate() <= 6);
-/** background of the Christmas intro in index.html: the launch screen and the web view start in it */
-const XMAS_NIGHT = '#061a12';
+/** background of the start animation in index.html: the launch screen and the web view start in it */
+const NIGHT = '#070d1c';
 
 function fail(message) {
   console.error(`✖ ${message}`);
@@ -76,11 +73,9 @@ writeFileSync(
   `window.__VERDA_CONFIG__ = window.__VERDA_CONFIG__ || { apiUrl: ${JSON.stringify(process.env.VERDA_API_URL ?? '')} };\n`,
 );
 
-// Christmas: the web view is the launch screen's colour until the page has drawn, so it flows into the intro
-if (xmas) {
-  const capConfig = join(main, 'assets/capacitor.config.json');
-  writeFileSync(capConfig, `${JSON.stringify({ ...JSON.parse(readFileSync(capConfig, 'utf8')), backgroundColor: XMAS_NIGHT }, null, '\t')}\n`);
-}
+// the web view is the launch screen's colour until the page has drawn, so it flows into the start animation
+const capConfig = join(main, 'assets/capacitor.config.json');
+writeFileSync(capConfig, `${JSON.stringify({ ...JSON.parse(readFileSync(capConfig, 'utf8')), backgroundColor: NIGHT }, null, '\t')}\n`);
 
 /* ───────────── Verda's own native code: MainActivity and the home-screen widget ───────────── */
 
@@ -201,17 +196,13 @@ edit(join(android, 'app/build.gradle'), (s, anchor) => {
 /* ───────────── icons and splash screen (from the web client's logo) ───────────── */
 
 const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
-// at Christmas the logo with snow and a Santa hat (its first <rect> is the background, as in logo.svg)
-const logoFile = xmas ? 'public/logo-xmas.svg' : 'public/logo.svg';
-const logo = readFileSync(join(web, logoFile), 'utf8');
-const defs = logo.match(/<defs>[\s\S]*<\/defs>/)?.[0] ?? fail(`${logoFile}: gradient <defs> not found`);
+const logo = readFileSync(join(web, 'public/logo.svg'), 'utf8');
+const defs = logo.match(/<defs>[\s\S]*<\/defs>/)?.[0] ?? fail('public/logo.svg: gradient <defs> not found');
 const svg = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${body}</svg>`;
 const roundLogo = logo.replace(/<rect [^>]*\/>/, '<circle cx="256" cy="256" r="256" fill="url(#vg)"/>');
 // white speech bubble with the leaf cut out: foreground of the adaptive icon and the monochrome (themed) icon
 const mono = readFileSync(join(web, 'public/logo-mono.svg'), 'utf8').replace('fill="#000"', 'fill="#fff"');
-// layers of the adaptive icon: at Christmas snow on the background and the Santa hat on the bubble (apps/mobile/art)
-const gradient = xmas ? readFileSync(join(mobile, 'art/xmas-background.svg'), 'utf8') : svg(`${defs}<rect width="512" height="512" fill="url(#vg)"/>`);
-const glyph = xmas ? readFileSync(join(mobile, 'art/xmas-foreground.svg'), 'utf8') : mono;
+const gradient = svg(`${defs}<rect width="512" height="512" fill="url(#vg)"/>`);
 
 const render = (source, size) => sharp(Buffer.from(source), { density: 300 }).resize(size, size).png().toBuffer();
 /** `inner` px of artwork centered on a transparent `size` px canvas */
@@ -228,8 +219,7 @@ for (const [density, f] of Object.entries(DENSITIES)) {
   writeFileSync(mipmap('ic_launcher_round.png'), await render(roundLogo, Math.round(48 * f)));
   writeFileSync(mipmap('ic_launcher_background.png'), await render(gradient, Math.round(108 * f)));
   // launchers show 72dp of the 108dp layers: the glyph keeps the proportion it has in the logo
-  writeFileSync(mipmap('ic_launcher_foreground.png'), await padded(glyph, Math.round(108 * f), Math.round(72 * f)));
-  // themed icons are one colour: the plain bubble, where the hat would only blur its outline
+  writeFileSync(mipmap('ic_launcher_foreground.png'), await padded(mono, Math.round(108 * f), Math.round(72 * f)));
   writeFileSync(mipmap('ic_launcher_monochrome.png'), await padded(mono, Math.round(108 * f), Math.round(72 * f)));
   mkdirSync(join(res, `drawable-${density}`), { recursive: true });
   writeFileSync(join(res, `drawable-${density}`, 'splash_logo.png'), await render(logo, Math.round(96 * f)));
@@ -267,10 +257,10 @@ const ADAPTIVE_ICON = `<?xml version="1.0" encoding="utf-8"?>
 writeResource('mipmap-anydpi-v26/ic_launcher.xml', ADAPTIVE_ICON);
 writeResource('mipmap-anydpi-v26/ic_launcher_round.xml', ADAPTIVE_ICON);
 
-// colors of the web client (global.css): background light/dark, brand; the launch screen's (at Christmas the intro's)
+// colors of the web client (global.css): background light/dark, brand; the launch screen's (the start animation's)
 const colors = (entries) => `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n${entries.map(([name, value]) => `    <color name="${name}">${value}</color>\n`).join('')}</resources>\n`;
-writeResource('values/verda.xml', colors([['verda_brand', '#0f8f5f'], ['verda_background', '#f4f6f5'], ['verda_splash', xmas ? XMAS_NIGHT : '#f4f6f5']]));
-writeResource('values-night/verda.xml', colors([['verda_background', '#0b1411'], ['verda_splash', xmas ? XMAS_NIGHT : '#0b1411']]));
+writeResource('values/verda.xml', colors([['verda_brand', '#0f8f5f'], ['verda_background', '#f4f6f5'], ['verda_splash', NIGHT]]));
+writeResource('values-night/verda.xml', colors([['verda_background', '#0a0f10'], ['verda_splash', NIGHT]]));
 
 // Splash screen before Android 12: logo on the launch screen's colour, in place of the template's Capacitor images
 for (const dir of readdirSync(res).filter((d) => d.startsWith('drawable'))) {
@@ -287,7 +277,7 @@ writeResource(
 `,
 );
 
-// Android 12+ draws the splash screen itself: icon on the brand color, background as in the app (or the intro)
+// Android 12+ draws the splash screen itself: icon on the brand color, background as in the start animation
 edit(join(res, 'values/styles.xml'), (s, anchor) => {
   anchor('<style name="AppTheme.NoActionBarLaunch"');
   return s.replace(
@@ -302,7 +292,7 @@ edit(join(res, 'values/styles.xml'), (s, anchor) => {
   );
 });
 
-console.log(`✔ android/ ready (Verda ${version}${xmas ? ', Christmas icon' : ''}${process.env.VERDA_API_URL ? `, server ${process.env.VERDA_API_URL}` : ', server chosen on first start'})`);
+console.log(`✔ android/ ready (Verda ${version}${process.env.VERDA_API_URL ? `, server ${process.env.VERDA_API_URL}` : ', server chosen on first start'})`);
 
 /* ───────────── APK ───────────── */
 

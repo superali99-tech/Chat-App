@@ -1,17 +1,16 @@
 /**
- * The Christmas intro (index.html) plays when the app starts. In the Android app, Back and Home only move Verda to the
+ * The start animation (index.html) plays when the app starts. In the Android app, Back and Home only move Verda to the
  * background, so it seldom starts anew: the intro plays again when the app comes back after a while. Not after a
  * quick look elsewhere, not when Verda itself sent the person elsewhere a moment before (photo picker, camera, a link,
  * the payment page), not during a call, and not when a notification or a link opens a screen (native.ts skips it).
  */
 import { App } from '@capacitor/app';
-import { useSeason } from './season';
 import { useUi } from './store';
 import { useCall } from './call';
 
 declare global {
   interface Window {
-    /** set by index.html in the Christmas season */
+    /** set by index.html */
     verdaIntro?: { play: () => void; skip: () => boolean };
   }
 }
@@ -39,7 +38,8 @@ export function playIntroOnReturn() {
     const was = away;
     away = null;
     if (!was || was.sentAway || Date.now() - was.at < AWAY_MS || Date.now() < quietUntil) return;
-    if (!useSeason.getState().xmas || useUi.getState().reduceMotion) return;
+    const ui = useUi.getState();
+    if (!ui.startAnimation || ui.reduceMotion) return;
     const call = useCall.getState();
     if (call.phase !== 'idle' || call.incoming.length > 0) return;
     if (/^\/(call|reset-pin|share)\b/.test(location.pathname)) return;

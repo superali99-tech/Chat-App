@@ -23,7 +23,6 @@ import {
 import { Modal, Spinner, confirmDialog } from '../../components/ui';
 import { EmojiPicker } from '../../components/EmojiPicker';
 import { saveSettings } from '../settings/sections/common';
-import { useUnlock, XMAS_ACCENT } from '../../lib/advent';
 import { PREMIUM_STICKER_COUNT, SHOWCASE, STICKER_PACKS, stickerUrl } from './stickers';
 
 /** The small golden crown next to the names of people with Verda Plus. */
@@ -35,7 +34,7 @@ export function PlusCrown({ size, title = 'Verda Plus' }: { size?: number; title
   );
 }
 
-const SOURCE: Record<string, string> = { trial: 'Testzeitraum', stripe: 'Abo', admin: 'Geschenk vom Verda-Team', advent: 'Geschenk aus dem Adventskalender' };
+const SOURCE: Record<string, string> = { trial: 'Testzeitraum', stripe: 'Abo', admin: 'Geschenk vom Verda-Team', advent: 'Geschenk' };
 
 function trialLabel(days: number) {
   if (days === 30 || days === 31) return '1 Monat kostenlos testen';
@@ -179,7 +178,7 @@ export function PlusSection() {
           <div className="section-title">Mitgliedschaft</div>
           <div className="setting">
             <span className="txt">
-              <div>{state.source === 'trial' ? 'Kostenloser Testzeitraum' : state.source === 'stripe' ? 'Monatsabo' : state.source === 'advent' ? 'Geschenk aus dem Adventskalender' : 'Verda Plus'}</div>
+              <div>{state.source === 'trial' ? 'Kostenloser Testzeitraum' : state.source === 'stripe' ? 'Monatsabo' : state.source === 'advent' ? 'Geschenk' : 'Verda Plus'}</div>
               <div className="sub">
                 {state.cancelAtPeriodEnd
                   ? `Gekündigt – endet am ${fmtDate(state.until)}`
@@ -306,7 +305,7 @@ function PlusPrice({ offer }: { offer: Offer }) {
     <div className={`plus-price${promo ? ' promo' : ''}`}>
       {promo && (
         <div className="tag">
-          <span aria-hidden>🎄</span> {promo.label} · nur bis {lastDay(promo.until)}
+          {promo.label} · nur bis {lastDay(promo.until)}
         </div>
       )}
       <div className="amount">
@@ -314,7 +313,7 @@ function PlusPrice({ offer }: { offer: Offer }) {
         {promo && <s aria-label={`statt ${offer.regularPrice}`}>{offer.regularPrice}</s>}
         <span>pro Monat</span>
       </div>
-      <div className="note">{promo ? `Wer jetzt abonniert, behält den ${/weihnacht/i.test(promo.label) ? 'Weihnachtspreis' : 'Angebotspreis'}.` : 'Jederzeit kündbar.'}</div>
+      <div className="note">{promo ? 'Wer jetzt abonniert, behält den Angebotspreis.' : 'Jederzeit kündbar.'}</div>
     </div>
   );
 }
@@ -556,11 +555,8 @@ export function PlusUpsellHost() {
 export function AccentModal({ onClose }: { onClose: () => void }) {
   const current = useAccent();
   const { active } = usePlus();
-  // Weihnachtsrot, a gift from the Advent calendar, comes without Plus
-  const gift = useUnlock('accent:xmas');
-  const list = gift ? [...ACCENTS, XMAS_ACCENT] : ACCENTS;
   const pick = (id: string) => {
-    if (id !== 'verda' && id !== XMAS_ACCENT.id && !active) {
+    if (id !== 'verda' && !active) {
       onClose();
       openPlusUpsell('colors');
       return;
@@ -571,13 +567,13 @@ export function AccentModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="App-Farbe" onClose={onClose}>
       <div className="accent-grid">
-        {list.map((a) => (
+        {ACCENTS.map((a) => (
           <button key={a.id} className={current === a.id ? 'on' : ''} onClick={() => pick(a.id)} aria-pressed={current === a.id}>
             <span className="dot" style={{ background: `linear-gradient(135deg, ${a.swatch[0]}, ${a.swatch[1]})` }}>
               {current === a.id && <Check size={20} strokeWidth={3} />}
             </span>
             {a.name}
-            {a.id === XMAS_ACCENT.id ? <span aria-label="Geschenk aus dem Adventskalender">🎁</span> : a.id !== 'verda' && !active && <PlusCrown />}
+            {a.id !== 'verda' && !active && <PlusCrown />}
           </button>
         ))}
       </div>
@@ -595,8 +591,7 @@ export function ReactionsModal({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = useState(0);
   const save = () => {
     if (!requirePlus('reactions')) return onClose();
-    // own reactions replace the Christmas ones from the Advent calendar
-    void saveSettings({ quickReactions: slots, xmasReactions: false });
+    void saveSettings({ quickReactions: slots });
     toast('Schnellreaktionen gespeichert', 'success');
     onClose();
   };

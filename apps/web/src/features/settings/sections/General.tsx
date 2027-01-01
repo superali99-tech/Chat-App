@@ -4,9 +4,9 @@ import {
   Archive,
   Bell,
   BellRing,
+  CloudUpload,
   Contrast,
   FileText,
-  Globe,
   LayoutGrid,
   HardDrive,
   Image as ImageIcon,
@@ -24,7 +24,7 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
-  TreePine,
+  PartyPopper,
   Type,
   Users,
   Video,
@@ -42,7 +42,6 @@ import { disablePush, enablePush, pushSupported, type PushResult } from '../../.
 import type { NativePushState } from '../../../lib/nativePush';
 import { PREMIUM_TONES, playMessageTone, type ToneName } from '../../../lib/sound';
 import { accentName, openPlusUpsell, useAccent, usePlus, useQuickReactions } from '../../../lib/plus';
-import { useUnlock, XMAS_REACTIONS } from '../../../lib/advent';
 import { isNativeApp } from '../../../lib/config';
 import { AccentModal, PlusCrown, ReactionsModal } from '../../plus/Plus';
 import { toast, useApp, useChats, useUi } from '../../../lib/store';
@@ -51,7 +50,6 @@ import { LANGUAGES } from '../../../i18n';
 import { Modal, SettingRow, Spinner, Toggle, confirmDialog, SkeletonList } from '../../../components/ui';
 import { WallpaperPicker } from '../../chats/ChatInfo';
 import { Note, RadioList, saveSettings } from './common';
-import { isXmasSeason, setXmasDesign, useSeason, XMAS_UNTIL } from '../../../lib/season';
 
 /* ───────────── KI-Assistent ───────────── */
 
@@ -85,10 +83,12 @@ export function AiSection() {
     <div className="settings-page">
       {!s.available && (
         <div className="banner" style={{ margin: 12, borderRadius: 10 }}>
-          Auf diesem Server ist kein KI-Anbieter eingerichtet. Der Betreiber muss <code>ANTHROPIC_API_KEY</code> setzen.
+          <span>
+            Auf diesem Server ist kein KI-Anbieter eingerichtet. Der Betreiber muss <code>ANTHROPIC_API_KEY</code> setzen.
+          </span>
         </div>
       )}
-      {s.blockedReason && <div className="banner error" style={{ margin: 12, borderRadius: 10 }}>{s.blockedReason}</div>}
+      {s.available && s.blockedReason && <div className="banner error" style={{ margin: 12, borderRadius: 10 }}>{s.blockedReason}</div>}
       <div className="settings-group">
         <SettingRow icon={<ShieldCheck size={20} />} title="Einwilligung zur KI-Nutzung" sub={s.consent ? `Erteilt am ${new Date(s.consent.at).toLocaleString('de-DE')}` : 'Nicht erteilt – KI-Funktionen sind deaktiviert'} right={<Toggle on={!!s.consent} onChange={(v) => void toggleConsent(v)} label="Einwilligung" />} />
         <SettingRow icon={<FileText size={20} />} title="Datenschutzhinweise zum KI-Assistenten" sub={`Version ${s.privacyVersion}`} onClick={() => setNotice(true)} />
@@ -137,48 +137,26 @@ export function AiSection() {
   );
 }
 
-/* ───────────── Chats ───────────── */
+/* ───────────── Design ───────────── */
 
-export function ChatsSection() {
+export function DesignSection() {
   const me = useApp((s) => s.me);
   const ui = useUi();
   const [wp, setWp] = useState(false);
-  const [lang, setLang] = useState(false);
-  const [plusModal, setPlusModal] = useState<null | 'accent' | 'reactions'>(null);
-  const chats = useChats((s) => s.chats);
+  const [colors, setColors] = useState(false);
   const plus = usePlus();
   const accent = useAccent();
-  const reactions = useQuickReactions();
-  const xmas = useSeason((s) => s.xmas);
-  const giftAccent = useUnlock('accent:xmas');
-  const giftReactions = useUnlock('reactions:xmas');
-
-  const archiveAll = async () => {
-    const list = Object.values(chats).filter((c) => !c.me.archived && !c.me.locked);
-    if (!(await confirmDialog('Alle Chats archivieren?', `${list.length} Chats werden archiviert. Neue Nachrichten holen sie nicht zurück in die Chatliste.`, { confirmLabel: 'Archivieren' }))) return;
-    for (const c of list) await setChatState(c.id, { archived: true }).catch(() => {});
-    toast('Alle Chats archiviert', 'success');
-  };
-  const setLanguage = async (code: 'de' | 'en') => {
-    ui.set({ lang: code });
-    setLang(false);
-    await api('/me', { method: 'PATCH', body: { locale: code } })
-      .then((next) => useApp.getState().set({ me: next }))
-      .catch(() => {});
-  };
-
   if (!me) return null;
   return (
     <div className="settings-page">
       <div className="settings-group">
-        <div className="section-title">Anzeige</div>
         <div className="setting">
           <span className="ic">
             <Moon size={20} />
           </span>
           <span className="txt">
-            <div>Design</div>
-            <div className="segmented" role="radiogroup" aria-label="Design">
+            <div>App-Design</div>
+            <div className="segmented" role="radiogroup" aria-label="App-Design">
               {(
                 [
                   ['system', 'System'],
@@ -193,7 +171,7 @@ export function ChatsSection() {
             </div>
           </span>
         </div>
-        {(plus.offered || giftAccent) && (
+        {plus.offered && (
           <SettingRow
             icon={<Palette size={20} />}
             title={
@@ -202,19 +180,16 @@ export function ChatsSection() {
               </span>
             }
             sub={accentName(accent)}
-            onClick={() => setPlusModal('accent')}
-          />
-        )}
-        {isXmasSeason() && (
-          <SettingRow
-            icon={<TreePine size={20} />}
-            title="Weihnachts-Design"
-            sub={`Schnee, Lichterkette, Weihnachtsmütze und Start-Animation – bis ${XMAS_UNTIL}`}
-            right={<Toggle on={xmas} onChange={setXmasDesign} label="Weihnachts-Design" />}
+            onClick={() => setColors(true)}
           />
         )}
         <SettingRow icon={<Wallpaper size={20} />} title="Standard-Chathintergrund" sub={me.settings?.wallpaper ? 'Eigene Auswahl' : 'Standard'} onClick={() => setWp(true)} />
-        <SettingRow icon={<Globe size={20} />} title="App-Sprache" sub={LANGUAGES.find((l) => l.code === ui.lang)?.name} onClick={() => setLang(true)} />
+        <SettingRow
+          icon={<PartyPopper size={20} />}
+          title="Start-Animation"
+          sub={ui.reduceMotion ? 'Aus, weil „Animationen reduzieren“ eingeschaltet ist' : 'Feuerwerk, wenn du Verda öffnest'}
+          right={<Toggle on={ui.startAnimation && !ui.reduceMotion} disabled={ui.reduceMotion} onChange={(v) => ui.set({ startAnimation: v })} label="Start-Animation" />}
+        />
         {isNativeApp() && (
           <SettingRow
             icon={<LayoutGrid size={20} />}
@@ -228,9 +203,59 @@ export function ChatsSection() {
           />
         )}
       </div>
+      {wp && (
+        <Modal title="Standard-Chathintergrund" onClose={() => setWp(false)}>
+          <WallpaperPicker value={me.settings?.wallpaper ?? null} onChange={(v) => void saveSettings({ wallpaper: v })} />
+        </Modal>
+      )}
+      {colors && <AccentModal onClose={() => setColors(false)} />}
+    </div>
+  );
+}
 
+/* ───────────── App-Sprache ───────────── */
+
+export function LanguageSection() {
+  const ui = useUi();
+  const setLanguage = async (code: 'de' | 'en') => {
+    ui.set({ lang: code });
+    await api('/me', { method: 'PATCH', body: { locale: code } })
+      .then((next) => useApp.getState().set({ me: next }))
+      .catch(() => {});
+  };
+  return (
+    <div className="settings-page">
       <div className="settings-group">
-        <div className="section-title">Chateinstellungen</div>
+        <RadioList name="lang" value={ui.lang} options={LANGUAGES.map((l) => ({ value: l.code, label: l.name }))} onChange={(v) => void setLanguage(v as 'de' | 'en')} />
+      </div>
+      <Note>Die Sprache gilt für Verda auf diesem Gerät.</Note>
+    </div>
+  );
+}
+
+/* ───────────── Chats ───────────── */
+
+export function ChatsSection() {
+  const me = useApp((s) => s.me);
+  const ui = useUi();
+  const nav = useNavigate();
+  const [reactionsOpen, setReactionsOpen] = useState(false);
+  const chats = useChats((s) => s.chats);
+  const plus = usePlus();
+  const reactions = useQuickReactions();
+
+  const archiveAll = async () => {
+    const list = Object.values(chats).filter((c) => !c.me.archived && !c.me.locked);
+    if (!(await confirmDialog('Alle Chats archivieren?', `${list.length} Chats werden archiviert. Neue Nachrichten holen sie nicht zurück in die Chatliste.`, { confirmLabel: 'Archivieren' }))) return;
+    for (const c of list) await setChatState(c.id, { archived: true }).catch(() => {});
+    toast('Alle Chats archiviert', 'success');
+  };
+
+  if (!me) return null;
+  return (
+    <div className="settings-page">
+      <div className="settings-group">
+        <div className="section-title">Schreiben und senden</div>
         {plus.offered && (
           <SettingRow
             icon={<SmilePlus size={20} />}
@@ -240,15 +265,7 @@ export function ChatsSection() {
               </span>
             }
             sub={reactions.join(' ')}
-            onClick={() => (plus.active ? setPlusModal('reactions') : openPlusUpsell('reactions'))}
-          />
-        )}
-        {giftReactions && (
-          <SettingRow
-            icon={<span style={{ fontSize: 18, lineHeight: 1 }}>🎄</span>}
-            title="Weihnachts-Reaktionen"
-            sub={`${XMAS_REACTIONS.join(' ')} – ein Geschenk aus dem Adventskalender`}
-            right={<Toggle on={!!me.settings?.xmasReactions} onChange={(v) => void saveSettings({ xmasReactions: v })} label="Weihnachts-Reaktionen" />}
+            onClick={() => (plus.active ? setReactionsOpen(true) : openPlusUpsell('reactions'))}
           />
         )}
         <SettingRow icon={<Keyboard size={20} />} title="Eingabetaste sendet" sub="Mit der Eingabetaste senden, Umschalt+Eingabe für neue Zeile" right={<Toggle on={ui.enterToSend} onChange={(v) => ui.set({ enterToSend: v })} label="Eingabetaste sendet" />} />
@@ -274,22 +291,11 @@ export function ChatsSection() {
 
       <div className="settings-group">
         <div className="section-title">Chatverlauf</div>
+        <SettingRow icon={<CloudUpload size={20} />} title="Chat-Backup" sub="Verschlüsselte Sicherung und Wiederherstellung" onClick={() => nav('/settings/backups')} />
         <SettingRow icon={<Archive size={20} />} title="Alle Chats archivieren" onClick={() => void archiveAll()} />
       </div>
 
-      {wp && (
-        <Modal title="Standard-Chathintergrund" onClose={() => setWp(false)}>
-          <WallpaperPicker value={me.settings?.wallpaper ?? null} onChange={(v) => void saveSettings({ wallpaper: v })} />
-        </Modal>
-      )}
-      {plusModal === 'accent' && <AccentModal onClose={() => setPlusModal(null)} />}
-      {plusModal === 'reactions' && <ReactionsModal onClose={() => setPlusModal(null)} />}
-      {lang && (
-        <Modal title="App-Sprache" onClose={() => setLang(false)}>
-          <RadioList name="lang" value={ui.lang} options={LANGUAGES.map((l) => ({ value: l.code, label: l.name }))} onChange={(v) => void setLanguage(v as 'de' | 'en')} />
-          <Note>Weitere Sprachen können über Übersetzungsdateien in apps/web/src/i18n ergänzt werden.</Note>
-        </Modal>
-      )}
+      {reactionsOpen && <ReactionsModal onClose={() => setReactionsOpen(false)} />}
     </div>
   );
 }
@@ -299,7 +305,7 @@ export function ChatsSection() {
 /** what Verda can do while the Android app is closed (Firebase from the server, see lib/nativePush.ts) */
 const CLOSED_APP: Record<NativePushState, string> = {
   active: 'Aktiv – Nachrichten und Anrufe kommen auch an, wenn Verda geschlossen ist',
-  not_configured: 'Noch nicht eingerichtet – ein Admin richtet es unter Einstellungen → Administration → „Push & Anrufe“ ein',
+  not_configured: 'Noch nicht eingerichtet – ein Admin richtet es unter Du → Administration → „Push & Anrufe“ ein',
   unavailable: 'Auf diesem Handy nicht möglich (es fehlen die Google-Dienste)',
   pending: 'Wird geprüft …',
 };
@@ -656,7 +662,7 @@ export function AccessibilitySection() {
         <SettingRow icon={<Palette size={20} />} title="Animationen reduzieren" sub="Bewegungen und Übergänge minimieren" right={<Toggle on={ui.reduceMotion} onChange={(v) => ui.set({ reduceMotion: v })} label="Animationen reduzieren" />} />
       </div>
       <Note>
-        Verda unterstützt Bildschirmleser (VoiceOver, TalkBack, NVDA), vollständige Tastaturbedienung (Tab, Eingabe, Escape, Pfeiltasten in Menüs) und die Systemschriftgröße. Sprachnachrichten können transkribiert werden (Einstellungen → Chats).
+        Verda unterstützt Bildschirmleser (VoiceOver, TalkBack, NVDA), vollständige Tastaturbedienung (Tab, Eingabe, Escape, Pfeiltasten in Menüs) und die Systemschriftgröße. Sprachnachrichten können transkribiert werden (Du → Chats).
       </Note>
     </div>
   );

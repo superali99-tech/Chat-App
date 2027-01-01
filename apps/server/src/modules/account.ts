@@ -13,7 +13,6 @@ import { redis } from '../lib/redis.js';
 import { notifyDevicesChanged } from './keys.js';
 import { plusState } from '../lib/plus.js';
 import { syncPlus } from './plus.js';
-import { adventPerks } from '../lib/advent.js';
 
 export async function meResponse(userId: string) {
   const u = await one(
@@ -47,8 +46,6 @@ export async function meResponse(userId: string) {
     createdAt: u.created_at,
     twoStep: { enabled: u.two_step, email: u.two_step_email },
     plus: plusState(u),
-    /** Advent calendar: the stickers collected and what its gifts unlocked */
-    advent: await adventPerks(userId),
     privacy: {
       lastSeen: u.last_seen,
       online: u.online,
@@ -329,7 +326,7 @@ export default async function accountRoutes(app: FastifyInstance) {
       exportedAt: new Date().toISOString(),
       notice:
         'Private Nachrichten sind Ende-zu-Ende-verschlüsselt und werden nach der Zustellung vom Server gelöscht. ' +
-        'Dein Nachrichtenverlauf befindet sich ausschließlich auf deinen Geräten (Export über Einstellungen → Chats → Chatverlauf exportieren).',
+        'Dein Nachrichtenverlauf befindet sich ausschließlich auf deinen Geräten (Export über Du → Chats → Chatverlauf exportieren).',
       account: await meResponse(id),
       devices: await q(`SELECT id, name, platform, created_at, last_active_at, revoked_at FROM devices WHERE user_id=$1`, [id]),
       sessions: await q(`SELECT id, ip, user_agent, created_at, last_used_at, revoked_at FROM sessions WHERE user_id=$1`, [id]),

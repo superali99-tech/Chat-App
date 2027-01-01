@@ -21,7 +21,7 @@ export interface ServerConfig {
     price: string;
     /** the price without the offer */
     regularPrice?: string;
-    /** a limited offer, e.g. at Christmas: new subscriptions keep its price */
+    /** a limited offer: new subscriptions keep its price */
     promo?: { label: string; until: string } | null;
     trialDays: number;
     payments: boolean;
@@ -188,6 +188,8 @@ interface UiState {
   enterToSend: boolean;
   contrast: boolean;
   reduceMotion: boolean;
+  /** the fireworks when the app opens (index.html reads it from verda.ui) */
+  startAnimation: boolean;
   toast: { id: number; text: string; kind?: 'info' | 'error' | 'success' } | null;
   set: (p: Partial<Omit<UiState, 'set' | 'showToast'>>) => void;
   showToast: (text: string, kind?: 'info' | 'error' | 'success') => void;
@@ -208,11 +210,12 @@ export const useUi = create<UiState>((set, get) => ({
   enterToSend: savedUi.enterToSend ?? true,
   contrast: savedUi.contrast ?? false,
   reduceMotion: savedUi.reduceMotion ?? window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+  startAnimation: savedUi.startAnimation ?? true,
   toast: null,
   set: (p) => {
     set(p);
-    const { theme, fontScale, lang, enterToSend, contrast, reduceMotion } = get();
-    localStorage.setItem('verda.ui', JSON.stringify({ theme, fontScale, lang, enterToSend, contrast, reduceMotion }));
+    const { theme, fontScale, lang, enterToSend, contrast, reduceMotion, startAnimation } = get();
+    localStorage.setItem('verda.ui', JSON.stringify({ theme, fontScale, lang, enterToSend, contrast, reduceMotion, startAnimation }));
   },
   showToast: (text, kind = 'info') => set({ toast: { id: Date.now(), text, kind } }),
 }));

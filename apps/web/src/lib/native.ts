@@ -15,7 +15,7 @@ import { noteCallLink } from './call';
 const DISMISSABLE = '.overlay, .menu, .viewer, .story[role="dialog"]';
 
 export function initNativeApp() {
-  // Back button: end the Christmas intro, close what is open, else go back, else move the app to the background like
+  // Back button: end the start animation, close what is open, else go back, else move the app to the background like
   // other messengers do
   void App.addListener('backButton', ({ canGoBack }) => {
     if (skipIntro()) return;

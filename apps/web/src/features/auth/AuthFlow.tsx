@@ -10,8 +10,6 @@ import { Modal, QR, Spinner } from '../../components/ui';
 import { useT } from '../../i18n';
 import { listAccounts } from '../../lib/accounts';
 import { useApp } from '../../lib/store';
-import { useLogo } from '../../lib/season';
-import { Snowfall } from '../../components/Xmas';
 
 type Step = 'phone' | 'code' | 'pin' | 'link' | 'signup';
 
@@ -61,7 +59,6 @@ export function OtpInput({ value, onChange, length = 6, autoFocus = true, secret
 
 export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
   const t = useT();
-  const logo = useLogo();
   const [step, setStep] = useState<Step>('phone');
   const [country, setCountry] = useState(guessCountry());
   const [phone, setPhone] = useState('');
@@ -176,14 +173,13 @@ export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
 
   return (
     <div className="auth">
-      <Snowfall count={24} />
       <div className="auth-card">
         {step !== 'phone' && (
           <button className="icon-btn" style={{ marginBottom: 6 }} onClick={() => { setStep('phone'); setError(''); }} aria-label={t('Zurück')}>
             <ArrowLeft size={20} />
           </button>
         )}
-        <img className="logo" src={logo} alt="Verda" />
+        <img className="logo" src="/logo.svg" alt="Verda" />
         {step === 'phone' && serverMissing && (
           <>
             <h1>{t('Willkommen bei Verda')}</h1>
@@ -438,7 +434,7 @@ function ServerSettings({ onClose }: { onClose?: () => void }) {
   );
 }
 
-/** New device shows a QR code; a logged-in device scans it (Einstellungen → Verknüpfte Geräte). */
+/** New device shows a QR code; a logged-in device scans it (Du → Verknüpfte Geräte). */
 function LinkAsNewDevice() {
   const [qr, setQr] = useState<{ token: string; qr: string } | null>(null);
   const [error, setError] = useState('');
@@ -493,7 +489,7 @@ function LinkAsNewDevice() {
     <>
       <h1>Gerät verknüpfen</h1>
       <p className="lead">
-        Öffne Verda auf deinem Telefon → <b>Einstellungen → Verknüpfte Geräte → Gerät verknüpfen</b> und scanne diesen Code.
+        Öffne Verda auf deinem Telefon → <b>Du → Verknüpfte Geräte → Gerät verknüpfen</b> und scanne diesen Code.
       </p>
       {error && <div className="notice error">{error}</div>}
       {expired ? (

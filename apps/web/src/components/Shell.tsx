@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { CircleDashed, Leaf, MessageCircle, Phone, Settings, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
+import { CircleDashed, Leaf, MessageSquareText, Phone, Sparkles, Users, WifiOff, Lock, Wrench, Shield } from 'lucide-react';
 import { useApp, useChats } from '../lib/store';
 import { Avatar, Spinner } from './ui';
 import { useT } from '../i18n';
@@ -14,9 +14,7 @@ import { PlusUpsellHost } from '../features/plus/Plus';
 import { StartSheets } from './StartSheets';
 import { featureOn } from '../lib/features';
 import { AnnouncementBanner } from './Announcements';
-import { Snowfall, XmasLights } from './Xmas';
-import { useLogo } from '../lib/season';
-import { watchAdvent } from '../lib/advent';
+import { useNewsDot } from '../lib/news';
 
 // the screens' code is loaded in the background after the start (see preloadScreens), so opening them doesn't wait
 const screens = {
@@ -30,7 +28,6 @@ const screens = {
   settings: () => import('../features/settings/SettingsTab'),
   settingsPage: () => import('../features/settings/SettingsPage'),
   join: () => import('../features/chats/JoinPage'),
-  advent: () => import('../features/advent/AdventCalendar'),
 };
 const StatusList = lazy(screens.status);
 const ChannelView = lazy(screens.channel);
@@ -44,10 +41,18 @@ const SettingsPage = lazy(screens.settingsPage);
 const AdminApp = lazy(() => import('../features/admin/AdminApp'));
 const BusinessApp = lazy(() => import('../features/business/BusinessApp'));
 const JoinPage = lazy(screens.join);
-const AdventCalendar = lazy(screens.advent);
 
 function preloadScreens() {
   for (const load of Object.values(screens)) void load().catch(() => {});
+}
+
+interface Tab {
+  key: string;
+  path: string;
+  label: string;
+  icon: ReactNode;
+  badge?: number;
+  dot?: boolean;
 }
 
 const STAFF = ['support', 'moderator', 'admin', 'superadmin'];
@@ -62,7 +67,6 @@ function Fallback() {
 
 function Welcome({ kind }: { kind?: string }) {
   const t = useT();
-  const logo = useLogo();
   const texts: Record<string, [string, string]> = {
     chats: ['Verda für alle deine Geräte', 'Sende und empfange Nachrichten auf Telefon, Tablet, Computer und im Browser – alles synchron und Ende-zu-Ende-verschlüsselt.'],
     status: ['Aktuelles', 'Status-Updates deiner Kontakte und Kanäle, denen du folgst. Status verschwinden nach 24 Stunden.'],
@@ -74,7 +78,7 @@ function Welcome({ kind }: { kind?: string }) {
   const [title, text] = texts[kind ?? 'chats'] ?? texts.chats;
   return (
     <div className="welcome">
-      <img src={logo} alt="" />
+      <img src="/logo.svg" alt="" />
       <h2>{t(title)}</h2>
       <p style={{ maxWidth: 460, lineHeight: 1.55 }}>{t(text)}</p>
       <div className="lock-note">
@@ -94,27 +98,32 @@ export default function Shell() {
   const chats = useChats((s) => s.chats);
   const seg = loc.pathname.split('/')[1] || 'chats';
   const tab = seg === 'chats' || seg === '' ? 'chats' : seg === 'channels' ? 'status' : seg;
-  const hasMain = /^\/(chats|channels|communities|ai|settings|admin|business|join|community|c|u|call)\/.+/.test(loc.pathname) || loc.pathname.startsWith('/admin') || loc.pathname.startsWith('/business') || loc.pathname === '/advent';
+  const hasMain = /^\/(chats|channels|communities|ai|settings|admin|business|join|community|c|u|call)\/.+/.test(loc.pathname) || loc.pathname.startsWith('/admin') || loc.pathname.startsWith('/business');
   const unreadChats = useMemo(
     () => Object.values(chats).filter((c) => !c.me.archived && (c.unread > 0 || c.me.markedUnread) && !(c.me.mutedUntil && Date.parse(c.me.mutedUntil) > Date.now())).length,
     [chats],
   );
   useEffect(() => updateAppBadge(), [chats]);
-  // the Advent calendar: which door is due today (the gift button's dot)
-  useEffect(() => watchAdvent(), []);
   useEffect(() => {
     const id = setTimeout(preloadScreens, 1200);
     return () => clearTimeout(id);
   }, []);
 
-  const tabs: { key: string; path: string; label: string; icon: ReactNode; badge?: number }[] = [
-    { key: 'servers', path: '/server', label: 'Server', icon: <Leaf size={22} /> },
-    { key: 'chats', path: '/chats', label: t('Chats'), icon: <MessageCircle size={22} />, badge: unreadChats },
-    ...(featureOn('status', config) || featureOn('channels', config) ? [{ key: 'status', path: '/status', label: t('Aktuelles'), icon: <CircleDashed size={22} /> }] : []),
-    ...(featureOn('communities', config) ? [{ key: 'communities', path: '/communities', label: t('Communitys'), icon: <Users size={22} /> }] : []),
-    { key: 'calls', path: '/calls', label: t('Anrufe'), icon: <Phone size={22} /> },
-    ...(featureOn('ai', config) ? [{ key: 'ai', path: '/ai', label: t('KI-Assistent'), icon: <Sparkles size={22} /> }] : []),
+  const news = useNewsDot();
+  // the phone's bottom bar: these and "Du"
+  const mainTabs: Tab[] = [
+    { key: 'chats', path: '/chats', label: t('Chats'), icon: <MessageSquareText size={24} />, badge: unreadChats },
+    ...(featureOn('status', config) || featureOn('channels', config) ? [{ key: 'status', path: '/status', label: t('Aktuelles'), icon: <CircleDashed size={24} />, dot: news }] : []),
+    ...(featureOn('communities', config) ? [{ key: 'communities', path: '/communities', label: t('Communitys'), icon: <Users size={24} /> }] : []),
+    { key: 'calls', path: '/calls', label: t('Anrufe'), icon: <Phone size={23} /> },
   ];
+  // the sidebar on large screens has room for the rest; on phones, Server is under Communitys and the assistant on Chats
+  const railTabs: Tab[] = [
+    ...mainTabs,
+    { key: 'servers', path: '/server', label: 'Server', icon: <Leaf size={23} /> },
+    ...(featureOn('ai', config) ? [{ key: 'ai', path: '/ai', label: t('KI-Assistent'), icon: <Sparkles size={23} /> }] : []),
+  ];
+  const you = <Avatar name={me?.displayName || '?'} url={me?.avatarThumbUrl ?? me?.avatarUrl} id={me?.id} size={26} />;
   const isStaff = me && STAFF.includes(me.role);
 
   // a new version is shown as a card on Home and in the settings (UpdateCard), not as an announcement
@@ -123,10 +132,10 @@ export default function Shell() {
   return (
     <div className={`shell${hasMain ? ' has-main' : ''}`}>
       <nav className="nav-rail" aria-label="Hauptnavigation">
-        {tabs.map((x) => (
+        {railTabs.map((x) => (
           <button key={x.key} className={`nav-btn${tab === x.key ? ' active' : ''}`} title={x.label} aria-label={x.label} onClick={() => nav(x.path)}>
             {x.icon}
-            {!!x.badge && <span className="badge">{x.badge}</span>}
+            {x.badge ? <span className="badge">{x.badge}</span> : x.dot && <span className="badge dot" role="img" aria-label="Neu" />}
           </button>
         ))}
         <div className="spacer" />
@@ -135,17 +144,12 @@ export default function Shell() {
             <Shield size={22} />
           </button>
         )}
-        <button className={`nav-btn${tab === 'settings' ? ' active' : ''}`} title={t('Einstellungen')} aria-label={t('Einstellungen')} onClick={() => nav('/settings')}>
-          <Settings size={22} />
-        </button>
-        <button className="nav-btn" onClick={() => nav('/settings/profile')} title={t('Profil')} aria-label={t('Profil')}>
-          <Avatar name={me?.displayName ?? '?'} url={me?.avatarThumbUrl ?? me?.avatarUrl} id={me?.id} size={32} />
+        <button className={`nav-btn you${tab === 'settings' ? ' active' : ''}`} title={t('Du')} aria-label={`${t('Du')} – ${t('Einstellungen')}`} onClick={() => nav('/settings')}>
+          {you}
         </button>
       </nav>
 
       <section className="list-pane" aria-label="Liste">
-        <XmasLights />
-        <Snowfall />
         <AnnouncementBanner skipUpdates={!!update} />
         {maintenance && (
           <div className="banner">
@@ -187,7 +191,6 @@ export default function Shell() {
             <Route path="/c/:code" element={<JoinPage kind="channel" />} />
             <Route path="/u/:code" element={<JoinPage kind="contact" />} />
             <Route path="/call/:code" element={<JoinPage kind="call" />} />
-            <Route path="/advent" element={<AdventCalendar />} />
             <Route path="/status/*" element={<Welcome kind="status" />} />
             <Route path="/channels" element={<Welcome kind="status" />} />
             <Route path="/communities" element={<Welcome kind="communities" />} />
@@ -201,13 +204,18 @@ export default function Shell() {
       </main>
 
       <nav className="bottom-nav" aria-label="Navigation">
-        {[...tabs, { key: 'settings', path: '/settings', label: t('Einstellungen'), icon: <Settings size={22} />, badge: undefined }].map((x) => (
-          <button key={x.key} className={tab === x.key ? 'active' : ''} onClick={() => nav(x.path)} aria-label={x.label} aria-current={tab === x.key ? 'page' : undefined}>
-            {x.icon}
-            <span>{x.key === 'ai' ? t('KI') : x.label}</span>
-            {!!x.badge && <span className="badge">{x.badge}</span>}
-          </button>
-        ))}
+        {[...mainTabs, { key: 'settings', path: '/settings', label: t('Du'), icon: you, badge: 0, dot: false }].map((x) => {
+          const active = (tab === 'ai' ? 'chats' : tab === 'admin' || tab === 'business' ? 'settings' : tab) === x.key;
+          return (
+            <button key={x.key} className={active ? 'active' : ''} onClick={() => nav(x.path)} aria-label={x.label} aria-current={active ? 'page' : undefined}>
+              <span className="pill">
+                {x.icon}
+                {x.badge ? <span className="badge">{x.badge}</span> : x.dot && <span className="badge dot" role="img" aria-label="Neu" />}
+              </span>
+              <span className="label">{x.label}</span>
+            </button>
+          );
+        })}
       </nav>
       <ErrorBoundary variant="overlay">
         <CallLayer />
