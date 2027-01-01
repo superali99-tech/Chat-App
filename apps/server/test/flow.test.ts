@@ -688,7 +688,7 @@ describe('business', () => {
       await expect(api(Biz.token, 'PUT', '/business/me', { ...shop, billing: { ...billing, taxNumber: '123' } })).rejects.toMatchObject({ status: 400 });
       const profile = await api(Biz.token, 'PUT', '/business/me', { ...shop, billing: { ...billing, vatId: 'de 123 456 789' } });
       expect(profile).toMatchObject({ userId: Biz.userId, name: 'Bäckerei', hours: { mon: [['06:00', '24:00']] }, status: 'pending_payment', billing: { taxNumber: '12/345/67890', vatId: 'DE123456789' } });
-      expect((await api(Biz.token, 'GET', '/business/me')).fee).toMatchObject({ required: true, cents: 3000, payments: false });
+      expect((await api(Biz.token, 'GET', '/business/me')).fee).toMatchObject({ required: true, cents: 8000, payments: false });
       // until then the business is not visible and its features are locked
       await expect(api(A.token, 'GET', `/business/${Biz.userId}/profile`)).rejects.toMatchObject({ status: 404 });
       await expect(api(Biz.token, 'POST', '/business/products', { name: 'X', priceCents: 1 })).rejects.toMatchObject({ status: 403 });

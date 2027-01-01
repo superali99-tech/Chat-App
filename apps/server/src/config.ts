@@ -4,11 +4,11 @@ const env = process.env;
 const bool = (v: string | undefined, d = false) => (v === undefined ? d : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase()));
 const num = (v: string | undefined, d: number) => (v === undefined || v === '' ? d : Number(v));
 const list = (v: string | undefined) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
-/** an amount in cents as the app shows it: 249 → "2,49 €", 3000 → "30 €" */
+/** an amount in cents as the app shows it: 249 → "2,49 €", 8000 → "80 €" */
 export const euro = (cents: number) => `${Math.floor(cents / 100)}${cents % 100 ? ',' + String(cents % 100).padStart(2, '0') : ''} €`;
 const plusPriceCents = num(env.PLUS_PRICE_CENTS, 2099);
 const plusYearCents = num(env.PLUS_YEAR_PRICE_CENTS, 6999);
-const businessFeeCents = num(env.BUSINESS_FEE_CENTS, 3000);
+const businessFeeCents = num(env.BUSINESS_FEE_CENTS, 8000);
 
 const isProd = env.NODE_ENV === 'production';
 const publicWeb = bool(env.VERDA_PUBLIC_WEB);

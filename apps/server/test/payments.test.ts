@@ -391,15 +391,15 @@ describe('subscribing with name, address and card', () => {
 });
 
 describe('business setup fee with only a Stripe key', () => {
-  it('takes the 30 € by card and activates the business when Stripe sends the customer back', async () => {
+  it('takes the 80 € by card and activates the business when Stripe sends the customer back', async () => {
     const U = await signup('Bea Business');
     const billing = { legalName: 'Bea Test GmbH', legalForm: 'GmbH', representative: 'Bea Test', street: 'Hauptstraße 1', zip: '10115', city: 'Berlin', country: 'DE', taxNumber: '12/345/67890', billingEmail: 'rechnung@example.com' };
     const profile = await api(U.token, 'PUT', '/business/me', { name: 'Bea Shop', category: 'Lebensmittel', billing });
     expect(profile.status).toBe('pending_payment');
-    expect((await api(U.token, 'GET', '/business/me')).fee).toEqual({ required: true, cents: 3000, label: '30 €', payments: true });
+    expect((await api(U.token, 'GET', '/business/me')).fee).toEqual({ required: true, cents: 8000, label: '80 €', payments: true });
     const { url } = await api(U.token, 'POST', '/business/activation/checkout');
     const params = created().at(-1)!.params;
-    expect(Object.fromEntries(params)).toMatchObject({ mode: 'payment', 'line_items[0][price_data][unit_amount]': '3000', 'metadata[kind]': 'business_fee', customer_email: 'rechnung@example.com' });
+    expect(Object.fromEntries(params)).toMatchObject({ mode: 'payment', 'line_items[0][price_data][unit_amount]': '8000', 'metadata[kind]': 'business_fee', customer_email: 'rechnung@example.com' });
     expect(params.get('success_url')).toContain('kind=business&session_id={CHECKOUT_SESSION_ID}');
     pay(sessionOf(url));
     await fetch(`${base}/plus/checkout/done?ok=1&kind=business&session_id=${sessionOf(url)}`);
