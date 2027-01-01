@@ -1,8 +1,18 @@
 /** Verda Plus on the client: whether the account has it, what it unlocks, and the ways to get it. */
 import { create } from 'zustand';
 import { api, errorText } from './api';
-import { toast, useApp } from './store';
+import { toast, useApp, type ServerConfig } from './store';
 import type { PlusState } from './types';
+
+/**
+ * A server from before the yearly plan still names the old price. Nobody can pay there yet, so the app already shows
+ * what Plus costs from its update on. A server that takes payments always names its own prices.
+ */
+export function withCurrentPrices(cfg: ServerConfig): ServerConfig {
+  const p = cfg.plus;
+  if (!p?.enabled || 'year' in p || p.payments) return cfg;
+  return { ...cfg, plus: { ...p, price: '20,99 €', regularPrice: '20,99 €', promo: null, year: { price: '69,99 €', perMonth: '5,84 €', savePercent: 72 } } };
+}
 
 /** What makes Plus show up at all: a server that offers it (older servers and PLUS_ENABLED=false don't). */
 export function plusOffered(s = useApp.getState()) {
@@ -115,13 +125,26 @@ function watchCheckout() {
   usePlusCheckout.setState({ waiting: true });
 }
 
+/** Who subscribes; handed to Stripe for the card and the invoices. */
+export interface PlusBilling {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  street: string;
+  zip: string;
+  city: string;
+  state: string;
+  country: string;
+}
+
 /**
  * Opens Stripe's payment page in the browser and waits for the payment: the server looks it up at Stripe, so Plus is
  * there as soon as the person comes back. 'active': a payment made earlier has just been found.
  */
-export async function subscribePlus(plan: 'month' | 'year' = 'month'): Promise<'opened' | 'active' | false> {
+export async function subscribePlus(plan: 'month' | 'year', billing: PlusBilling): Promise<'opened' | 'active' | false> {
   try {
-    const r = await api<{ url: string | null; plus?: PlusState }>('/plus/checkout', { body: { plan } });
+    const r = await api<{ url: string | null; plus?: PlusState }>('/plus/checkout', { body: { plan, billing } });
     if (!r.url) {
       if (r.plus) applyState(r.plus);
       return 'active';

@@ -72,6 +72,11 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.8.1': [
+    'Plus abonnieren: Name, Adresse und Bankkarte in drei einfachen Schritten. Im ersten Monat wird nichts abgebucht.',
+    'Neue Preise für Plus: 20,99 € im Monat oder 69,99 € im Jahr – jetzt überall in der App.',
+    'Mehr Sicherheit: Deine Kartennummer gibst du nur bei Stripe ein. Verda sieht und speichert sie nicht.',
+  ],
   '1.8.0': [
     'Alles kommt weich: Seiten, Fenster und Menüs gleiten jetzt sanft herein, statt plötzlich da zu sein.',
     'Verda Plus im neuen Design: Mit vielen neuen Vorteilen, als Monats- oder günstiges Jahresabo.',

@@ -118,6 +118,8 @@ export interface PlusState {
   trialAvailable: boolean;
   /** how a subscription is paid (servers from 1.8 on) */
   plan?: 'month' | 'year' | null;
+  /** when a subscription made now is charged for the first time; null: at once (only from /plus, servers from 1.8.1 on) */
+  firstCharge?: string | null;
 }
 
 export interface Me {

@@ -460,3 +460,43 @@ button.plus-tile:active { transform: scale(0.975); }
 .note-list li > span:last-child { min-width: 0; }
 .note-list li b { display: block; font-weight: 680; }
 .note-list li span span { display: block; margin-top: 2px; color: var(--text-2); font-size: 13.5px; line-height: 1.42; }
+
+/* ───── subscribing: data, address, card ───── */
+.sub-steps { display: grid; grid-template-columns: repeat(3, 1fr); margin: 2px 0 18px; padding: 0; list-style: none; }
+.sub-steps li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--text-3); }
+.sub-steps li span { position: relative; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--bg-input); color: var(--text-2); transition: background 0.25s var(--ease), color 0.25s var(--ease); }
+.sub-steps li + li::before { content: ''; position: absolute; top: 16px; right: calc(50% + 23px); width: calc(100% - 46px); height: 2px; border-radius: 2px; background: var(--border); transition: background 0.25s var(--ease); }
+.sub-steps li.on, .sub-steps li.done { color: var(--text); }
+.sub-steps li.on span, .sub-steps li.done span { background: var(--gold-grad); color: var(--gold-ink); }
+.sub-steps li.on::before, .sub-steps li.done::before { background: #f59e0b !important; }
+.sub-step { animation: sub-step 0.28s var(--ease); }
+@keyframes sub-step { from { opacity: 0; transform: translateX(18px); } }
+@media (prefers-reduced-motion: reduce) { .sub-step { animation: none; } }
+.sub-note, .sub-safe { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; font-size: 13.5px; line-height: 1.42; color: var(--text-2); }
+.sub-note { padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, #f59e0b 13%, transparent); color: var(--text); }
+.sub-note svg, .sub-safe svg { flex: none; margin-top: 1px; }
+.sub-note svg { color: #d97706; }
+.sub-safe svg { color: var(--brand); }
+.bank-card { position: relative; display: flex; flex-direction: column; justify-content: space-between; max-width: 320px; aspect-ratio: 1.72; margin: 2px auto 16px; padding: 18px 20px; overflow: hidden; border-radius: 20px; color: #fff; background: radial-gradient(120% 130% at 100% 0%, #0f8a63, transparent 58%), linear-gradient(135deg, #2b1a5c, #0a1f1a 68%); box-shadow: 0 18px 34px -18px rgba(0, 0, 0, 0.6); }
+.bank-card .brand { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.bank-card .brand em { font-style: normal; color: #fbbf24; }
+.bank-card .chip { width: 38px; height: 28px; border-radius: 7px; background: linear-gradient(135deg, #fde68a, #d97706); }
+.bank-card .num { font-size: 18px; text-align: left; letter-spacing: 0.1em; white-space: nowrap; }
+.bank-card .who { overflow: hidden; font-size: 13.5px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; color: rgba(255, 255, 255, 0.86); }
+.subscribe .plus-plans.plain { margin: 22px 0 16px; }
+.sub-sum { margin: 0; padding: 4px 16px; list-style: none; border-radius: 18px; background: var(--bg-elev); border: 1px solid var(--border); }
+.sub-sum li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 11px 0; font-size: 14.5px; }
+.sub-sum li + li { border-top: 1px solid var(--border); }
+.sub-sum li span { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); }
+.sub-sum .now { font-size: 16.5px; }
+.sub-sum .now span { color: var(--text); font-weight: 650; }
+.sub-sum .now b { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.sub-fine { margin: 12px 2px 14px; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.sub-check { display: flex; gap: 12px; align-items: flex-start; padding: 13px 14px; border: 1.5px solid var(--border); border-radius: 16px; font-size: 14px; line-height: 1.4; cursor: pointer; }
+.sub-check input { flex: none; width: 21px; height: 21px; margin: 0; accent-color: var(--brand); }
+.sub-check.invalid { border-color: var(--danger); }
+.sub-foot { display: flex; width: 100%; gap: 10px; }
+.sub-foot .btn { min-height: 48px; }
+.sub-foot .btn.gold { flex: 1; }
+.subscribe .select { padding-right: 42px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%2384968d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+@media (max-width: 340px) { .bank-card .num { font-size: 15.5px; } .sub-foot .btn { padding-left: 14px; padding-right: 14px; } }

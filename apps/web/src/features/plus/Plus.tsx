@@ -41,7 +41,6 @@ import {
   requirePlus,
   setPlusRenewal,
   startPlusTrial,
-  subscribePlus,
   useAccent,
   usePlus,
   usePlusCheckout,
@@ -55,6 +54,8 @@ import { saveSettings } from '../settings/sections/common';
 import { EFFECTS, playEffect } from '../../lib/effects';
 import { PREMIUM_TONES } from '../../lib/sound';
 import { BadgeModal, BubblesModal, GhostModal } from './Looks';
+import { PlusPrice, lastDay, promoOf } from './PlusPrice';
+import { SubscribeModal } from './Subscribe';
 import { PREMIUM_STICKER_COUNT, SHOWCASE, STICKER_PACKS, stickerUrl } from './stickers';
 
 const BADGE_ICONS: Record<string, typeof Crown> = { crown: Crown, star: Star, gem: Gem, heart: Heart, flame: Flame, bolt: Zap, clover: Clover, rocket: Rocket };
@@ -249,14 +250,14 @@ function Compare() {
 export function PlusSection() {
   const me = useApp((s) => s.me);
   const { offered, active, state, offer, hidden } = usePlus();
-  const [busy, setBusy] = useState<null | 'trial' | 'pay' | 'renew' | 'end'>(null);
+  const [busy, setBusy] = useState<null | 'trial' | 'renew' | 'end'>(null);
   const [welcome, setWelcome] = useState(false);
   const { waiting, welcome: paid } = usePlusCheckout();
   const [modal, setModal] = useState<null | FeatureWindow>(null);
   const features = useFeatures(setModal);
   const [chosen, setPlan] = useState<'month' | 'year'>('year');
   const plan = offer?.year ? chosen : 'month';
-  const [choose, setChoose] = useState(false);
+  const [subscribing, setSubscribing] = useState(false);
 
   if (!me) return null;
   if (hidden)
@@ -276,12 +277,6 @@ export function PlusSection() {
   const trial = async () => {
     setBusy('trial');
     if (await startPlusTrial()) setWelcome(true);
-    setBusy(null);
-  };
-  const pay = async (p: 'month' | 'year' = plan) => {
-    setBusy('pay');
-    // once the payment page is open, "Warte auf deine Zahlung …" shows under the buttons
-    if ((await subscribePlus(p)) === 'active') setWelcome(true);
     setBusy(null);
   };
   const endTrial = async () => {
@@ -342,19 +337,19 @@ export function PlusSection() {
               </div>
             </span>
           </div>
-          {(state.source === 'trial' || state.source === 'advent') && offer.payments && (
+          {(state.source === 'trial' || state.source === 'advent') && (
             <div className="setting">
               <span className="txt">
                 <div>{state.source === 'trial' ? 'Plus nach dem Test behalten' : 'Plus danach behalten'}</div>
                 <div className="sub">
                   {waiting
-                    ? 'Warte auf deine Zahlung …'
+                    ? 'Warte auf die Bestätigung deiner Karte …'
                     : // the server lets the first payment wait for the end of the trial when that is two days or more away
                       `${state.until && new Date(state.until).getTime() > Date.now() + 49 * 3_600_000 ? `Ab ${fmtDate(state.until)} ` : ''}${offer.price} pro Monat${offer.year ? ` oder ${offer.year.price} im Jahr` : ''}`}
                 </div>
               </span>
-              <button className="btn small gold" disabled={!!busy} onClick={() => (offer.year ? setChoose(true) : void pay('month'))}>
-                {busy === 'pay' ? <Spinner size={14} /> : 'Abonnieren'}
+              <button className="btn small gold" disabled={!!busy} onClick={() => setSubscribing(true)}>
+                Abonnieren
               </button>
             </div>
           )}
@@ -384,14 +379,12 @@ export function PlusSection() {
       )}
 
       <p className="plus-legal">
-        {offer.payments
-          ? `${
+        {`${
               promoOf(offer)
                 ? `${offer.promo!.label}: Das Monatsabo kostet ${offer.price} statt ${offer.regularPrice} pro Monat – wer bis ${lastDay(offer.promo!.until)} abonniert, behält diesen Preis, solange das Abo läuft. `
                 : `Das Monatsabo kostet ${offer.price} pro Monat${offer.year ? `, das Jahresabo ${offer.year.price} pro Jahr` : ''}. `
-            }Das Abo verlängert sich automatisch um ${offer.year ? 'denselben Zeitraum' : 'einen Monat'}, bis du es kündigst. Du kannst jederzeit zum Ende des bezahlten Zeitraums kündigen. Bezahlt wird sicher über Stripe. `
-          : ''}
-        {state.trialAvailable ? `Der kostenlose Testzeitraum (${offer.trialDays} Tage) endet von selbst – es wird nichts berechnet und kein Zahlungsmittel benötigt. ` : ''}
+            }Das Abo verlängert sich automatisch um ${offer.year ? 'denselben Zeitraum' : 'einen Monat'}, bis du es kündigst. Du kannst jederzeit zum Ende des bezahlten Zeitraums kündigen. Bezahlt wird sicher über Stripe. `}
+        {state.trialAvailable ? `Der kostenlose Testzeitraum (${offer.trialDays} Tage) endet von selbst und braucht kein Zahlungsmittel. Abonnierst du gleich, ist der erste Monat ebenfalls kostenlos: Abgebucht wird erst danach. ` : ''}
         Premium-Sticker: Fluent Emoji von Microsoft (MIT-Lizenz).
       </p>
 
@@ -402,29 +395,20 @@ export function PlusSection() {
               {busy === 'trial' ? <Spinner size={18} /> : <Crown size={19} strokeWidth={2.4} />} {trialLabel(offer.trialDays)}
             </button>
           )}
-          {offer.payments && (
-            <button className={`btn large block ${state.trialAvailable ? 'secondary' : 'gold'}`} disabled={!!busy} onClick={() => void pay()}>
-              {busy === 'pay' ? <Spinner size={18} /> : null} Zahlungspflichtig abonnieren
-            </button>
-          )}
-          {!state.trialAvailable && !offer.payments && (
-            <button className="btn large block unavailable" disabled>
-              <Crown size={19} strokeWidth={2.4} /> Abonnieren
-            </button>
-          )}
+          <button className={`btn large block ${state.trialAvailable ? 'secondary' : 'gold'}`} disabled={!!busy} onClick={() => setSubscribing(true)}>
+            Jetzt abonnieren
+          </button>
           {waiting ? (
             <div className="fine plus-waiting">
-              <Spinner size={14} /> Warte auf deine Zahlung … Sobald sie da ist, ist Plus hier sofort aktiv.
+              <Spinner size={14} /> Warte auf Stripe … Sobald deine Karte bestätigt ist, ist Plus hier sofort aktiv.
             </div>
           ) : (
             <div className="fine">
               {state.trialAvailable
-                ? 'Ohne Zahlungsmittel · endet automatisch'
-                : offer.payments
-                  ? plan === 'year'
-                    ? `${offer.year!.price} für ein ganzes Jahr · jederzeit kündbar`
-                    : `${promoOf(offer) ? `Nur ${offer.price} statt ${offer.regularPrice}` : offer.price} pro Monat · jederzeit kündbar`
-                  : 'Bezahlen ist auf diesem Server noch nicht eingerichtet.'}
+                ? 'Testen geht ohne Karte und endet von selbst'
+                : plan === 'year'
+                  ? `${offer.year!.price} für ein ganzes Jahr · jederzeit kündbar`
+                  : `${promoOf(offer) ? `Nur ${offer.price} statt ${offer.regularPrice}` : offer.price} pro Monat · jederzeit kündbar`}
             </div>
           )}
         </div>
@@ -439,26 +423,7 @@ export function PlusSection() {
         />
       )}
       <FeatureWindows open={modal} onClose={() => setModal(null)} />
-      {choose && (
-        <Modal
-          title="Abo wählen"
-          onClose={() => setChoose(false)}
-          footer={
-            <button
-              className="btn gold"
-              disabled={!!busy}
-              onClick={() => {
-                setChoose(false);
-                void pay();
-              }}
-            >
-              Zahlungspflichtig abonnieren
-            </button>
-          }
-        >
-          <PlusPrice offer={offer} plan={plan} onPlan={setPlan} plain />
-        </Modal>
-      )}
+      {subscribing && <SubscribeModal plan={plan} onPlan={setPlan} onClose={() => setSubscribing(false)} onActive={() => setWelcome(true)} />}
     </div>
   );
 }
@@ -476,54 +441,6 @@ function FeatureWindows({ open, onClose }: { open: FeatureWindow | null; onClose
 const PITCH = 'KI ohne Schlüssel, Effekte, Später senden und vieles mehr – und du unterstützt einen sicheren Messenger ohne Werbung.';
 
 const subName = (plan: string | null | undefined) => (plan === 'year' ? 'Jahresabo' : 'Monatsabo');
-
-type Offer = NonNullable<ReturnType<typeof usePlus>['offer']>;
-
-/** The offer while it runs (and is cheaper than the regular price). */
-const promoOf = (offer: Offer | null) => (offer?.promo && offer.regularPrice && offer.regularPrice !== offer.price ? offer.promo : null);
-
-/** The last day of an offer that ends at `until` (e.g. midnight after 31 December): "31.12." */
-const lastDay = (until: string) => new Date(Date.parse(until) - 1).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
-
-/** The price of Plus. With a yearly plan: the two to choose from; during an offer also the regular price crossed out. */
-function PlusPrice({ offer, plan, onPlan, plain }: { offer: Offer; plan: 'month' | 'year'; onPlan: (p: 'month' | 'year') => void; plain?: boolean }) {
-  const promo = promoOf(offer);
-  const y = offer.year;
-  if (!y)
-    return (
-      <div className={`plus-price${promo ? ' promo' : ''}`}>
-        {promo && (
-          <div className="tag">
-            {promo.label} · nur bis {lastDay(promo.until)}
-          </div>
-        )}
-        <div className="amount">
-          <b>{offer.price}</b>
-          {promo && <s aria-label={`statt ${offer.regularPrice}`}>{offer.regularPrice}</s>}
-          <span>pro Monat</span>
-        </div>
-        <div className="note">{promo ? 'Wer jetzt abonniert, behält den Angebotspreis.' : 'Jederzeit kündbar.'}</div>
-      </div>
-    );
-  return (
-    <div className={`plus-plans${plain ? ' plain' : ''}`} role="radiogroup" aria-label="Abo wählen">
-      <button role="radio" aria-checked={plan === 'year'} className={plan === 'year' ? 'on' : ''} onClick={() => onPlan('year')}>
-        {y.savePercent > 0 && <span className="save">Spare {y.savePercent} %</span>}
-        <span className="mark">{plan === 'year' && <Check size={14} strokeWidth={3.4} />}</span>
-        <span className="nm">Ein Jahr</span>
-        <span className="pr">{y.price}</span>
-        <span className="per">nur {y.perMonth} im Monat</span>
-      </button>
-      <button role="radio" aria-checked={plan === 'month'} className={plan === 'month' ? 'on' : ''} onClick={() => onPlan('month')}>
-        {promo && <span className="save">{promo.label}</span>}
-        <span className="mark">{plan === 'month' && <Check size={14} strokeWidth={3.4} />}</span>
-        <span className="nm">Ein Monat</span>
-        <span className="pr">{offer.price}</span>
-        <span className="per">{promo ? <s>{offer.regularPrice}</s> : 'jeden Monat kündbar'}</span>
-      </button>
-    </div>
-  );
-}
 
 function PlusHero({ text, children }: { text: string; children?: ReactNode }) {
   return (

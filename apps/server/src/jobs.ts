@@ -5,6 +5,7 @@ import { mediaIdFromUrl, deleteMedia } from './modules/media.js';
 import { expireRingingCalls } from './modules/calls.js';
 import { expireSpaceFiles } from './modules/spaceMessages.js';
 import { sendDueMessages } from './modules/scheduled.js';
+import { stopSubscription } from './modules/plus.js';
 
 type Log = { info: (...a: any[]) => void; error: (...a: any[]) => void };
 
@@ -58,8 +59,14 @@ export function startJobs(log: Log) {
       await q(`DELETE FROM security_events WHERE created_at < now() - interval '365 days'`);
     }),
     every('purge-deleted-accounts', 3600_000, async () => {
-      const rows = await q(`SELECT id, avatar_url FROM users WHERE status='deleting' AND deletion_requested_at < now() - interval '30 days' LIMIT 100`);
+      const rows = await q(`SELECT id, avatar_url, deletion_requested_at < now() - interval '37 days' AS overdue FROM users WHERE status='deleting' AND deletion_requested_at < now() - interval '30 days' LIMIT 100`);
       for (const u of rows) {
+        // a subscription must not outlive its account: if Stripe does not answer, the account waits up to a week more
+        const stopped = await stopSubscription(u.id, true).then(
+          () => true,
+          () => false,
+        );
+        if (!stopped && !u.overdue) continue;
         const media = await q(`SELECT id FROM media WHERE owner_id=$1`, [u.id]);
         for (const m of media) await deleteMedia(m.id);
         await q(`DELETE FROM users WHERE id=$1`, [u.id]);

@@ -15,6 +15,7 @@ const PROMO = { label: 'Angebot', until: new Date(Date.now() + 7 * DAY * 1000).t
 
 const sessions = new Map<string, any>();
 const subscriptions = new Map<string, any>();
+const customers = new Map<string, Record<string, string>>();
 const calls: { method: string; path: string; params: URLSearchParams }[] = [];
 let stripeServer: Server;
 
@@ -45,6 +46,7 @@ function startStripe(): Promise<string> {
           payment_status: 'unpaid',
           subscription: null,
           payment_intent: null,
+          customer: params.get('customer'),
           params,
         };
         sessions.set(id, s);
@@ -59,9 +61,17 @@ function startStripe(): Promise<string> {
       }
       const session = path.match(/^checkout\/sessions\/(cs_\w+)$/);
       if (session) return sessions.has(session[1]) ? json(res, 200, sessions.get(session[1])) : json(res, 404, { error: { message: 'No such checkout.session' } });
+      const customer = path.match(/^customers(?:\/(cus_\w+))?$/);
+      if (customer && req.method === 'POST') {
+        if (customer[1] && !customers.has(customer[1])) return json(res, 404, { error: { message: 'No such customer' } });
+        const id = customer[1] ?? `cus_test_${randomBytes(6).toString('hex')}`;
+        customers.set(id, Object.fromEntries(params));
+        return json(res, 200, { id, object: 'customer' });
+      }
       const sub = path.match(/^subscriptions\/(sub_\w+)$/);
       if (sub && subscriptions.has(sub[1])) {
         const s = subscriptions.get(sub[1]);
+        if (req.method === 'DELETE') s.status = 'canceled';
         if (req.method === 'POST' && params.has('cancel_at_period_end')) s.cancel_at_period_end = params.get('cancel_at_period_end') === 'true';
         return json(res, 200, s);
       }
@@ -84,7 +94,7 @@ function pay(sessionId: string) {
       status: trialEnd ? 'trialing' : 'active',
       current_period_end: trialEnd || now() + 30 * DAY,
       cancel_at_period_end: false,
-      customer: 'cus_test_1',
+      customer: s.customer ?? 'cus_test_1',
       metadata: { userId: s.params.get('subscription_data[metadata][userId]') },
       items: { data: [{ price: { recurring: { interval: s.params.get('line_items[0][price_data][recurring][interval]') } } }] },
     });
@@ -312,6 +322,71 @@ describe('Verda Plus with only a Stripe key', () => {
     await fetch(`${base}/plus/checkout/done?ok=1&session_id=${sessionOf(open.url)}`);
     await fetch(`${base}/plus/checkout/done?ok=1&session_id=cs_test_doesnotexist000`);
     expect((await q(`SELECT plus_until FROM users WHERE id=$1`, [V.userId]))[0].plus_until).toBeNull();
+  });
+});
+
+describe('subscribing with name, address and card', () => {
+  const billing = { firstName: 'Nora', lastName: 'Neumann', email: 'nora@example.com', phone: '+49 30 1234567', street: 'Gartenweg 12', zip: '80331', city: 'München', state: 'Bayern', country: 'DE' };
+
+  it('hands the details to Stripe and charges nothing during the free month', async () => {
+    const U = await signup('Nora Neumann');
+    const before = await api(U.token, 'GET', '/plus');
+    const inDays = (iso: string) => (Date.parse(iso) / 1000 - now()) / DAY;
+    expect(inDays(before.firstCharge)).toBeCloseTo(30, 1);
+    const { url } = await api(U.token, 'POST', '/plus/checkout', { plan: 'year', billing });
+    const params = created().at(-1)!.params;
+    expect(customers.get(params.get('customer')!)).toMatchObject({
+      name: 'Nora Neumann',
+      email: 'nora@example.com',
+      'address[line1]': 'Gartenweg 12',
+      'address[postal_code]': '80331',
+      'address[city]': 'München',
+      'address[state]': 'Bayern',
+      'address[country]': 'DE',
+    });
+    expect(params.get('payment_method_collection')).toBe('always');
+    expect(params.has('billing_address_collection')).toBe(false);
+    expect((Number(params.get('subscription_data[trial_end]')) - now()) / DAY).toBeCloseTo(30, 1);
+    pay(sessionOf(url));
+    // the free month is used up by it
+    expect(await api(U.token, 'GET', '/plus')).toMatchObject({ active: true, source: 'stripe', plan: 'year', trialAvailable: false, firstCharge: null });
+  });
+
+  it('is charged at once without a free month left, and keeps one customer at Stripe', async () => {
+    const U = await signup('Otto Ohne');
+    await api(U.token, 'POST', '/plus/trial');
+    await api(U.token, 'POST', '/plus/trial/end');
+    expect((await api(U.token, 'GET', '/plus')).firstCharge).toBeNull();
+    const first = await api(U.token, 'POST', '/plus/checkout', { plan: 'month', billing });
+    const customer = created().at(-1)!.params.get('customer')!;
+    expect(created().at(-1)!.params.has('subscription_data[trial_end]')).toBe(false);
+    expect((await api(U.token, 'POST', '/plus/checkout', { plan: 'month', billing: { ...billing, city: 'Berlin' } })).url).toBe(first.url);
+    expect(customers.get(customer)!['address[city]']).toBe('Berlin');
+    // the customer was deleted at Stripe: a new one, and the old payment page closes
+    customers.delete(customer);
+    const again = await api(U.token, 'POST', '/plus/checkout', { plan: 'month', billing });
+    expect(again.url).not.toBe(first.url);
+    expect(sessions.get(sessionOf(first.url)).status).toBe('expired');
+  });
+
+  it('refuses incomplete details', async () => {
+    const U = await signup('Lena Lücke');
+    for (const wrong of [{ firstName: ' ' }, { email: 'keine' }, { zip: '123' }, { country: 'Deutschland' }, { phone: 'abc' }])
+      await expect(api(U.token, 'POST', '/plus/checkout', { plan: 'year', billing: { ...billing, ...wrong } })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('ends with the account', async () => {
+    const { stopSubscription } = await import('../src/modules/plus.js');
+    const U = await signup('Gustav Gegangen');
+    const { url } = await api(U.token, 'POST', '/plus/checkout', { plan: 'year', billing });
+    pay(sessionOf(url));
+    await api(U.token, 'GET', '/plus');
+    const sub = subscriptions.get(sessions.get(sessionOf(url)).subscription);
+    await stopSubscription(U.userId);
+    expect(sub).toMatchObject({ status: 'trialing', cancel_at_period_end: true });
+    await stopSubscription(U.userId, true);
+    expect(sub.status).toBe('canceled');
+    expect((await api(U.token, 'GET', '/plus')).active).toBe(false);
   });
 });
 

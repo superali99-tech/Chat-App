@@ -12,7 +12,7 @@ import { toUser, toDevice } from '../realtime/io.js';
 import { redis } from '../lib/redis.js';
 import { notifyDevicesChanged } from './keys.js';
 import { plusState } from '../lib/plus.js';
-import { syncPlus } from './plus.js';
+import { stopSubscription, syncPlus } from './plus.js';
 
 export async function meResponse(userId: string) {
   const u = await one(
@@ -299,6 +299,8 @@ export default async function accountRoutes(app: FastifyInstance) {
     const devices = await q(`SELECT id FROM devices WHERE user_id=$1 AND revoked_at IS NULL`, [userId]);
     for (const d of devices) await removeDevice(userId, d.id);
     await revokeSessions({ userId });
+    // no more payments for Plus; the cleanup job tries again if Stripe does not answer now
+    void stopSubscription(userId).catch(() => {});
     return { ok: true, purgeAfterDays: 30 };
   }
 

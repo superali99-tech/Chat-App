@@ -20,7 +20,7 @@ import { applyBusinessCheckout } from './business.js';
 
 const paymentsReady = () => config.plus.enabled && !!config.stripe.secretKey;
 
-async function stripe(path: string, params?: Record<string, string>, method: 'GET' | 'POST' = 'POST') {
+async function stripe(path: string, params?: Record<string, string>, method: 'GET' | 'POST' | 'DELETE' = 'POST') {
   const res = await fetch(`${config.stripe.apiUrl}/v1/${path}`, {
     method,
     headers: { Authorization: `Bearer ${config.stripe.secretKey}`, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -38,6 +38,17 @@ async function plusRow(userId: string) {
   return one<StripeRow>(`SELECT ${PLUS_COLUMNS}, stripe_subscription_id, stripe_customer_id, stripe_checkout_id FROM users WHERE id=$1`, [userId]);
 }
 
+/**
+ * When a subscription made now is charged for the first time; null: at once. The free month comes first for everyone who
+ * has not had it, and during a trial or a gift of Plus it is charged when that ends (Stripe needs 48 hours ahead).
+ */
+function firstCharge(r: PlusRow | undefined): Date | null {
+  const s = plusState(r);
+  if (s.trialAvailable) return new Date(Date.now() + config.plus.trialDays * 86_400_000);
+  if (!s.active || s.source === 'stripe') return null;
+  return new Date(Math.max(Date.parse(s.until!), Date.now() + 49 * 3_600_000));
+}
+
 async function statusFor(userId: string) {
   const r = await plusRow(userId);
   const { price, regularPrice, promo, year } = plusOffer();
@@ -50,6 +61,8 @@ async function statusFor(userId: string) {
     year,
     trialDays: config.plus.trialDays,
     payments: paymentsReady(),
+    /** the first payment of a subscription made now (null: today) */
+    firstCharge: firstCharge(r)?.toISOString() ?? null,
     canCancel: !!r?.stripe_subscription_id && plusState(r).active,
   };
 }
@@ -77,7 +90,8 @@ async function applySubscription(sub: any, userIdHint?: string | null) {
     const item = sub.items?.data?.[0];
     const interval = item?.price?.recurring?.interval ?? item?.plan?.interval ?? sub.metadata?.plan;
     await q(`UPDATE users SET plus_plan=$2 WHERE id=$1`, [user.id, interval === 'year' ? 'year' : 'month']);
-    await setPlus(user.id, new Date(periodEnd * 1000), 'stripe', { cancelAtPeriodEnd: !!sub.cancel_at_period_end });
+    // a subscription that starts with the free month uses it up
+    await setPlus(user.id, new Date(periodEnd * 1000), 'stripe', { cancelAtPeriodEnd: !!sub.cancel_at_period_end, trial: sub.status === 'trialing' });
   } else {
     const ended = await one(
       `UPDATE users SET plus_until = least(plus_until, now()), plus_cancel_at_period_end=false WHERE id=$1 AND plus_source='stripe' AND plus_until > now() RETURNING 1`,
@@ -114,6 +128,53 @@ export async function syncPlus(userId: string) {
   } catch {
     /* Stripe (or the database) not reachable: the next visit tries again */
   }
+}
+
+/** Who subscribes: asked for in the app and handed to Stripe, which writes the invoices. Verda does not keep it. */
+const billingSchema = z
+  .object({
+    firstName: z.string().trim().min(1).max(80),
+    lastName: z.string().trim().min(1).max(80),
+    email: z.string().trim().email().max(200),
+    phone: z.string().trim().regex(/^\+?[\d\s()/-]{5,30}$/),
+    street: z.string().trim().min(3).max(200),
+    zip: z.string().trim().min(3).max(12),
+    city: z.string().trim().min(2).max(100),
+    state: z.string().trim().max(100).default(''),
+    country: z.string().regex(/^[A-Z]{2}$/),
+  })
+  .refine((b) => b.country !== 'DE' || /^\d{5}$/.test(b.zip), { path: ['zip'], message: 'Eine deutsche PLZ hat 5 Ziffern.' });
+
+/** The Stripe customer of a user with these details: brought up to date, or a new one. */
+async function customerFor(userId: string, existing: string | null, b: z.infer<typeof billingSchema>): Promise<string> {
+  const params = {
+    name: `${b.firstName} ${b.lastName}`,
+    email: b.email,
+    phone: b.phone,
+    'address[line1]': b.street,
+    'address[postal_code]': b.zip,
+    'address[city]': b.city,
+    'address[state]': b.state,
+    'address[country]': b.country,
+    'preferred_locales[0]': 'de',
+    'metadata[userId]': userId,
+  };
+  // one that is gone at Stripe (deleted there, or from its test mode) is replaced
+  const updated = existing ? await stripe(`customers/${existing}`, params).catch(() => null) : null;
+  const id = updated?.id ?? (await stripe('customers', params)).id;
+  if (id !== existing) await q(`UPDATE users SET stripe_customer_id=$2 WHERE id=$1`, [userId, id]);
+  return id;
+}
+
+/**
+ * For an account that is being deleted: its subscription must not be charged any more. `now` ends it at once, otherwise
+ * it ends with the paid period, as the account can still be restored.
+ */
+export async function stopSubscription(userId: string, now = false) {
+  const r = await plusRow(userId);
+  if (!r?.stripe_subscription_id || !paymentsReady()) return;
+  const path = `subscriptions/${r.stripe_subscription_id}`;
+  await applySubscription(now ? await stripe(path, undefined, 'DELETE') : await stripe(path, { cancel_at_period_end: 'true' }), userId);
 }
 
 /** Checks Stripe's signature (header "t=…,v1=…") over the raw request body. */
@@ -214,17 +275,19 @@ export default async function plusRoutes(app: FastifyInstance) {
     auth.post('/plus/checkout', { config: { summary: 'Stripe Checkout page for subscribing to Verda Plus' } }, async (req) => {
       const me = req.auth!.sub;
       // apps before 1.8 send nothing and mean the month
-      const { plan } = parse(z.object({ plan: z.enum(['month', 'year']).default('month') }), req.body ?? {});
+      const { plan, billing } = parse(z.object({ plan: z.enum(['month', 'year']).default('month'), billing: billingSchema.optional() }), req.body ?? {});
       if (!paymentsReady()) throw unavailable('payments_not_configured', 'Bezahlen ist auf diesem Server noch nicht eingerichtet.');
       if (await rateLimited(`plus-checkout:${me}`, 10, 3600)) throw badRequest('rate_limited', 'Bitte versuche es später erneut.');
       let r = await plusRow(me);
+      const customer = billing ? await customerFor(me, r?.stripe_customer_id ?? null, billing) : r?.stripe_customer_id ?? null;
       // a payment page that is still open is used again, so nobody pays twice; one that was paid counts now
       if (r?.stripe_checkout_id) {
         const look = () => stripe(`checkout/sessions/${r!.stripe_checkout_id}`, undefined, 'GET').catch(() => null);
         let open = await look();
-        // the other plan is wanted now: the page of the first one closes, so that only one can be paid
-        if (open?.status === 'open' && planOf(open) !== plan) open = await stripe(`checkout/sessions/${r.stripe_checkout_id}/expire`).catch(look);
-        if (open?.status === 'open' && open.url && planOf(open) === plan) return { url: open.url };
+        // the other plan is wanted now, or the page is not for this customer: it closes, so that only one can be paid
+        const same = planOf(open) === plan && (!billing || idOf(open?.customer) === customer);
+        if (open?.status === 'open' && !same) open = await stripe(`checkout/sessions/${r.stripe_checkout_id}/expire`).catch(look);
+        if (open?.status === 'open' && open.url && same) return { url: open.url };
         if (open) {
           await applyCheckout(open, me);
           if (open.status === 'complete') return { url: null, plus: await statusFor(me) };
@@ -233,9 +296,7 @@ export default async function plusRoutes(app: FastifyInstance) {
       }
       if (r?.stripe_subscription_id && plusState(r).active && !r.plus_cancel_at_period_end) throw conflict('already_plus', 'Du hast Verda Plus bereits.');
       const done = `${config.apiUrl}/plus/checkout/done`;
-      const until = r?.plus_until ? new Date(r.plus_until).getTime() : 0;
-      // during the free trial or a gift of Plus, the first payment is due when it ends (Stripe needs at least 48 hours ahead)
-      const trialEnd = (r?.plus_source === 'trial' || r?.plus_source === 'advent') && until > Date.now() + 49 * 3_600_000 ? Math.floor(until / 1000) : null;
+      const charge = firstCharge(r);
       const offer = plusOffer();
       if (plan === 'year' && !offer.year) throw badRequest('no_year_plan', 'Das Jahresabo gibt es auf diesem Server nicht.');
       const stripePrice = plan === 'year' ? config.plus.stripeYearPriceId : config.plus.stripePriceId;
@@ -260,11 +321,15 @@ export default async function plusRoutes(app: FastifyInstance) {
         'metadata[plan]': plan,
         'subscription_data[metadata][userId]': me,
         'subscription_data[metadata][plan]': plan,
-        ...(trialEnd ? { 'subscription_data[trial_end]': String(trialEnd) } : {}),
+        // Stripe checks the card now and charges it on that day
+        ...(charge ? { 'subscription_data[trial_end]': String(Math.floor(charge.getTime() / 1000)) } : {}),
+        payment_method_collection: 'always',
         allow_promotion_codes: 'true',
         locale: 'de',
         expires_at: String(Math.floor(Date.now() / 1000) + 2 * 3600),
-        ...(r?.stripe_customer_id ? { customer: r.stripe_customer_id } : {}),
+        ...(customer ? { customer } : {}),
+        // apps before 1.8.1 do not ask for the address: Stripe does
+        ...(billing ? {} : { billing_address_collection: 'required' }),
       });
       await q(`UPDATE users SET stripe_checkout_id=$2 WHERE id=$1`, [me, session.id]);
       return { url: session.url };

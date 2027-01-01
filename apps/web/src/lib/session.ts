@@ -6,6 +6,7 @@ import { ensureRegistered, initKeystore, maybeRotateSignedPreKey, replenishPreKe
 import { connectSocket, disconnectSocket } from './socket';
 import { emit, on } from './bus';
 import { loadAiKey } from './aiKey';
+import { withCurrentPrices } from './plus';
 import { startPlanned } from './schedule';
 import { useApp, useChats, useLive, toast, type ServerConfig } from './store';
 import { wireMessaging, loadPreviews, refreshPreview, invalidateDevices, flushOutbox } from './messaging';
@@ -61,7 +62,7 @@ function restoreConfig() {
   if (useApp.getState().config) return;
   try {
     const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null') as { base: string; cfg: ServerConfig } | null;
-    if (saved?.base === apiBase() && saved.cfg) useApp.getState().set({ config: saved.cfg });
+    if (saved?.base === apiBase() && saved.cfg) useApp.getState().set({ config: withCurrentPrices(saved.cfg) });
   } catch {
     /* ignore */
   }
@@ -69,7 +70,7 @@ function restoreConfig() {
 
 export async function loadConfig(): Promise<ServerConfig | null> {
   try {
-    const cfg = await api<ServerConfig>('/config', { auth: !!activeAccountId() });
+    const cfg = withCurrentPrices(await api<ServerConfig>('/config', { auth: !!activeAccountId() }));
     useApp.getState().set({ config: cfg, maintenance: cfg.maintenance?.enabled ? cfg.maintenance : null });
     configAt = Date.now();
     try {

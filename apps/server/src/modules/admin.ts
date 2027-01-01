@@ -17,6 +17,7 @@ import { fcmClientFrom, fcmSetup, forgetFcmSetup, pushStatus, pushToUsers, servi
 import { invalidateFlags } from '../lib/features.js';
 import { PLUS_COLUMNS, plusState, setPlus } from '../lib/plus.js';
 import { activateBusiness, suspendBusiness } from './business.js';
+import { stopSubscription } from './plus.js';
 
 const id = z.object({ id: z.string().uuid() });
 const page = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) });
@@ -225,6 +226,7 @@ export default async function adminRoutes(app: FastifyInstance) {
     const { reason } = parse(z.object({ reason: z.string().max(500).default('') }), req.body ?? {});
     await q(`UPDATE users SET status='deleting', deletion_requested_at=now(), status_reason=$2 WHERE id=$1`, [userId, reason || 'Durch Administrator gelöscht']);
     await kickUser(userId, 'deleted');
+    void stopSubscription(userId).catch(() => {});
     await audit(req, 'admin.user.delete', { type: 'user', id: userId }, { reason });
     return { ok: true };
   });
