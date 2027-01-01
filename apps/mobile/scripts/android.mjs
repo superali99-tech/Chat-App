@@ -33,6 +33,8 @@ const [command = 'sync', ...flags] = process.argv.slice(2);
 if (!['sync', 'apk'].includes(command)) fail(`unknown command "${command}" (sync | apk)`);
 const release = flags.includes('--release');
 const version = JSON.parse(readFileSync(join(web, 'package.json'), 'utf8')).version;
+/** The New Year 2027 icon (art/newyear-*.svg) for builds until 31 January 2027; VERDA_ICON=newyear or =normal decides by hand. */
+const newYearIcon = process.env.VERDA_ICON ? process.env.VERDA_ICON === 'newyear' : new Date() < new Date(2027, 1, 1);
 /** background of the start animation in index.html: the launch screen and the web view start in it */
 const NIGHT = '#070d1c';
 
@@ -203,6 +205,14 @@ const roundLogo = logo.replace(/<rect [^>]*\/>/, '<circle cx="256" cy="256" r="2
 // white speech bubble with the leaf cut out: foreground of the adaptive icon and the monochrome (themed) icon
 const mono = readFileSync(join(web, 'public/logo-mono.svg'), 'utf8').replace('fill="#000"', 'fill="#fff"');
 const gradient = svg(`${defs}<rect width="512" height="512" fill="url(#vg)"/>`);
+// layers of the adaptive icon, and both as one picture for Android 7 (square with round corners, and round)
+const art = (name) => readFileSync(join(mobile, `art/newyear-${name}.svg`), 'utf8');
+const background = newYearIcon ? art('background') : gradient;
+const foreground = newYearIcon ? art('foreground') : mono;
+const inner = (source) => source.replace(/^<svg[^>]*>|<\/svg>\s*$/g, '');
+const merged = (radius) => svg(`<clipPath id="shape"><rect width="512" height="512" rx="${radius}"/></clipPath><g clip-path="url(#shape)">${inner(background)}${inner(foreground)}</g>`);
+const square = newYearIcon ? merged(124) : logo;
+const round = newYearIcon ? merged(256) : roundLogo;
 
 const render = (source, size) => sharp(Buffer.from(source), { density: 300 }).resize(size, size).png().toBuffer();
 /** `inner` px of artwork centered on a transparent `size` px canvas */
@@ -215,11 +225,11 @@ const padded = async (source, size, inner) =>
 for (const [density, f] of Object.entries(DENSITIES)) {
   const mipmap = (name) => join(res, `mipmap-${density}`, name);
   mkdirSync(dirname(mipmap('x')), { recursive: true });
-  writeFileSync(mipmap('ic_launcher.png'), await render(logo, Math.round(48 * f)));
-  writeFileSync(mipmap('ic_launcher_round.png'), await render(roundLogo, Math.round(48 * f)));
-  writeFileSync(mipmap('ic_launcher_background.png'), await render(gradient, Math.round(108 * f)));
+  writeFileSync(mipmap('ic_launcher.png'), await render(square, Math.round(48 * f)));
+  writeFileSync(mipmap('ic_launcher_round.png'), await render(round, Math.round(48 * f)));
+  writeFileSync(mipmap('ic_launcher_background.png'), await render(background, Math.round(108 * f)));
   // launchers show 72dp of the 108dp layers: the glyph keeps the proportion it has in the logo
-  writeFileSync(mipmap('ic_launcher_foreground.png'), await padded(mono, Math.round(108 * f), Math.round(72 * f)));
+  writeFileSync(mipmap('ic_launcher_foreground.png'), await padded(foreground, Math.round(108 * f), Math.round(72 * f)));
   writeFileSync(mipmap('ic_launcher_monochrome.png'), await padded(mono, Math.round(108 * f), Math.round(72 * f)));
   mkdirSync(join(res, `drawable-${density}`), { recursive: true });
   writeFileSync(join(res, `drawable-${density}`, 'splash_logo.png'), await render(logo, Math.round(96 * f)));
@@ -286,13 +296,13 @@ edit(join(res, 'values/styles.xml'), (s, anchor) => {
         <item name="android:background">@drawable/splash</item>
         <item name="windowSplashScreenBackground">@color/verda_splash</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/verda_brand</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/${newYearIcon ? 'verda_splash' : 'verda_brand'}</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>`,
   );
 });
 
-console.log(`✔ android/ ready (Verda ${version}${process.env.VERDA_API_URL ? `, server ${process.env.VERDA_API_URL}` : ', server chosen on first start'})`);
+console.log(`✔ android/ ready (Verda ${version}${newYearIcon ? ', New Year icon' : ''}${process.env.VERDA_API_URL ? `, server ${process.env.VERDA_API_URL}` : ', server chosen on first start'})`);
 
 /* ───────────── APK ───────────── */
 

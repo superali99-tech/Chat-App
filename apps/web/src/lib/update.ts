@@ -72,6 +72,9 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.7.1': [
+    'Neues App-Symbol: Verda trägt zum neuen Jahr ein Feuerwerk und eine goldene 2027.',
+  ],
   '1.7.0': [
     'Frohes neues Jahr 2027: Verda startet mit einem Feuerwerk. Abschalten kannst du es unter Du → Design → Start-Animation.',
     'Neue Tastenleiste: Chats, Aktuelles, Communitys, Anrufe und „Du“ – mit deinem Profilbild und einem Punkt, wenn es Neues gibt.',
