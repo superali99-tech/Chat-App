@@ -60,7 +60,7 @@ export function MyQrModal({ onClose }: { onClose: () => void }) {
         <p className="small muted center" style={{ margin: 0, maxWidth: 320 }}>
           Wer diesen Code scannt, kann dich als Kontakt hinzufügen und dir schreiben – ohne deine Telefonnummer zu kennen.
         </p>
-        <div className="row wrap" style={{ justifyContent: 'center' }}>
+        <div className="btn-grid">
           <button className="btn secondary small" onClick={() => void share()}>
             <Share2 size={16} /> Teilen
           </button>

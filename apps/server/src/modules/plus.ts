@@ -1,17 +1,19 @@
 /**
  * Verda Plus subscription: status, free trial, paying with Stripe Checkout, and Stripe's webhook.
- * Paying needs only STRIPE_SECRET_KEY: the price is PLUS_PRICE_CENTS a month (or a Stripe price, STRIPE_PLUS_PRICE_ID).
+ * Paying needs only STRIPE_SECRET_KEY: the price is PLUS_PRICE_CENTS a month or PLUS_YEAR_PRICE_CENTS a year (or prices
+ * set up in Stripe, STRIPE_PLUS_PRICE_ID and STRIPE_PLUS_YEAR_PRICE_ID).
  * Payments, renewals and cancellations are looked up at Stripe when the app asks for the account, so the webhook
  * (STRIPE_WEBHOOK_SECRET) is optional; with it they arrive at once. Without Stripe the free trial still works, and
  * admins can grant Plus in the admin console.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import { config } from '../config.js';
 import { one, q } from '../db.js';
-import { badRequest, conflict, forbidden, unavailable } from '../lib/http.js';
+import { badRequest, conflict, forbidden, parse, unavailable } from '../lib/http.js';
 import { requireAuth } from '../lib/auth.js';
-import { PLUS_COLUMNS, plusOffer, plusState, setPlus, type PlusRow } from '../lib/plus.js';
+import { PLUS_COLUMNS, plusOffer, plusState, setPlus, type PlusPlan, type PlusRow } from '../lib/plus.js';
 import { rateLimited } from '../lib/redis.js';
 import { toUser } from '../realtime/io.js';
 import { applyBusinessCheckout } from './business.js';
@@ -38,18 +40,22 @@ async function plusRow(userId: string) {
 
 async function statusFor(userId: string) {
   const r = await plusRow(userId);
-  const { price, regularPrice, promo } = plusOffer();
+  const { price, regularPrice, promo, year } = plusOffer();
   return {
     ...plusState(r),
     enabled: config.plus.enabled,
     price,
     regularPrice,
     promo,
+    year,
     trialDays: config.plus.trialDays,
     payments: paymentsReady(),
     canCancel: !!r?.stripe_subscription_id && plusState(r).active,
   };
 }
+
+/** the plan a checkout page is for (those from before the yearly plan say nothing: a month) */
+const planOf = (session: any): PlusPlan => (session?.metadata?.plan === 'year' ? 'year' : 'month');
 
 const idOf = (x: any): string | null => (typeof x === 'string' ? x : x?.id ?? null);
 
@@ -67,8 +73,12 @@ async function applySubscription(sub: any, userIdHint?: string | null) {
   // a subscription that is over for good is forgotten, so it is not looked up again
   const over = ['canceled', 'incomplete_expired'].includes(sub.status);
   await q(`UPDATE users SET stripe_subscription_id=$2, stripe_customer_id=coalesce($3, stripe_customer_id) WHERE id=$1`, [user.id, over ? null : sub.id, idOf(sub.customer)]);
-  if (live) await setPlus(user.id, new Date(periodEnd * 1000), 'stripe', { cancelAtPeriodEnd: !!sub.cancel_at_period_end });
-  else {
+  if (live) {
+    const item = sub.items?.data?.[0];
+    const interval = item?.price?.recurring?.interval ?? item?.plan?.interval ?? sub.metadata?.plan;
+    await q(`UPDATE users SET plus_plan=$2 WHERE id=$1`, [user.id, interval === 'year' ? 'year' : 'month']);
+    await setPlus(user.id, new Date(periodEnd * 1000), 'stripe', { cancelAtPeriodEnd: !!sub.cancel_at_period_end });
+  } else {
     const ended = await one(
       `UPDATE users SET plus_until = least(plus_until, now()), plus_cancel_at_period_end=false WHERE id=$1 AND plus_source='stripe' AND plus_until > now() RETURNING 1`,
       [user.id],
@@ -203,13 +213,18 @@ export default async function plusRoutes(app: FastifyInstance) {
 
     auth.post('/plus/checkout', { config: { summary: 'Stripe Checkout page for subscribing to Verda Plus' } }, async (req) => {
       const me = req.auth!.sub;
+      // apps before 1.8 send nothing and mean the month
+      const { plan } = parse(z.object({ plan: z.enum(['month', 'year']).default('month') }), req.body ?? {});
       if (!paymentsReady()) throw unavailable('payments_not_configured', 'Bezahlen ist auf diesem Server noch nicht eingerichtet.');
       if (await rateLimited(`plus-checkout:${me}`, 10, 3600)) throw badRequest('rate_limited', 'Bitte versuche es später erneut.');
       let r = await plusRow(me);
       // a payment page that is still open is used again, so nobody pays twice; one that was paid counts now
       if (r?.stripe_checkout_id) {
-        const open = await stripe(`checkout/sessions/${r.stripe_checkout_id}`, undefined, 'GET').catch(() => null);
-        if (open?.status === 'open' && open.url) return { url: open.url };
+        const look = () => stripe(`checkout/sessions/${r!.stripe_checkout_id}`, undefined, 'GET').catch(() => null);
+        let open = await look();
+        // the other plan is wanted now: the page of the first one closes, so that only one can be paid
+        if (open?.status === 'open' && planOf(open) !== plan) open = await stripe(`checkout/sessions/${r.stripe_checkout_id}/expire`).catch(look);
+        if (open?.status === 'open' && open.url && planOf(open) === plan) return { url: open.url };
         if (open) {
           await applyCheckout(open, me);
           if (open.status === 'complete') return { url: null, plus: await statusFor(me) };
@@ -222,15 +237,17 @@ export default async function plusRoutes(app: FastifyInstance) {
       // during the free trial or a gift of Plus, the first payment is due when it ends (Stripe needs at least 48 hours ahead)
       const trialEnd = (r?.plus_source === 'trial' || r?.plus_source === 'advent') && until > Date.now() + 49 * 3_600_000 ? Math.floor(until / 1000) : null;
       const offer = plusOffer();
-      const price: Record<string, string> = config.plus.stripePriceId
-        ? { 'line_items[0][price]': config.plus.stripePriceId }
+      if (plan === 'year' && !offer.year) throw badRequest('no_year_plan', 'Das Jahresabo gibt es auf diesem Server nicht.');
+      const stripePrice = plan === 'year' ? config.plus.stripeYearPriceId : config.plus.stripePriceId;
+      const price: Record<string, string> = stripePrice
+        ? { 'line_items[0][price]': stripePrice }
         : {
             'line_items[0][price_data][currency]': 'eur',
             // during an offer the subscription keeps the offer's price
-            'line_items[0][price_data][unit_amount]': String(offer.cents),
-            'line_items[0][price_data][recurring][interval]': 'month',
+            'line_items[0][price_data][unit_amount]': String(plan === 'year' ? config.plus.yearCents : offer.cents),
+            'line_items[0][price_data][recurring][interval]': plan,
             'line_items[0][price_data][product_data][name]': `${config.appName} Plus`,
-            'line_items[0][price_data][product_data][description]': 'Premium-Sticker, App-Farben, eigene Schnellreaktionen und mehr – monatlich kündbar',
+            'line_items[0][price_data][product_data][description]': plan === 'year' ? 'Ein Jahr Verda Plus: KI ohne API-Schlüssel, Nachrichten-Effekte, Sticker und mehr' : 'KI ohne API-Schlüssel, Nachrichten-Effekte, Sticker und mehr – monatlich kündbar',
           };
       const session = await stripe('checkout/sessions', {
         mode: 'subscription',
@@ -240,7 +257,9 @@ export default async function plusRoutes(app: FastifyInstance) {
         cancel_url: `${done}?ok=0`,
         client_reference_id: me,
         'metadata[userId]': me,
+        'metadata[plan]': plan,
         'subscription_data[metadata][userId]': me,
+        'subscription_data[metadata][plan]': plan,
         ...(trialEnd ? { 'subscription_data[trial_end]': String(trialEnd) } : {}),
         allow_promotion_codes: 'true',
         locale: 'de',

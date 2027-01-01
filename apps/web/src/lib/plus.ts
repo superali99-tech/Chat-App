@@ -153,7 +153,7 @@ export const ACCENTS: { id: string; name: string; swatch: [string, string] }[] =
   { id: 'ocean', name: 'Ozean', swatch: ['#2b7de9', '#1b4fb0'] },
   { id: 'violet', name: 'Violett', swatch: ['#8b5cf6', '#6528d6'] },
   { id: 'rose', name: 'Rosé', swatch: ['#ec4f8c', '#be1d62'] },
-  { id: 'sunset', name: 'Sonnenuntergang', swatch: ['#ea6a12', '#c2410c'] },
+  { id: 'sunset', name: 'Sonnen\u00aduntergang', swatch: ['#ea6a12', '#c2410c'] },
   { id: 'gold', name: 'Gold', swatch: ['#c9971a', '#946508'] },
   { id: 'graphite', name: 'Graphit', swatch: ['#5b6b82', '#1e293b'] },
 ];

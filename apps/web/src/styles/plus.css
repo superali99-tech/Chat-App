@@ -73,7 +73,7 @@
 .btn.gold:hover { filter: brightness(1.04); }
 a.btn { text-decoration: none; }
 .btn.block { width: 100%; }
-.btn.large { height: 54px; border-radius: 27px; font-size: 16px; }
+.btn.large { min-height: 54px; border-radius: 27px; font-size: 16px; }
 
 /* settings: the card that leads to Verda Plus */
 .plus-promo { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; width: calc(100% - 28px); margin: 12px 14px; padding: 16px 16px 16px 18px; border: 0; border-radius: var(--radius); text-align: left; color: #fff; background: radial-gradient(120% 140% at 0% 0%, #1f9a6e 0%, #0b5c46 48%, #06261f 100%); box-shadow: 0 14px 30px -16px rgba(6, 60, 44, 0.9); }
@@ -124,7 +124,7 @@ a.btn { text-decoration: none; }
 .plus-cta { position: sticky; bottom: 0; z-index: 2; padding: 22px 16px calc(14px + var(--safe-bottom)); background: linear-gradient(to top, var(--bg-pane) 62%, color-mix(in srgb, var(--bg-pane) 0%, transparent)); display: grid; gap: 8px; }
 .plus-cta .fine { text-align: center; font-size: 12.5px; color: var(--text-2); }
 .plus-cta .plus-waiting { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text); }
-.plus-cta .btn.secondary { height: 46px; }
+.plus-cta .btn.secondary { min-height: 46px; }
 
 /* "Mit Verda Plus freischalten" */
 .plus-upsell { text-align: center; padding: 8px 6px 4px; }
@@ -155,7 +155,7 @@ a.btn { text-decoration: none; }
 .update-card .notes li { display: flex; gap: 8px; align-items: flex-start; line-height: 1.38; }
 .update-card .notes li svg { flex: none; margin-top: 2px; opacity: 0.9; }
 .update-card .actions { display: flex; gap: 8px; margin-top: 14px; }
-.update-card .actions .btn { height: 42px; padding: 0 18px; font-size: 14.5px; box-shadow: none; }
+.update-card .actions .btn { min-height: 42px; padding: 5px 18px; font-size: 14.5px; box-shadow: none; }
 .update-card .actions .primary { flex: 1; background: #fff; color: var(--brand-strong); }
 :root[data-theme='dark'] .update-card .actions .primary { color: #0a5c40; }
 .update-card .actions .glass { background: rgba(255, 255, 255, 0.16); color: #fff; border: 1px solid rgba(255, 255, 255, 0.26); }
@@ -217,7 +217,7 @@ a.btn { text-decoration: none; }
 .sticker-credit { margin: 0; color: var(--text-3); font-size: 11.5px; }
 
 /* app colour picker */
-.accent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+.accent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; }
 .accent-grid button { position: relative; display: grid; justify-items: center; gap: 8px; padding: 12px 6px 10px; border: 0; border-radius: 18px; background: var(--bg-input); color: var(--text); font-size: 12.5px; font-weight: 600; }
 .accent-grid button.on { box-shadow: inset 0 0 0 2px var(--brand); background: var(--brand-soft); }
 .accent-grid .dot { width: 42px; height: 42px; border-radius: 50%; box-shadow: 0 8px 16px -8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35); display: grid; place-items: center; color: #fff; }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { softly } from '../../lib/motion';
 import { ArrowLeft, KeyRound, QrCode, Server, ShieldCheck } from 'lucide-react';
 import { generateDH, toB64 } from '@verda/crypto';
 import { api, ApiError, errorText } from '../../lib/api';
@@ -59,7 +60,8 @@ export function OtpInput({ value, onChange, length = 6, autoFocus = true, secret
 
 export default function AuthFlow({ onCancel }: { onCancel?: () => void }) {
   const t = useT();
-  const [step, setStep] = useState<Step>('phone');
+  const [step, showStep] = useState<Step>('phone');
+  const setStep = (s: Step) => softly('tab', () => showStep(s));
   const [country, setCountry] = useState(guessCountry());
   const [phone, setPhone] = useState('');
   const [username, setUsername] = useState('');

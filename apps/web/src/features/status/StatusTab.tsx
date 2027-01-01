@@ -37,6 +37,7 @@ import { Avatar, EmptyState, Menu, Modal, Spinner, Toggle, confirmDialog, useMen
 import { VoiceRecorder, type VoiceResult } from '../chats/VoiceRecorder';
 import { useT } from '../../i18n';
 import { useFeature } from '../../lib/features';
+import { useSoftExit } from '../../lib/motion';
 
 /* ───────────── types ───────────── */
 
@@ -108,6 +109,8 @@ export const CHANNEL_PRIVACY =
 /* ───────────── status composer ───────────── */
 
 function TextComposer({ onClose, onPosted }: { onClose: () => void; onPosted: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useSoftExit(box);
   const [text, setText] = useState('');
   const [bg, setBg] = useState(0);
   const [font, setFont] = useState(0);
@@ -133,7 +136,7 @@ function TextComposer({ onClose, onPosted }: { onClose: () => void; onPosted: ()
     }
   };
   return (
-    <div className="story" style={{ background: BACKGROUNDS[bg] }}>
+    <div className="story" ref={box} style={{ background: BACKGROUNDS[bg] }}>
       <div className="frame" style={{ flexDirection: 'column' }}>
         <div className="head" style={{ justifyContent: 'space-between' }}>
           <button className="icon-btn" style={{ color: '#fff' }} onClick={onClose} aria-label="Schließen">
@@ -193,6 +196,8 @@ function StatusAudienceHint() {
 }
 
 function MediaComposer({ file, voice, onClose, onPosted }: { file?: File; voice?: VoiceResult; onClose: () => void; onPosted: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useSoftExit(box);
   const [caption, setCaption] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const [dur, setDur] = useState<number | null>(voice ? Math.round(voice.duration * 1000) : null);
@@ -218,7 +223,7 @@ function MediaComposer({ file, voice, onClose, onPosted }: { file?: File; voice?
     }
   };
   return (
-    <div className="story">
+    <div className="story" ref={box}>
       <div className="frame">
         <div className="head">
           <button className="icon-btn" style={{ color: '#fff' }} onClick={onClose} aria-label="Schließen">
@@ -278,6 +283,8 @@ function ViewersModal({ statusId, onClose }: { statusId: string; onClose: () => 
 }
 
 export function StatusViewer({ groups, startUserId, onClose, onChanged }: { groups: StatusGroup[]; startUserId: string; onClose: () => void; onChanged: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useSoftExit(box);
   const myId = useApp((s) => s.userId);
   const [gi, setGi] = useState(() => Math.max(0, groups.findIndex((g) => g.userId === startUserId)));
   const group = groups[gi];
@@ -406,7 +413,7 @@ export function StatusViewer({ groups, startUserId, onClose, onChanged }: { grou
 
   const media = absMedia(item.mediaUrl);
   return (
-    <div className="story" role="dialog" aria-label={`Status von ${name}`}>
+    <div className="story" ref={box} role="dialog" aria-label={`Status von ${name}`}>
       <div className="frame" onPointerDown={() => setPaused(true)} onPointerUp={() => setPaused(false)} onPointerLeave={() => setPaused(false)}>
         <div className="bars">
           {group.items.map((x, i) => (

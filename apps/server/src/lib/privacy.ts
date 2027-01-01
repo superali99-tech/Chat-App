@@ -16,11 +16,16 @@ export interface PublicProfile {
   verified: boolean;
   /** has Verda Plus (shown as a small crown) */
   plus: boolean;
+  /** the symbol a Plus member chose instead of the crown */
+  plusBadge: string | null;
   contactName: string | null;
   isContact: boolean;
   blocked: boolean; // viewer blocked this user
   deleted: boolean;
 }
+
+/** the symbols a Plus member can show next to the name (the crown is the default) */
+export const PLUS_BADGES = ['crown', 'star', 'gem', 'heart', 'flame', 'bolt', 'clover', 'rocket'];
 
 export const directKey = (a: string, b: string) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 
@@ -48,7 +53,7 @@ export async function profilesFor(viewerId: string, ids: string[], opts: { withO
   const viewerHidesLastSeen = viewer?.last_seen === 'nobody';
   const rows = await q(
     `SELECT u.id, u.phone, u.username, u.display_name, u.about, u.avatar_url, u.avatar_thumb_url, u.last_seen_at,
-            u.is_business, u.verified, u.status, coalesce(u.plus_until > now(), false) AS plus,
+            u.is_business, u.verified, u.status, coalesce(u.plus_until > now(), false) AS plus, us.data->>'plusBadge' AS plus_badge,
             coalesce(p.last_seen,'everyone') AS v_last_seen, coalesce(p.online,'everyone') AS v_online,
             coalesce(p.profile_photo,'everyone') AS v_photo, coalesce(p.about,'everyone') AS v_about,
             EXISTS(SELECT 1 FROM contacts c WHERE c.owner_id=u.id AND c.contact_user_id=$1) AS has_viewer,
@@ -57,7 +62,7 @@ export async function profilesFor(viewerId: string, ids: string[], opts: { withO
             EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id=u.id AND b.blocked_id=$1) AS blocked_viewer,
             EXISTS(SELECT 1 FROM blocks b WHERE b.blocker_id=$1 AND b.blocked_id=u.id) AS viewer_blocked,
             EXISTS(SELECT 1 FROM chats ch WHERE ch.direct_key = least(u.id::text,$1::text)||':'||greatest(u.id::text,$1::text)) AS has_direct
-       FROM users u LEFT JOIN user_privacy p ON p.user_id=u.id
+       FROM users u LEFT JOIN user_privacy p ON p.user_id=u.id LEFT JOIN user_settings us ON us.user_id=u.id
       WHERE u.id = ANY($2::uuid[])`,
     [viewerId, uniq],
   );
@@ -80,6 +85,7 @@ export async function profilesFor(viewerId: string, ids: string[], opts: { withO
       isBusiness: r.is_business,
       verified: r.verified,
       plus: config.plus.enabled && !deleted && r.plus,
+      plusBadge: config.plus.enabled && !deleted && r.plus && PLUS_BADGES.includes(r.plus_badge) ? r.plus_badge : null,
       contactName: r.contact_name,
       isContact: r.contact_name !== null,
       blocked: r.viewer_blocked,

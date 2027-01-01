@@ -8,7 +8,7 @@
 .link-btn.small { font-size: 13px; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
 .nowrap { white-space: nowrap; }
-.wrap { white-space: normal; overflow-wrap: anywhere; min-width: 160px; max-width: 420px; }
+.table .wrap { white-space: normal; overflow-wrap: anywhere; min-width: 160px; max-width: 420px; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 table.table .num { text-align: right; }
 .refreshing { opacity: .55; transition: opacity .2s; }
@@ -57,7 +57,8 @@ table.table .num { text-align: right; }
 
 /* tables */
 .table-wrap { overflow-x: auto; max-width: 100%; }
-table.table td { overflow-wrap: anywhere; }
+/* long words keep their width: the table scrolls sideways instead of cutting them in two */
+table.table td { overflow-wrap: break-word; }
 table.table:not(.compact) td { vertical-align: middle; }
 table.table.compact th, table.table.compact td { padding: 6px 8px; }
 table.table.hover tbody tr { cursor: pointer; }

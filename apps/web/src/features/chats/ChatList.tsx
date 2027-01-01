@@ -4,6 +4,7 @@ import {
   Archive, ArchiveRestore, BellOff, Check, CheckCheck, Clock, EllipsisVertical, Lock, MessageSquarePlus, Pin, PinOff, Search, Star, Trash2, X, Users, UsersRound, Mail, MailOpen, ArrowLeft, AlertCircle, ListPlus, Megaphone, MonitorSmartphone, Leaf, Settings, Sparkles,
 } from 'lucide-react';
 import { useApp, useChats, useLive, toast } from '../../lib/store';
+import { softly } from '../../lib/motion';
 import { Avatar, EmptyState, Menu, useLongPress, useMenu, promptDialog, choiceDialog } from '../../components/ui';
 import { chatTitle, listTime, previewText, senderName } from '../../lib/format';
 import { deleteChat, markChatUnread, muteDialog, setChatState } from '../../lib/chatActions';
@@ -133,7 +134,7 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
       <div className="pane-header">
         {archived || lockedView ? (
           <>
-            <button className="icon-btn" onClick={() => (lockedView ? setLockedView(false) : setArchived(false))} aria-label={t('Zurück')}>
+            <button className="icon-btn" onClick={() => softly('back', () => (lockedView ? setLockedView(false) : setArchived(false)))} aria-label={t('Zurück')}>
               <ArrowLeft size={20} />
             </button>
             <h1>{lockedView ? 'Gesperrte Chats' : t('Archiviert')}</h1>
@@ -194,7 +195,7 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
           <button
             className="list-item"
             onClick={async () => {
-              if (lockedAccessGranted() || (await requestLockedAccess())) setLockedView(true);
+              if (lockedAccessGranted() || (await requestLockedAccess())) softly('forward', () => setLockedView(true));
             }}
           >
             <div className="avatar" style={{ width: 50, height: 50, background: 'var(--bg-input)', color: 'var(--text-2)' }}>
@@ -207,7 +208,7 @@ export default function ChatList({ archivedView: initialArchived = false }: Chat
           </button>
         )}
         {!archived && !lockedView && !query && archivedCount > 0 && (
-          <button className="list-item" onClick={() => setArchived(true)}>
+          <button className="list-item" onClick={() => softly('forward', () => setArchived(true))}>
             <div className="avatar" style={{ width: 50, height: 50, background: 'var(--bg-input)', color: 'var(--brand)' }}>
               <Archive size={20} />
             </div>

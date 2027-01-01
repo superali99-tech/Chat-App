@@ -573,6 +573,17 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
   const [mediaPreview, setMediaPreview] = useState<LocalMessage[]>([]);
   const [verified, setVer] = useState(false);
   const avatarInput = useRef<HTMLInputElement>(null);
+  // Escape and the phone's back button close the page, unless something is open on top of it
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (e.target as HTMLElement | null)?.closest?.('input, textarea')) return;
+      if (!document.querySelector('.overlay:not([data-leaving]), .menu:not([data-leaving]), .viewer:not([data-leaving])')) close.current();
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
   const isGroup = chat.type === 'group';
   const isAdmin = chat.me.role !== 'member';
   const canEditInfo = isGroup && !chat.me.left && (isAdmin || !chat.settings?.onlyAdminsEditInfo);

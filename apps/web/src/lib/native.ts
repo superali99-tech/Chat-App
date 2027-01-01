@@ -12,7 +12,7 @@ import { cancelNativeCall } from './nativePush';
 import { noteCallLink } from './call';
 
 /** Layers that close on Escape: dialogs, menus, media and status viewers. */
-const DISMISSABLE = '.overlay, .menu, .viewer, .story[role="dialog"]';
+const DISMISSABLE = '.overlay:not([data-leaving]), .menu:not([data-leaving]), .viewer:not([data-leaving]), .story[role="dialog"]:not([data-leaving]), .side-panel';
 
 export function initNativeApp() {
   // Back button: end the start animation, close what is open, else go back, else move the app to the background like

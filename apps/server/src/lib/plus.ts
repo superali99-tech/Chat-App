@@ -8,9 +8,12 @@ export interface PlusRow {
   plus_source: string | null;
   plus_trial_used: boolean;
   plus_cancel_at_period_end: boolean;
+  plus_plan?: string | null;
 }
 
-export const PLUS_COLUMNS = 'plus_until, plus_source, plus_trial_used, plus_cancel_at_period_end';
+export type PlusPlan = 'month' | 'year';
+
+export const PLUS_COLUMNS = 'plus_until, plus_source, plus_trial_used, plus_cancel_at_period_end, plus_plan';
 
 /** What a new subscription costs now: the offer while it runs, else the regular price. */
 export function plusOffer(now = Date.now()) {
@@ -24,11 +27,23 @@ export function plusOffer(now = Date.now()) {
     /** the price without the offer, e.g. "11,99 €" */
     regularPrice: config.plus.priceLabel,
     promo: promo ? { label: p.label, until: new Date(until).toISOString() } : null,
+    year: yearOffer(),
+  };
+}
+
+/** A whole year of Plus, paid at once: its price, what that is a month, and how much it saves against twelve months. */
+function yearOffer() {
+  const cents = config.plus.yearCents;
+  if (cents <= 0) return null;
+  return {
+    price: euro(cents),
+    perMonth: euro(Math.ceil(cents / 12)),
+    savePercent: Math.max(0, Math.floor((1 - cents / (config.plus.priceCents * 12)) * 100)),
   };
 }
 
 /** chats a user can pin to the top of the list */
-export const PIN_LIMIT = { free: 5, plus: 20 };
+export const PIN_LIMIT = { free: 5, plus: 50 };
 
 export function plusState(r: PlusRow | undefined) {
   const until = r?.plus_until ? new Date(r.plus_until) : null;
@@ -39,6 +54,8 @@ export function plusState(r: PlusRow | undefined) {
     /** trial | stripe | admin */
     source: active ? r?.plus_source ?? null : null,
     cancelAtPeriodEnd: active && !!r?.plus_cancel_at_period_end,
+    /** how a running subscription is paid */
+    plan: active && r?.plus_source === 'stripe' ? ((r.plus_plan as PlusPlan | null | undefined) ?? 'month') : null,
     trialAvailable: config.plus.enabled && config.plus.trialDays > 0 && !r?.plus_trial_used && !active,
   };
 }

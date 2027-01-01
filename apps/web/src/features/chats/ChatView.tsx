@@ -38,6 +38,7 @@ import { useApp, useChats, useLive, toast } from '../../lib/store';
 import { chatTitle, dayLabel, disappearingLabel, lastSeenText, previewText, senderName, systemText } from '../../lib/format';
 import { blockUser, clearChat, deleteChat, exportChat, leaveGroup, markChatRead, muteDialog, report, setChatState } from '../../lib/chatActions';
 import { aiAssist, aiInChatsAllowed } from '../../lib/ai';
+import { softly } from '../../lib/motion';
 import { api, errorText } from '../../lib/api';
 import { MessageBubble, type BubbleHandlers } from './MessageBubble';
 import Composer from './Composer';
@@ -135,6 +136,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
   const [votesOf, setVotesOf] = useState<LocalMessage | null>(null);
   const [viewer, setViewer] = useState<{ id: string; once?: boolean } | null>(null);
   const [panel, setPanel] = useState<null | { section?: string }>(null);
+  const showPanel = (p: typeof panel) => softly(p ? 'forward' : 'back', () => setPanel(p));
   const [profileOf, setProfileOf] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQ, setSearchQ] = useState('');
@@ -443,10 +445,10 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
   };
 
   const headerItems: (MenuItem | 'sep')[] = [
-    { label: chat.type === 'group' ? 'Gruppeninfo' : 'Kontaktinfo', onClick: () => setPanel({}) },
+    { label: chat.type === 'group' ? 'Gruppeninfo' : 'Kontaktinfo', onClick: () => showPanel({}) },
     { label: 'Suchen', onClick: () => setSearchOpen(true) },
     { label: 'Nachrichten auswählen', onClick: () => setSelecting(true) },
-    { label: 'Medien, Links und Dokumente', onClick: () => setPanel({ section: 'media' }) },
+    { label: 'Medien, Links und Dokumente', onClick: () => showPanel({ section: 'media' }) },
     { label: muted ? 'Stummschaltung aufheben' : 'Stummschalten', onClick: () => (muted ? void setChatState(chatId, { mutedUntil: null }) : void muteDialog(chat)), hidden: chat.type === 'self' },
     { label: 'Selbstlöschende Nachrichten', onClick: () => void disappearingDialog(chat), hidden: chat.type === 'self' || (chat.type === 'group' && chat.settings?.onlyAdminsEditInfo && !isAdmin) },
     { label: 'Mit KI zusammenfassen', onClick: () => void summarize(), hidden: !aiOn || chat.type === 'self' || !!me?.restrictions?.aiDisabled },
@@ -470,7 +472,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
   const rows: ReactNode[] = [];
   if (!hasMore && !loading)
     rows.push(
-      <div key="e2ee" className="sys-msg e2ee" style={{ cursor: 'pointer' }} onClick={() => setPanel({ section: 'safety' })}>
+      <div key="e2ee" className="sys-msg e2ee" style={{ cursor: 'pointer' }} onClick={() => showPanel({ section: 'safety' })}>
         <Lock size={12} /> Nachrichten und Anrufe sind Ende-zu-Ende-verschlüsselt. Niemand außerhalb dieses Chats – auch nicht Verda – kann sie lesen oder anhören.
       </div>,
     );
@@ -508,7 +510,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
     if (m.type === 'notice') {
       const sec = m.notice?.kind === 'security_changed';
       rows.push(
-        <div key={m.id} id={`m-${m.id}`} className={`sys-msg${sec ? ' security' : ''}`} onClick={sec ? () => setPanel({ section: 'safety' }) : undefined}>
+        <div key={m.id} id={`m-${m.id}`} className={`sys-msg${sec ? ' security' : ''}`} onClick={sec ? () => showPanel({ section: 'safety' }) : undefined}>
           {sec ? <ShieldCheck size={13} /> : m.notice?.kind === 'decrypt_failed' ? <ShieldAlert size={13} /> : null} {m.notice?.text}
         </div>,
       );
@@ -604,7 +606,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
             <button className="icon-btn back-btn" onClick={() => nav('/chats')} aria-label="Zurück">
               <ArrowLeft size={22} />
             </button>
-            <button className="row grow header-title" onClick={() => setPanel(panel ? null : {})} style={{ minWidth: 0 }}>
+            <button className="row grow header-title" onClick={() => showPanel(panel ? null : {})} style={{ minWidth: 0 }}>
               <Avatar name={title} url={avatar} id={chat.peer?.id ?? chatId} size={40} online={chat.type === 'direct' && !!presence?.online} />
               <div style={{ minWidth: 0, textAlign: 'left' }}>
                 <div className="name ellipsis" style={{ fontWeight: 600 }}>
@@ -737,7 +739,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
           </div>
         )}
       </div>
-      {panel && <ChatInfo chat={chat} section={panel.section} onClose={() => setPanel(null)} onJump={(id) => void jumpTo(id)} />}
+      {panel && <ChatInfo chat={chat} section={panel.section} onClose={() => showPanel(null)} onJump={(id) => void jumpTo(id)} />}
 
       {menu && menuMsg && (
         <Menu

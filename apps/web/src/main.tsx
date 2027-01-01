@@ -1,8 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { SoftRouter } from './components/SoftRouter';
 import '@fontsource-variable/inter';
 import './styles/global.css';
 import './styles/app.css';
@@ -19,9 +19,9 @@ if (isNativeApp()) void import('./lib/native').then((n) => n.initNativeApp());
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary variant="full">
-      <BrowserRouter>
+      <SoftRouter>
         <App />
-      </BrowserRouter>
+      </SoftRouter>
     </ErrorBoundary>
   </StrictMode>,
 );

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useApp, useUi } from './lib/store';
 import { boot, startSession } from './lib/session';
@@ -8,6 +8,7 @@ import ProfileSetup from './features/auth/ProfileSetup';
 import Shell from './components/Shell';
 import { AppLock, useAppLock } from './features/settings/AppLock';
 import { unlockAudio } from './lib/sound';
+import { useSoftExit } from './lib/motion';
 import { isNativeApp } from './lib/config';
 import { applyAccent, restoreAccent, useAccent } from './lib/plus';
 import { wireSpaceNotices } from './features/spaces/model';
@@ -162,8 +163,10 @@ export default function App() {
 
 /** Continues the system's launch screen (logo in the middle); the spinner shows only when a start takes long. */
 function Splash() {
+  const ref = useRef<HTMLDivElement>(null);
+  useSoftExit(ref, 260);
   return (
-    <div className="splash">
+    <div className="splash" ref={ref}>
       <img src="/logo.svg" alt="Verda" />
       <Spinner />
     </div>

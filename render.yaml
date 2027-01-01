@@ -52,10 +52,19 @@ services:
       # a bank transfer (Administration → Nutzer → Business freischalten).
       # Push in the Android app (messages and the "Anruf von …" call screen while the app is closed): a free Firebase
       # project. Upload its two files in the app: Einstellungen → Administration → Push & Anrufe (step-by-step guide there). Nothing to set here.
-      # Verda Plus: the monthly price in cents (shown as "11,99 €"), and a limited offer: until PLUS_PROMO_UNTIL new
-      # subscriptions cost PLUS_PROMO_CENTS a month and keep that price (PLUS_PROMO_UNTIL empty: no offer)
+      # The AI assistant is included in Verda Plus, without an API key for members. For that the server needs one key of
+      # its own (console.anthropic.com), billed by use; set a monthly spend limit there. It is secret: add it in the
+      # service's Environment settings, not in this file:
+      #   ANTHROPIC_API_KEY      sk-ant-…
+      # Requests a day for each member (people without Plus use a key of their own in the app):
+      - key: AI_DAILY_LIMIT
+        value: "100"
+      # Verda Plus: the price of a month and of a whole year in cents (shown as "20,99 €" and "69,99 €"), and a limited
+      # offer: until PLUS_PROMO_UNTIL new subscriptions cost PLUS_PROMO_CENTS a month and keep that price (in the past: no offer)
       - key: PLUS_PRICE_CENTS
-        value: "1199"
+        value: "2099"
+      - key: PLUS_YEAR_PRICE_CENTS
+        value: "6999"
       - key: PLUS_PROMO_CENTS
         value: "699"
       - key: PLUS_PROMO_LABEL
@@ -69,7 +78,7 @@ services:
       # server, so that "Manual Sync" on the Blueprint finds a change and deploys it (a sync without changes deploys
       # nothing). "Manual Deploy" → "Deploy latest commit" on the service works without it.
       - key: VERDA_RELEASE
-        value: "1.7.1"
+        value: "1.8.0"
 
   - type: keyvalue
     name: verda-keyvalue

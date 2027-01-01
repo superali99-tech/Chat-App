@@ -126,8 +126,8 @@ export default async function adminRoutes(app: FastifyInstance) {
       [userId],
     );
     if (!u) throw notFound();
-    const { plus_until, plus_source, plus_trial_used, plus_cancel_at_period_end, ...user } = u;
-    const plus = plusState({ plus_until, plus_source, plus_trial_used, plus_cancel_at_period_end });
+    const { plus_until, plus_source, plus_trial_used, plus_cancel_at_period_end, plus_plan, ...user } = u;
+    const plus = plusState({ plus_until, plus_source, plus_trial_used, plus_cancel_at_period_end, plus_plan });
     const devices = await q(
       `SELECT id, name, platform, created_at AS "createdAt", last_active_at AS "lastActiveAt", revoked_at AS "revokedAt" FROM devices WHERE user_id=$1 ORDER BY created_at DESC`,
       [userId],

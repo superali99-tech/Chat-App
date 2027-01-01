@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 
 const DAY = 86_400;
 const now = () => Math.floor(Date.now() / 1000);
-/** a limited offer that is running: 6,99 € instead of 11,99 € a month */
+/** a limited offer that is running: 6,99 € instead of 20,99 € a month */
 const PROMO = { label: 'Angebot', until: new Date(Date.now() + 7 * DAY * 1000).toISOString() };
 
 /* ───────────── a stand-in for Stripe's API ───────────── */
@@ -41,13 +41,20 @@ function startStripe(): Promise<string> {
           mode: params.get('mode'),
           url: `https://checkout.stripe.test/${id}`,
           client_reference_id: params.get('client_reference_id'),
-          metadata: { userId: params.get('metadata[userId]'), kind: params.get('metadata[kind]') ?? undefined },
+          metadata: { userId: params.get('metadata[userId]'), kind: params.get('metadata[kind]') ?? undefined, plan: params.get('metadata[plan]') ?? undefined },
           payment_status: 'unpaid',
           subscription: null,
           payment_intent: null,
           params,
         };
         sessions.set(id, s);
+        return json(res, 200, s);
+      }
+      const expire = path.match(/^checkout\/sessions\/(cs_\w+)\/expire$/);
+      if (expire && req.method === 'POST') {
+        const s = sessions.get(expire[1]);
+        if (s?.status !== 'open') return json(res, 400, { error: { message: 'Only open sessions can be expired' } });
+        s.status = 'expired';
         return json(res, 200, s);
       }
       const session = path.match(/^checkout\/sessions\/(cs_\w+)$/);
@@ -79,6 +86,7 @@ function pay(sessionId: string) {
       cancel_at_period_end: false,
       customer: 'cus_test_1',
       metadata: { userId: s.params.get('subscription_data[metadata][userId]') },
+      items: { data: [{ price: { recurring: { interval: s.params.get('line_items[0][price_data][recurring][interval]') } } }] },
     });
     s.subscription = id;
     s.payment_status = trialEnd ? 'no_payment_required' : 'paid';
@@ -88,6 +96,37 @@ function pay(sessionId: string) {
   }
 }
 
+/* ───────────── a stand-in for the AI provider: remembers which API key asked ───────────── */
+
+const SERVER_KEY = 'sk-ant-server-0123456789abcdefghij';
+const OWN_KEY = 'sk-ant-own-0123456789abcdefghijklm';
+const aiCalls: { path: string; key: string | undefined }[] = [];
+let aiServer: Server;
+
+function startAi(): Promise<string> {
+  aiServer = createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      const path = (req.url ?? '').split('?')[0];
+      // the SDK sends the key as a bearer token (older ones: x-api-key)
+      const key = (req.headers['x-api-key'] as string | undefined) ?? req.headers.authorization?.replace(/^Bearer /, '');
+      aiCalls.push({ path, key });
+      if (key !== SERVER_KEY && key !== OWN_KEY) return json(res, 401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+      if (path.startsWith('/v1/models/')) return json(res, 200, { type: 'model', id: path.split('/').pop(), display_name: 'Claude', created_at: '2026-01-01T00:00:00Z' });
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const send = (type: string, data: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+      send('message_start', { message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-test', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 5, output_tokens: 1 } } });
+      send('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+      send('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'Hallo' } });
+      send('content_block_stop', { index: 0 });
+      send('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 3 } });
+      send('message_stop', {});
+      res.end();
+    });
+  });
+  return new Promise((r) => aiServer.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(aiServer.address() as any).port}`)));
+}
+
 /* ───────────── the Verda server ───────────── */
 
 let base = '';
@@ -95,10 +134,10 @@ let app: any;
 let q: (sql: string, params?: unknown[]) => Promise<any[]>;
 let redis: any;
 
-async function api(token: string | null, method: string, path: string, body?: unknown) {
+async function api(token: string | null, method: string, path: string, body?: unknown, extra: Record<string, string> = {}) {
   const r = await fetch(base + path, {
     method,
-    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const text = await r.text();
@@ -126,6 +165,9 @@ const created = () => calls.filter((c) => c.method === 'POST' && c.path === 'che
 beforeAll(async () => {
   process.env.STRIPE_SECRET_KEY = 'sk_test_verda';
   process.env.STRIPE_API_URL = await startStripe();
+  process.env.ANTHROPIC_API_KEY = SERVER_KEY;
+  process.env.ANTHROPIC_BASE_URL = await startAi();
+  delete process.env.ANTHROPIC_AUTH_TOKEN;
   delete process.env.STRIPE_PLUS_PRICE_ID;
   delete process.env.STRIPE_WEBHOOK_SECRET;
   process.env.PLUS_PROMO_LABEL = PROMO.label;
@@ -147,6 +189,7 @@ afterAll(async () => {
   await pool.end();
   redis?.disconnect();
   stripeServer?.close();
+  aiServer?.close();
 });
 
 describe('Apps up to 1.6', () => {
@@ -160,8 +203,8 @@ describe('Apps up to 1.6', () => {
 describe('Verda Plus with only a Stripe key', () => {
   it('sells the monthly subscription, notices the payment, cancels, renews and ends without a webhook', async () => {
     const U = await signup('Paula Plus');
-    expect((await api(null, 'GET', '/config')).plus).toMatchObject({ enabled: true, payments: true, price: '6,99 €', regularPrice: '11,99 €', promo: PROMO });
-    expect(await api(U.token, 'GET', '/plus')).toMatchObject({ active: false, payments: true, trialAvailable: true, price: '6,99 €', regularPrice: '11,99 €', promo: PROMO });
+    expect((await api(null, 'GET', '/config')).plus).toMatchObject({ enabled: true, payments: true, price: '6,99 €', regularPrice: '20,99 €', promo: PROMO });
+    expect(await api(U.token, 'GET', '/plus')).toMatchObject({ active: false, payments: true, trialAvailable: true, price: '6,99 €', regularPrice: '20,99 €', promo: PROMO });
 
     // the price comes from the server's settings: no price has to be set up in Stripe
     const { url } = await api(U.token, 'POST', '/plus/checkout');
@@ -223,10 +266,10 @@ describe('Verda Plus with only a Stripe key', () => {
     const until = config.plus.promo.until;
     config.plus.promo.until = '2026-01-01T00:00:00+01:00';
     try {
-      expect((await api(null, 'GET', '/config')).plus).toMatchObject({ price: '11,99 €', regularPrice: '11,99 €', promo: null });
+      expect((await api(null, 'GET', '/config')).plus).toMatchObject({ price: '20,99 €', regularPrice: '20,99 €', promo: null });
       const U = await signup('Rita Regulär');
       await api(U.token, 'POST', '/plus/checkout');
-      expect(created().at(-1)!.params.get('line_items[0][price_data][unit_amount]')).toBe('1199');
+      expect(created().at(-1)!.params.get('line_items[0][price_data][unit_amount]')).toBe('2099');
     } finally {
       config.plus.promo.until = until;
     }
@@ -286,5 +329,85 @@ describe('business setup fee with only a Stripe key', () => {
     pay(sessionOf(url));
     await fetch(`${base}/plus/checkout/done?ok=1&kind=business&session_id=${sessionOf(url)}`);
     expect((await q(`SELECT status, activation_source FROM business_profiles WHERE user_id=$1`, [U.userId]))[0]).toEqual({ status: 'active', activation_source: 'stripe' });
+  });
+});
+
+describe('Verda Plus for a year', () => {
+  it('costs 69,99 € once a year and says what it saves', async () => {
+    expect((await api(null, 'GET', '/config')).plus.year).toEqual({ price: '69,99 €', perMonth: '5,84 €', savePercent: 72 });
+    const U = await signup('Jana Jahr');
+    const { url } = await api(U.token, 'POST', '/plus/checkout', { plan: 'year' });
+    expect(Object.fromEntries(created().at(-1)!.params)).toMatchObject({
+      mode: 'subscription',
+      'line_items[0][price_data][unit_amount]': '6999',
+      'line_items[0][price_data][recurring][interval]': 'year',
+      'metadata[plan]': 'year',
+    });
+    pay(sessionOf(url));
+    expect(await api(U.token, 'GET', '/plus')).toMatchObject({ active: true, source: 'stripe', plan: 'year' });
+  });
+
+  it('closes the payment page of the other plan, so only one can be paid', async () => {
+    const U = await signup('Wilma Wechsel');
+    const month = await api(U.token, 'POST', '/plus/checkout', { plan: 'month' });
+    const year = await api(U.token, 'POST', '/plus/checkout', { plan: 'year' });
+    expect(year.url).not.toBe(month.url);
+    expect(sessions.get(sessionOf(month.url)).status).toBe('expired');
+    // the same plan again: the same page
+    expect((await api(U.token, 'POST', '/plus/checkout', { plan: 'year' })).url).toBe(year.url);
+    await expect(api(U.token, 'POST', '/plus/checkout', { plan: 'day' })).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe('The AI assistant', () => {
+  const ask = (token: string, extra?: Record<string, string>) => api(token, 'POST', '/ai/assist', { task: 'correct', text: 'Halo', consentConfirmed: true }, extra);
+
+  it('is included in Plus without an API key, and needs an own key without Plus', async () => {
+    const U = await signup('Karla Klug');
+    await api(U.token, 'POST', '/ai/consent', { accept: true });
+    expect(await api(U.token, 'GET', '/ai/status')).toMatchObject({ available: true, access: 'none', serverKey: true, ownKeys: true, blockedReason: null });
+    const before = aiCalls.length;
+    await expect(ask(U.token)).rejects.toMatchObject({ status: 403, body: { error: 'ai_plus_required' } });
+    expect(aiCalls.length).toBe(before);
+
+    // with a key of her own: that key is used, and nothing counts against a limit
+    const own = { 'x-ai-key': OWN_KEY };
+    expect(await api(U.token, 'GET', '/ai/status', undefined, own)).toMatchObject({ access: 'own' });
+    expect(await ask(U.token, own)).toMatchObject({ text: 'Hallo' });
+    expect(aiCalls.at(-1)!.key).toBe(OWN_KEY);
+    expect((await api(U.token, 'GET', '/ai/status', undefined, own)).usedToday).toBe(0);
+
+    // with Plus: the server's key, even if the app still sends the own one
+    await api(U.token, 'POST', '/plus/trial');
+    expect(await api(U.token, 'GET', '/ai/status')).toMatchObject({ access: 'plus', dailyLimit: 200 });
+    expect(await ask(U.token)).toMatchObject({ text: 'Hallo' });
+    expect(aiCalls.at(-1)!.key).toBe(SERVER_KEY);
+    await ask(U.token, own);
+    expect(aiCalls.at(-1)!.key).toBe(SERVER_KEY);
+    expect((await api(U.token, 'GET', '/ai/status')).usedToday).toBe(2);
+  });
+
+  it('checks an own key before the app keeps it', async () => {
+    const U = await signup('Kim Key');
+    await expect(api(U.token, 'POST', '/ai/key/check', {}, { 'x-ai-key': 'hallo' })).rejects.toMatchObject({ status: 400 });
+    await expect(api(U.token, 'POST', '/ai/key/check', {}, { 'x-ai-key': 'sk-ant-wrong-0123456789abcdefghij' })).rejects.toMatchObject({ status: 503, body: { error: 'ai_auth' } });
+    expect(await api(U.token, 'POST', '/ai/key/check', {}, { 'x-ai-key': OWN_KEY })).toEqual({ ok: true });
+  });
+});
+
+describe('The symbol of a Plus member', () => {
+  it('is seen by others while Plus runs, and only the known ones', async () => {
+    const U = await signup('Gina Glück');
+    const V = await signup('Viktor Sieht');
+    await api(U.token, 'PUT', '/me/settings', { plusBadge: 'clover' });
+    const seen = async () => {
+      const { id } = await api(V.token, 'POST', '/chats/direct', { userId: U.userId });
+      return (await api(V.token, 'GET', `/chats/${id}`)).peer;
+    };
+    expect(await seen()).toMatchObject({ plus: false, plusBadge: null });
+    await api(U.token, 'POST', '/plus/trial');
+    expect(await seen()).toMatchObject({ plus: true, plusBadge: 'clover' });
+    await api(U.token, 'PUT', '/me/settings', { plusBadge: '<b>x</b>' });
+    expect(await seen()).toMatchObject({ plus: true, plusBadge: null });
   });
 });

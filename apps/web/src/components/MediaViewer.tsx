@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Download, Forward, MessageSquare, X } from 'lucide-react';
 import type { LocalMessage } from '../lib/types';
@@ -7,6 +7,7 @@ import { Avatar, Spinner } from './ui';
 import { senderName, timeShort, dayLabel, mentionText } from '../lib/format';
 import { saveBlob, downloadMedia, extFor } from '../lib/media';
 import { toast } from '../lib/store';
+import { useSoftExit } from '../lib/motion';
 
 function Item({ m, viewOnce }: { m: LocalMessage; viewOnce?: boolean }) {
   const { url, progress, error } = useMediaUrl(m.media, m.chatId, true);
@@ -50,9 +51,11 @@ export function MediaViewer({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [list.length, onClose, viewOnce]);
+  const ref = useRef<HTMLDivElement>(null);
+  useSoftExit(ref, 200);
   if (!m) return null;
   return createPortal(
-    <div className="viewer" role="dialog" aria-label="Medienansicht">
+    <div className="viewer" ref={ref} role="dialog" aria-label="Medienansicht">
       <div className="vbar">
         <Avatar name={senderName(m.senderId)} id={m.senderId} size={36} />
         <div className="grow" style={{ minWidth: 0 }}>

@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { colorFor, initials } from '../lib/format';
 import { useUi } from '../lib/store';
 import { absMedia } from '../lib/api';
+import { useSoftExit } from '../lib/motion';
 import { t } from '../i18n';
 
 export function Avatar({ name, url, id, size = 46, online, ring, onClick }: { name: string; url?: string | null; id?: string; size?: number; online?: boolean; ring?: 'new' | 'seen'; onClick?: () => void }) {
@@ -54,8 +55,10 @@ export function Modal({ title, onClose, children, footer, wide, full, headerExtr
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
+  const ref = useRef<HTMLDivElement>(null);
+  useSoftExit(ref, 240);
   return createPortal(
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="overlay" ref={ref} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal${wide ? ' wide' : ''}${full ? ' full' : ''}`} role="dialog" aria-modal="true">
         {title !== undefined && (
           <div className="modal-head">
@@ -99,11 +102,13 @@ export function safeInsets() {
  */
 export function Menu({ x, y, flip, items, onClose, header }: { x: number; y: number; flip?: number; items: (MenuItem | 'sep')[]; onClose: () => void; header?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: x, top: y });
+  const [pos, setPos] = useState<React.CSSProperties>({ left: x, top: y });
+  useSoftExit(ref, 140);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const r = el.getBoundingClientRect();
+    // the real size: while it opens, the menu is drawn a little smaller
+    const r = { width: el.offsetWidth, height: el.offsetHeight };
     const safe = safeInsets();
     const minTop = safe.top + 8;
     const maxBottom = window.innerHeight - safe.bottom - 8;
@@ -112,7 +117,11 @@ export function Menu({ x, y, flip, items, onClose, header }: { x: number; y: num
       const above = (flip ?? y) - 6 - r.height;
       top = above >= minTop ? above : maxBottom - r.height;
     }
-    setPos({ left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(minTop, top) });
+    top = Math.max(minTop, top);
+    const left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8));
+    // it grows out of the corner next to the finger
+    const from = x - left > r.width / 2 || left + r.width > window.innerWidth - 40 ? '100%' : '0%';
+    setPos({ left, top, transformOrigin: `${from} ${top < y - 1 ? '100%' : '0%'}` });
   }, [x, y, flip]);
   useEffect(() => {
     const close = (e: Event) => {
@@ -206,9 +215,15 @@ export function Toast() {
     return () => clearTimeout(tm);
   }, [toast]);
   if (!visible) return null;
+  return <ToastBubble kind={visible.kind} text={visible.text} onClose={() => setVisible(null)} />;
+}
+
+function ToastBubble({ kind, text, onClose }: { kind?: string; text: string; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useSoftExit(ref, 200);
   return (
-    <div className={`toast ${visible.kind ?? ''}`} role="status" aria-live="polite" onClick={() => setVisible(null)}>
-      {visible.text}
+    <div className={`toast ${kind ?? ''}`} ref={ref} role="status" aria-live="polite" onClick={onClose}>
+      {text}
     </div>
   );
 }

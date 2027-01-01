@@ -33,14 +33,14 @@ import adventRoutes from './modules/advent.js';
 import spacesRoutes from './modules/spaces.js';
 import spaceMessageRoutes from './modules/spaceMessages.js';
 import { latestAppRelease } from './lib/appRelease.js';
-import { plusOffer } from './lib/plus.js';
+import { PIN_LIMIT, plusOffer } from './lib/plus.js';
 import { flagsFor } from './lib/features.js';
 
 export async function buildApp() {
   const app = Fastify({
     logger: {
       level: process.env.LOG_LEVEL ?? (config.isProd ? 'info' : 'info'),
-      redact: ['req.headers.authorization', 'req.body.code', 'req.body.pin', 'req.body.refreshToken'],
+      redact: ['req.headers.authorization', 'req.headers["x-ai-key"]', 'req.body.code', 'req.body.pin', 'req.body.refreshToken'],
       ...(config.isProd ? {} : { transport: undefined }),
     },
     trustProxy: config.publicWeb ? (_address, hop) => hop < 2 : config.trustProxy,
@@ -106,6 +106,9 @@ export async function buildApp() {
         price: plusOffer().price,
         regularPrice: plusOffer().regularPrice,
         promo: plusOffer().promo,
+        // a whole year, paid at once
+        year: plusOffer().year,
+        pins: PIN_LIMIT.plus,
         trialDays: config.plus.trialDays,
         payments: !!config.stripe.secretKey,
       },
@@ -121,6 +124,8 @@ export async function buildApp() {
         loginCodeInApp: config.sms.provider === 'console' && config.sms.showLoginCode,
         ai: aiAvailable(),
         aiWebSearch: aiAvailable() && config.ai.webSearch,
+        // the assistant with an API key of one's own, for people without Plus
+        aiOwnKey: config.ai.ownKeys,
         gifs: !!config.gif.giphyApiKey,
         turn: config.turn.turnUrls.length > 0,
         push: await pushStatus(),

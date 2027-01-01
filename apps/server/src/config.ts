@@ -6,7 +6,8 @@ const num = (v: string | undefined, d: number) => (v === undefined || v === '' ?
 const list = (v: string | undefined) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
 /** an amount in cents as the app shows it: 249 → "2,49 €", 3000 → "30 €" */
 export const euro = (cents: number) => `${Math.floor(cents / 100)}${cents % 100 ? ',' + String(cents % 100).padStart(2, '0') : ''} €`;
-const plusPriceCents = num(env.PLUS_PRICE_CENTS, 1199);
+const plusPriceCents = num(env.PLUS_PRICE_CENTS, 2099);
+const plusYearCents = num(env.PLUS_YEAR_PRICE_CENTS, 6999);
 const businessFeeCents = num(env.BUSINESS_FEE_CENTS, 3000);
 
 const isProd = env.NODE_ENV === 'production';
@@ -138,7 +139,12 @@ export const config = {
   ai: {
     apiKeyConfigured: !!(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN),
     model: env.AI_MODEL ?? 'claude-opus-5-5',
+    /** requests a day with the server's key: for Verda Plus members (for everyone when Plus is turned off) */
     dailyRequestLimit: num(env.AI_DAILY_LIMIT, 200),
+    /** the same for accounts without Plus; 0: they use their own API key, or get Plus */
+    freeDailyLimit: num(env.AI_FREE_DAILY_LIMIT, 0),
+    /** people may use the assistant with an API key of their own (it stays on their device) */
+    ownKeys: bool(env.AI_OWN_KEYS, true),
     webSearch: bool(env.AI_WEB_SEARCH, true),
     /** low | medium | high | xhigh | max – 'low' keeps chat answers fast and cheap */
     effort: (env.AI_EFFORT ?? 'low') as 'low' | 'medium' | 'high' | 'xhigh' | 'max',
@@ -170,6 +176,10 @@ export const config = {
     priceLabel: env.PLUS_PRICE_LABEL || euro(plusPriceCents),
     /** optional: a recurring monthly price set up in Stripe (price_…), used instead of the amounts here */
     stripePriceId: env.STRIPE_PLUS_PRICE_ID ?? '',
+    /** the price of a whole year in cents, paid at once; 0: no yearly plan */
+    yearCents: plusYearCents,
+    /** optional: a recurring yearly price set up in Stripe, used instead of `yearCents` */
+    stripeYearPriceId: env.STRIPE_PLUS_YEAR_PRICE_ID ?? '',
     /**
      * A limited offer: while it runs, new subscriptions cost `cents` a month instead of the
      * regular price, and keep that price for as long as they run. PLUS_PROMO_UNTIL empty (or in the past): no offer.

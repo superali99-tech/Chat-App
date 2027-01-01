@@ -3,6 +3,7 @@
  * fee that activates the account. Until it is paid (or an admin confirms it) the business is not visible.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { softly } from '../../lib/motion';
 import {
   ArrowLeft,
   ArrowRight,
@@ -316,7 +317,8 @@ export function SetupWizard({
   onCancel: () => void;
 }) {
   const me = useApp((s) => s.me);
-  const [step, setStep] = useState(0);
+  const [step, showStep] = useState(0);
+  const setStep = (n: number) => softly(n > step ? 'forward' : 'back', () => showStep(n));
   const [shop, setShop] = useState({ name: initial?.name ?? me?.displayName ?? '', category: initial?.category ?? '', description: initial?.description ?? '' });
   const [billing, setBilling] = useState<Billing>(initial?.billing ?? emptyBilling(me?.displayName ?? ''));
   const [shown, setShown] = useState<Errors>({});

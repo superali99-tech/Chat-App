@@ -173,7 +173,7 @@ export default function SecuritySection() {
         <div className="section-title">Verschlüsselung</div>
         <SettingRow
           icon={<ShieldAlert size={20} />}
-          title="Sicherheitsbenachrichtigungen"
+          title={'Sicherheits\u00adbenachrichtigungen'}
           sub="Hinweis im Chat anzeigen, wenn sich die Sicherheitsnummer eines Kontakts ändert (z. B. neues Gerät)"
           right={<Toggle on={me.settings?.securityNotifications !== false} onChange={(v) => void saveSettings({ securityNotifications: v })} label="Sicherheitsbenachrichtigungen" />}
         />
