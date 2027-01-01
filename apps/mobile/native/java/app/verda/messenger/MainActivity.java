@@ -9,9 +9,10 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        // Verda's own plugins: the home-screen widget, and pushes with the incoming call screen
+        // Verda's own plugins: the home-screen widget, pushes with the incoming call screen, and the address book
         registerPlugin(VerdaWidgetPlugin.class);
         registerPlugin(VerdaPushPlugin.class);
+        registerPlugin(VerdaContactsPlugin.class);
         super.onCreate(savedInstanceState);
         onAppIntent(getIntent());
     }

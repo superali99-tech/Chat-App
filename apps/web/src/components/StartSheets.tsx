@@ -84,7 +84,9 @@ export function StartSheets() {
 
   const afterWhatsNew = async () => {
     markVersionSeen();
-    setStep((await permissionsToAsk()) ? 'permissions' : null);
+    const ask = await permissionsToAsk();
+    setStep(ask ? 'permissions' : null);
+    if (!ask) void syncDeviceContacts().catch(() => {});
   };
 
   if (step === 'whatsnew') return <WhatsNewSheet version={APP_VERSION} notes={notesSince(seenAtStart)} onClose={() => void afterWhatsNew()} />;
@@ -99,27 +101,42 @@ function PermissionSheet({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState<null | 'contacts' | 'notifications' | 'all'>(null);
   const [found, setFound] = useState<number | null>(null);
 
+  const readContacts = () =>
+    void syncDeviceContacts(true)
+      .then((r) => r && setFound(r.registered))
+      .catch(() => {});
+
+  // also when coming back from the Android settings, where a blocked permission can be allowed
   useEffect(() => {
+    let stop: (() => void) | null = null;
+    let gone = false;
     void import('../lib/native').then(async (n) => {
-      setContacts(await n.contactsPermission());
-      setNotes(await n.notificationPermission());
+      let before: Permission | null = null;
+      const look = async () => {
+        const [c, p] = await Promise.all([n.contactsPermission(), n.notificationPermission()]);
+        if (gone) return;
+        if (before === 'denied' && c === 'granted') readContacts();
+        before = c;
+        setContacts(c);
+        setNotes(p);
+      };
+      if (!gone) stop = n.onAppReturn(() => void look());
+      await look();
     });
+    return () => {
+      gone = true;
+      stop?.();
+    };
   }, []);
 
   const allowContacts = async () => {
-    const native = await import('../lib/native');
-    const p = await native.requestContactsPermission();
+    const p = await (await import('../lib/native')).requestContactsPermission();
     setContacts(p);
-    if (p === 'granted')
-      void syncDeviceContacts(true)
-        .then((r) => r && setFound(r.registered))
-        .catch(() => {});
-    return p;
+    if (p === 'granted') readContacts();
   };
   const allowNotifications = async () => {
     const p = await (await import('../lib/native')).requestNotificationPermission();
     setNotes(p);
-    return p;
   };
   const run = async (what: 'contacts' | 'notifications' | 'all') => {
     setBusy(what);
@@ -142,7 +159,9 @@ function PermissionSheet({ onClose }: { onClose: () => void }) {
         <Check size={16} strokeWidth={3} /> Erlaubt
       </span>
     ) : p === 'denied' ? (
-      <span className="muted small">Blockiert</span>
+      <button className="btn small secondary" onClick={() => void import('../lib/native').then((n) => n.openAppSettings())}>
+        Öffnen
+      </button>
     ) : (
       <button className="btn small" disabled={!!busy || loading} onClick={() => void run(what)}>
         {busy === what ? <Spinner size={14} /> : 'Erlauben'}
@@ -171,7 +190,17 @@ function PermissionSheet({ onClose }: { onClose: () => void }) {
           </span>
           <div className="txt">
             <b>Zugriff auf Kontakte</b>
-            <span>{found !== null ? (found === 1 ? '1 deiner Kontakte nutzt Verda' : `${found} deiner Kontakte nutzen Verda`) : 'Sieh, wer aus deinem Adressbuch Verda nutzt, und schreib ihnen direkt.'}</span>
+            <span>
+              {found !== null
+                ? found === 0
+                  ? 'Gelesen. Bisher nutzt noch keiner deiner Kontakte Verda.'
+                  : found === 1
+                    ? '1 deiner Kontakte nutzt Verda'
+                    : `${found} deiner Kontakte nutzen Verda`
+                : contacts === 'denied'
+                  ? 'Noch nicht erlaubt. Tippe auf „Öffnen“, dann auf „Berechtigungen“ und „Kontakte“.'
+                  : 'Sieh, wer aus deinem Adressbuch Verda nutzt, und schreib ihnen direkt.'}
+            </span>
           </div>
           {status(contacts, 'contacts')}
         </div>
@@ -182,7 +211,7 @@ function PermissionSheet({ onClose }: { onClose: () => void }) {
           </span>
           <div className="txt">
             <b>Benachrichtigungen</b>
-            <span>Für neue Nachrichten und Anrufe – damit du nichts verpasst.</span>
+            <span>{notes === 'denied' ? 'Noch nicht erlaubt. Tippe auf „Öffnen“ und dann auf „Benachrichtigungen“.' : 'Für neue Nachrichten und Anrufe – damit du nichts verpasst.'}</span>
           </div>
           {status(notes, 'notifications')}
         </div>

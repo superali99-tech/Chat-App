@@ -255,6 +255,7 @@ a.btn { text-decoration: none; }
 .perm-card .txt span { display: block; margin-top: 2px; color: var(--text-2); font-size: 13px; line-height: 1.4; }
 .perm-card .done { display: inline-flex; align-items: center; gap: 4px; color: var(--brand); font-weight: 700; font-size: 14px; white-space: nowrap; }
 .perm-card .btn { flex: none; }
+.perm-card .btn.secondary { background: color-mix(in srgb, var(--text) 12%, transparent); }
 .perm-sheet .actions { display: grid; gap: 6px; margin-top: 8px; }
 .perm-sheet .fine { margin: 4px 0 0; text-align: center; color: var(--text-3); font-size: 12px; line-height: 1.45; }
 

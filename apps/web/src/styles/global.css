@@ -168,7 +168,7 @@ summary { cursor: pointer; }
 
 /* ───── layout ───── */
 .shell { display: flex; height: 100%; width: 100%; overflow: hidden; background: var(--bg); }
-.nav-rail { width: var(--nav-w); flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0; padding-top: calc(14px + var(--safe-top)); background: var(--bg-pane); border-right: 1px solid var(--border); }
+.nav-rail { width: var(--nav-w); flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: calc(14px + var(--safe-top)) 0 calc(14px + var(--safe-bottom)); background: var(--bg-pane); border-right: 1px solid var(--border); }
 .nav-rail .spacer { flex: 1; }
 .nav-btn { position: relative; width: 48px; height: 48px; border-radius: 16px; border: 0; background: transparent; color: var(--text-2); display: grid; place-items: center; transition: background 0.2s, color 0.2s, transform 0.12s var(--ease); }
 .nav-btn:hover { background: var(--bg-hover); color: var(--text); }
@@ -252,6 +252,7 @@ summary { cursor: pointer; }
 .pane-header .titles .s { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pane-header .titles .s.live { color: var(--brand); }
 .pane-body { flex: 1; min-height: 0; }
+@media (min-width: 761px) { .list-pane .pane-body { padding-bottom: calc(12px + var(--safe-bottom)); } }
 
 /* ───── controls ───── */
 .icon-btn { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 0; background: transparent; color: var(--text-2); display: inline-grid; place-items: center; transition: background 0.15s, color 0.15s, transform 0.12s var(--ease); }
@@ -535,16 +536,17 @@ button.setting:active { background-color: var(--bg-active); }
 .mention-list { position: absolute; left: 10px; right: 10px; bottom: 100%; max-height: 240px; z-index: 6; }
 
 /* menus & sheets */
-.overlay { position: fixed; inset: 0; z-index: 100; background: rgba(4, 10, 8, 0.5); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; animation: fade 0.2s ease; }
-.modal { width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 40px); background: var(--bg-elev); border: 1px solid var(--border); border-radius: 26px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; overflow: hidden; animation: pop 0.22s var(--ease); }
+.overlay { position: fixed; inset: 0; z-index: 100; background: rgba(4, 10, 8, 0.5); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; animation: fade 0.2s ease; /* between the system bars: a tablet's taskbar would cover the buttons */ padding: var(--safe-top) 0 var(--safe-bottom); }
+.modal { width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 40px - var(--safe-top) - var(--safe-bottom)); background: var(--bg-elev); border: 1px solid var(--border); border-radius: 26px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; overflow: hidden; animation: pop 0.22s var(--ease); }
 .modal.wide { width: min(820px, calc(100vw - 24px)); }
 .modal.full { width: 100vw; height: 100vh; max-height: none; border-radius: 0; border: 0; }
+.overlay:has(> .modal.full) { padding: 0; }
 .modal-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 14px 20px; border-bottom: 1px solid var(--border); }
 .modal-head h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; flex: 1; }
 .modal-body { padding: 16px; overflow-y: auto; }
 .modal-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border); }
 @media (max-width: 760px) {
-  .overlay { align-items: flex-end; }
+  .overlay { align-items: flex-end; padding: 0; }
   .modal { width: 100vw; max-height: 92vh; border-width: 1px 0 0; border-radius: 28px 28px 0 0; padding-bottom: var(--safe-bottom); animation: sheet-up 0.38s cubic-bezier(0.32, 0.72, 0, 1); }
   .overlay[data-leaving] > .modal { animation: leave-sheet 0.24s cubic-bezier(0.4, 0, 0.8, 0.4) forwards !important; }
   .modal:not(.full)::before { content: ''; flex: none; width: 40px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: color-mix(in srgb, var(--text) 22%, transparent); }
@@ -633,7 +635,7 @@ a.banner { text-decoration: none; }
 .welcome img { width: 96px; opacity: 0.95; filter: drop-shadow(0 18px 34px color-mix(in srgb, var(--brand) 40%, transparent)); animation: float 6s ease-in-out infinite; }
 @keyframes float { 50% { transform: translateY(-8px); } }
 .welcome h2 { color: var(--text); margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
-.welcome .lock-note { position: absolute; bottom: 24px; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-3); }
+.welcome .lock-note { position: absolute; bottom: calc(24px + var(--safe-bottom)); display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-3); }
 
 /* calls */
 .call-screen { position: fixed; inset: 0; z-index: 150; background: radial-gradient(90% 60% at 50% 0%, #11392b, transparent 70%), #07100c; color: #fff; display: flex; flex-direction: column; animation: fade 0.28s ease backwards; }

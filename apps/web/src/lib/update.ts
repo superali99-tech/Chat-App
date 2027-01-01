@@ -72,6 +72,10 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.8.2': [
+    'Kontakte: Erlaubst du den Zugriff, erkennt Verda das jetzt richtig und zeigt dir, wer schon dabei ist.',
+    'Besser auf Tablets: Die Leiste am unteren Rand verdeckt keine Knöpfe mehr.',
+  ],
   '1.8.1': [
     'Plus abonnieren: Name, Adresse und Bankkarte in drei einfachen Schritten. Im ersten Monat wird nichts abgebucht.',
     'Neue Preise für Plus: 20,99 € im Monat oder 69,99 € im Jahr – jetzt überall in der App.',

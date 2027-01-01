@@ -78,7 +78,7 @@ services:
       # server, so that "Manual Sync" on the Blueprint finds a change and deploys it (a sync without changes deploys
       # nothing). "Manual Deploy" → "Deploy latest commit" on the service works without it.
       - key: VERDA_RELEASE
-        value: "1.8.1"
+        value: "1.8.2"
 
   - type: keyvalue
     name: verda-keyvalue

@@ -2,14 +2,21 @@
  * Android/iOS app (Capacitor): integration with the system UI.
  * Loaded on demand inside the apps only (see isNativeApp), so the web build does not carry it.
  */
-import { SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { SystemBars, SystemBarsStyle, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { Contacts } from '@capacitor-community/contacts';
 import { useApp } from './store';
 import { playIntroOnReturn, skipIntro } from './introAgain';
 import { cancelNativeCall } from './nativePush';
 import { noteCallLink } from './call';
+
+/** apps/mobile/native/java/app/verda/messenger/VerdaContactsPlugin.java */
+const VerdaContacts = registerPlugin<{
+  checkPermissions(): Promise<{ contacts: string }>;
+  requestPermissions(): Promise<{ contacts: string }>;
+  read(): Promise<{ contacts: { name: string; phone: string }[] }>;
+  openSettings(): Promise<void>;
+}>('VerdaContacts');
 
 /** Layers that close on Escape: dialogs, menus, media and status viewers. */
 const DISMISSABLE = '.overlay:not([data-leaving]), .menu:not([data-leaving]), .viewer:not([data-leaving]), .story[role="dialog"]:not([data-leaving]), .side-panel';
@@ -100,7 +107,7 @@ export async function requestNotificationPermission(): Promise<Permission> {
 
 export async function contactsPermission(): Promise<Permission> {
   try {
-    return asPermission((await Contacts.checkPermissions()).contacts);
+    return asPermission((await VerdaContacts.checkPermissions()).contacts);
   } catch {
     return 'denied';
   }
@@ -108,26 +115,29 @@ export async function contactsPermission(): Promise<Permission> {
 
 export async function requestContactsPermission(): Promise<Permission> {
   try {
-    return asPermission((await Contacts.requestPermissions()).contacts);
+    return asPermission((await VerdaContacts.requestPermissions()).contacts);
   } catch {
     return 'denied';
   }
+}
+
+/** Verda's page in the Android settings, the only place where a blocked permission can be allowed again. */
+export async function openAppSettings() {
+  await VerdaContacts.openSettings().catch(() => {});
+}
+
+/** Calls `fn` whenever the app is in front again, e.g. after the Android settings. Returns how to stop. */
+export function onAppReturn(fn: () => void): () => void {
+  const listener = App.addListener('appStateChange', ({ isActive }) => isActive && fn());
+  return () => void listener.then((l) => l.remove());
 }
 
 /* ───────────── address book ───────────── */
 
 /** Name and number of every phone number in the address book (needs the contacts permission). */
 export async function readDeviceContacts(): Promise<{ name: string; phone: string }[]> {
-  const { contacts } = await Contacts.getContacts({ projection: { name: true, phones: true } });
-  const out: { name: string; phone: string }[] = [];
-  for (const c of contacts) {
-    const name = (c.name?.display || [c.name?.given, c.name?.family].filter(Boolean).join(' ')).trim();
-    for (const p of c.phones ?? []) {
-      const phone = p.number?.trim();
-      if (phone) out.push({ name: name || phone, phone });
-    }
-  }
-  return out;
+  const { contacts } = await VerdaContacts.read();
+  return contacts.map(({ name, phone }) => ({ name: name.trim() || phone.trim(), phone: phone.trim() }));
 }
 
 /* ───────────── notifications ───────────── */

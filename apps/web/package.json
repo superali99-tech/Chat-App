@@ -1,6 +1,6 @@
 {
   "name": "@verda/web",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,7 +12,6 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@capacitor-community/contacts": "8.0.0",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.6.3",
     "@capacitor/local-notifications": "8.3.1",
