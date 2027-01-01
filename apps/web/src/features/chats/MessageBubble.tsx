@@ -31,6 +31,7 @@ import { autoDownloadAllowed, objectUrlFor, useMediaUrl } from '../../components
 import { Ticks } from './ChatList';
 import { computeStatus, markViewed, rsvp, sendControl, vote } from '../../lib/messaging';
 import { emit, on } from '../../lib/bus';
+import { effectName, playEffect } from '../../lib/effects';
 import { isEmojiOnly } from '../../components/EmojiPicker';
 import { Spinner, confirmDialog, useLongPress } from '../../components/ui';
 import { downloadMedia, extFor, saveBlob } from '../../lib/media';
@@ -859,6 +860,14 @@ function Body({ m, chat, mine, h }: { m: LocalMessage; chat: ChatSummary; mine: 
           <span className={`text${isEmojiOnly(m.text) && !m.replyTo ? ' big-emoji' : ''}`}>
             <RichText text={m.text ?? ''} onMention={h.onProfile} />
           </span>
+          {m.effect && (
+            <>
+              <br />
+              <button className="effect-again" onClick={(e) => (e.stopPropagation(), playEffect(m.effect, true))} aria-label={`Effekt ${effectName(m.effect)} noch einmal abspielen`}>
+                <RotateCcw size={12} /> {effectName(m.effect)}
+              </button>
+            </>
+          )}
         </>
       );
   }

@@ -27,6 +27,7 @@ import { useApp, useChats } from './store';
 import type { ChatSummary, Content, Control, Delivery, DeviceKeyInfo, LocalMessage, MsgStatus, WireMessage } from './types';
 import { notifyIncoming } from './notify';
 import { orderSummary } from './format';
+import { isEffect } from './effects';
 
 const recvQueue = new Mutex();
 const deviceCache = new Map<string, { at: number; devices: DeviceKeyInfo[] }>();
@@ -144,6 +145,49 @@ export async function sendContent(chatId: string, content: Content, opts: { id?:
 export async function sendControl(chatId: string, c: Control, targetDevices?: string[]) {
   const wire: WireMessage = { v: 1, t: 'control', c, at: Date.now() };
   await enqueue({ id: crypto.randomUUID(), chatId, cls: 'control', wire: JSON.stringify(wire), notify: 'none', createdAt: Date.now(), attempts: 0, targetDevices });
+}
+
+/**
+ * Encrypts a message now that the server sends later (see lib/schedule.ts). The sender key of a group is included for
+ * everyone who does not have it yet, but not noted as handed out: until the message goes out they still need it.
+ * `seal` changes when the message has to be encrypted again: other devices in the chat, or a new sender key.
+ */
+export async function sealForLater(id: string, chatId: string, content: Content, at: number) {
+  const chat = getChat(chatId) ?? (await fetchChat(chatId));
+  if (!chat) throw new Error('Chat nicht gefunden');
+  const wire: WireMessage = { v: 1, t: 'content', c: content, at };
+  const item: OutboxRow = { id, chatId, cls: 'content', wire: JSON.stringify(wire), notify: notifyKind(content), mentions: content.mentions, createdAt: at, attempts: 0 };
+  const packet = await cryptoLock.run(() => buildPacket(item, chat, true));
+  return { packet: packet.data, seal: await sealOf(chatId) };
+}
+
+export async function sealOf(chatId: string, force = false) {
+  const devices = (await chatDevices(chatId, force)).map((d) => d.deviceId).sort();
+  const key = getChat(chatId)?.type === 'group' ? (await adb().get('senderKeys', `${chatId}:self`))?.state.keyId : undefined;
+  return JSON.stringify([key ?? null, devices]);
+}
+
+/** A planned message has gone out: show it in the chat as sent. */
+export async function storeSentLater(id: string, chatId: string, content: Content, sent: { seq: number; ts: number }) {
+  if (await getMessage(id)) return;
+  const chat = getChat(chatId) ?? (await fetchChat(chatId));
+  const { userId, deviceId } = myDevice();
+  const msg: LocalMessage = {
+    ...content,
+    id,
+    chatId,
+    senderId: userId,
+    senderDeviceId: deviceId,
+    seq: sent.seq,
+    ts: sent.ts,
+    status: 'sent',
+    recipients: recipientsOf(chat),
+    expiresAt: chat?.disappearingSeconds ? sent.ts + chat.disappearingSeconds * 1000 : null,
+  };
+  await putMessage(msg);
+  emit('message', msg);
+  useChats.getState().patchChat(chatId, (c) => ({ lastSeq: Math.max(c.lastSeq, sent.seq), lastMessageAt: new Date(Math.max(sent.ts, Date.parse(c.lastMessageAt ?? '') || 0)).toISOString() }));
+  await refreshReceipts(chatId, [msg]).catch(() => {});
 }
 
 async function enqueue(row: OutboxRow) {
@@ -293,7 +337,7 @@ export async function resendFailed(id: string) {
 
 export function contentOf(m: LocalMessage): Content {
   const keys: (keyof Content)[] = [
-    'type', 'text', 'media', 'album', 'caption', 'replyTo', 'mentions', 'forwarded', 'viewOnce', 'poll', 'event', 'location', 'contact', 'linkPreview', 'gif', 'transcript',
+    'type', 'text', 'media', 'album', 'caption', 'replyTo', 'mentions', 'forwarded', 'viewOnce', 'poll', 'event', 'location', 'contact', 'linkPreview', 'gif', 'transcript', 'effect',
   ];
   const c: any = {};
   for (const k of keys) if (m[k] !== undefined) c[k] = m[k];
@@ -431,6 +475,7 @@ function sanitizeContent(c: any): Content {
   if (Array.isArray(c?.mentions)) out.mentions = c.mentions.filter((x: unknown) => typeof x === 'string').slice(0, 1100);
   if (typeof c?.forwarded === 'number') out.forwarded = Math.min(c.forwarded, 1000);
   if (c?.viewOnce) out.viewOnce = true;
+  if (isEffect(c?.effect)) out.effect = c.effect;
   if (c?.poll && typeof c.poll.question === 'string' && Array.isArray(c.poll.options))
     out.poll = { question: c.poll.question.slice(0, 300), options: c.poll.options.slice(0, 12).map((o: unknown) => String(o).slice(0, 100)), multiple: !!c.poll.multiple };
   if (c?.event && typeof c.event.title === 'string')

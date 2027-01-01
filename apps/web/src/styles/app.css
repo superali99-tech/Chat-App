@@ -198,7 +198,7 @@
 .settings-main { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-pane); }
 .settings-page { width: 100%; max-width: 720px; margin: 0 auto; padding: 4px 0 calc(24px + var(--safe-bottom)); }
 @media (min-width: 761px) { .settings-page { padding: 12px 2px 32px; } }
-.profile-hero { display: flex; justify-content: center; padding: 24px 0 16px; }
+.profile-hero { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 0 16px; }
 .avatar-edit { position: relative; width: 96px; height: 96px; flex: none; padding: 0; display: grid; place-items: center; overflow: hidden; border: 0; border-radius: 50%; background: var(--bg-input); color: var(--text-2); }
 .avatar-edit img { width: 100%; height: 100%; object-fit: cover; }
 .avatar-edit.big { width: auto; height: auto; overflow: visible; background: none; }

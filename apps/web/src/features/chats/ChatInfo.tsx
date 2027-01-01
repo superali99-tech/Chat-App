@@ -17,6 +17,7 @@ import {
   LogOut,
   MessageSquare,
   Palette,
+  ChartColumn,
   Pencil,
   Phone,
   QrCode,
@@ -50,6 +51,8 @@ import { startCall } from '../calls/CallLayer';
 import type { ChatDetails, ChatSummary, DeviceKeyInfo, LocalMessage, PublicProfile } from '../../lib/types';
 import { BusinessInfo, CatalogModal } from '../business/shop';
 import { PlusCrown } from '../plus/Plus';
+import { ChatStatsModal } from '../plus/ChatStats';
+import { PLUS_WALLPAPERS, requirePlus, usePlus } from '../../lib/plus';
 
 /* ───────────── shared dialogs ───────────── */
 
@@ -84,6 +87,7 @@ export const WALLPAPERS = [
 ];
 
 export function WallpaperPicker({ value, onChange, chatId }: { value: string | null | undefined; onChange: (v: string | null) => void; chatId?: string }) {
+  const plus = usePlus();
   const file = useRef<HTMLInputElement>(null);
   const pickImage = async (f: File) => {
     const bmp = await createImageBitmap(f);
@@ -113,6 +117,19 @@ export function WallpaperPicker({ value, onChange, chatId }: { value: string | n
             {!w && <span className="tiny">Standard</span>}
           </button>
         ))}
+        {plus.offered &&
+          PLUS_WALLPAPERS.map((w) => (
+            <button
+              key={w.id}
+              className={`wp named${value === w.id && plus.active ? ' on' : ''}`}
+              style={{ background: w.background }}
+              onClick={() => requirePlus('wallpapers') && onChange(w.id)}
+              aria-label={`Hintergrund ${w.name}`}
+            >
+              <span>{w.name}</span>
+              {!plus.active && <PlusCrown size={13} />}
+            </button>
+          ))}
         <button className={`wp${value === 'local' ? ' on' : ''}`} onClick={() => file.current?.click()} title="Eigenes Bild (nur auf diesem Gerät)">
           <ImageIcon size={20} />
         </button>
@@ -174,11 +191,11 @@ export function SafetyNumberModal({ peerId, onClose }: { peerId: string; onClose
               </button>
             </div>
           ) : (
-            <div className="row" style={{ gap: 8 }}>
-              <button className="btn secondary grow" onClick={() => setScan(true)}>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <button className="btn secondary" onClick={() => setScan(true)}>
                 <ScanLine size={16} /> Code scannen
               </button>
-              <button className="btn grow" onClick={() => void mark(true)}>
+              <button className="btn" onClick={() => void mark(true)}>
                 <Check size={16} /> Als verifiziert markieren
               </button>
             </div>
@@ -231,7 +248,7 @@ export function UserProfileModal({ userId, onClose }: { userId: string; onClose:
         <div className="col center" style={{ gap: 6, textAlign: 'center' }}>
           <Avatar name={profileName(p)} url={p.avatarUrl} id={p.id} size={110} />
           <h3 style={{ margin: '8px 0 0' }}>
-            {profileName(p)} {p.verified && <ShieldCheck size={16} color="var(--brand)" />} {p.plus && <PlusCrown size={15} />}
+            {profileName(p)} {p.verified && <ShieldCheck size={16} color="var(--brand)" />} {p.plus && <PlusCrown size={15} badge={p.plusBadge} />}
           </h3>
           {p.phone && <div className="muted">{p.phone}</div>}
           {p.username && <div className="muted small">@{p.username}</div>}
@@ -565,7 +582,7 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
   const me = useApp((s) => s.me);
   const details = useChats((s) => s.details[chat.id]);
   const profiles = useChats((s) => s.profiles);
-  const [modal, setModal] = useState<null | 'media' | 'starred' | 'invite' | 'requests' | 'add' | 'settings' | 'wallpaper' | 'safety' | 'catalog'>(section === 'media' ? 'media' : section === 'safety' && chat.type === 'direct' ? 'safety' : null);
+  const [modal, setModal] = useState<null | 'media' | 'starred' | 'invite' | 'requests' | 'add' | 'settings' | 'wallpaper' | 'safety' | 'catalog' | 'stats'>(section === 'media' ? 'media' : section === 'safety' && chat.type === 'direct' ? 'safety' : null);
   const [memberMenu, setMemberMenu] = useState<{ x: number; y: number; userId: string } | null>(null);
   const [safetyFor, setSafetyFor] = useState<string | null>(null);
   const [profileOf, setProfileOf] = useState<string | null>(null);
@@ -573,6 +590,7 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
   const [mediaPreview, setMediaPreview] = useState<LocalMessage[]>([]);
   const [verified, setVer] = useState(false);
   const avatarInput = useRef<HTMLInputElement>(null);
+  const plusInfo = usePlus();
   // Escape and the phone's back button close the page, unless something is open on top of it
   const close = useRef(onClose);
   close.current = onClose;
@@ -685,7 +703,7 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
           <h3 style={{ margin: '10px 0 0' }} className="row">
             {title}
             {peer?.verified && <ShieldCheck size={16} color="var(--brand)" />}
-            {peer?.plus && <PlusCrown size={15} />}
+            {peer?.plus && <PlusCrown size={15} badge={peer.plusBadge} />}
             {canEditInfo && (
               <button className="icon-btn" onClick={() => void editField('name')} aria-label="Namen ändern">
                 <Pencil size={15} />
@@ -743,6 +761,18 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
             </div>
           )}
           <SettingRow icon={<Star size={20} />} title="Markierte Nachrichten" onClick={() => setModal('starred')} right={<ChevronRight size={18} />} />
+          {plusInfo.offered && (
+            <SettingRow
+              icon={<ChartColumn size={20} />}
+              title={
+                <span className="row" style={{ gap: 6 }}>
+                  Chat-Statistik {!plusInfo.active && <PlusCrown size={13} />}
+                </span>
+              }
+              onClick={() => requirePlus('stats') && setModal('stats')}
+              right={<ChevronRight size={18} />}
+            />
+          )}
         </Section>
 
         <Section>
@@ -851,6 +881,7 @@ export default function ChatInfo({ chat, section, onClose, onJump }: { chat: Cha
       {modal === 'requests' && <RequestsModal chat={chat} onClose={() => (setModal(null), void loadDetails())} />}
       {modal === 'add' && details && <AddMembersModal chat={chat} details={details} onClose={() => (setModal(null), void loadDetails())} />}
       {modal === 'settings' && <GroupSettingsModal chat={chat} onClose={() => setModal(null)} />}
+      {modal === 'stats' && <ChatStatsModal chatId={chat.id} onClose={() => setModal(null)} />}
       {modal === 'wallpaper' && (
         <Modal title="Chat-Hintergrund" onClose={() => setModal(null)}>
           <WallpaperPicker value={chat.me.wallpaper} chatId={chat.id} onChange={(v) => void setChatState(chat.id, { wallpaper: v })} />

@@ -72,6 +72,17 @@ export function splitNote(note: string): { title: string | null; text: string } 
 
 /** What is new in the versions of this app, shown once after updating (and in release.json). */
 export const RELEASE_NOTES: Record<string, string[]> = {
+  '1.8.0': [
+    'Alles kommt weich: Seiten, Fenster und Menüs gleiten jetzt sanft herein, statt plötzlich da zu sein.',
+    'Verda Plus im neuen Design: Mit vielen neuen Vorteilen, als Monats- oder günstiges Jahresabo.',
+    'KI ohne API-Schlüssel: Mit Verda Plus ist der KI-Assistent inklusive. Ohne Plus kannst du einen eigenen Schlüssel eintragen.',
+    'Nachrichten-Effekte: Verschicke Nachrichten mit Konfetti, Feuerwerk, Herzen oder Goldregen – halte dafür den Senden-Knopf gedrückt.',
+    'Später senden: Schreibe jetzt und lass die Nachricht zur passenden Zeit ankommen, auch wenn dein Handy aus ist.',
+    'Mehr Auswahl mit Plus: 12 App-Farben, Hintergründe, Sprechblasen, Profil-Symbole, Töne und zwei neue Sticker-Pakete.',
+    'Unsichtbar-Modus und Chat-Statistik: Tippen verbergen, Status unerkannt ansehen und sehen, wann in einem Chat am meisten los ist.',
+    'App-Updates: Unter „Du“ siehst du neue Updates und alle Neuerungen auf einen Blick.',
+    'Fehler behoben: Abgeschnittene und verrutschte Schrift in Knöpfen und Kästchen ist korrigiert.',
+  ],
   '1.7.1': [
     'Neues App-Symbol: Verda trägt zum neuen Jahr ein Feuerwerk und eine goldene 2027.',
   ],
@@ -119,6 +130,12 @@ export const RELEASE_NOTES: Record<string, string[]> = {
     'Updates in der App: Neue Versionen erscheinen auf dem Startbildschirm – mit allen Neuerungen.',
   ],
 };
+
+const NEWS_KEY = 'verda.newsRead';
+
+/** The news of this version have not been opened in the settings yet. */
+export const newsUnread = () => !!RELEASE_NOTES[APP_VERSION] && localStorage.getItem(NEWS_KEY) !== APP_VERSION;
+export const markNewsRead = () => localStorage.setItem(NEWS_KEY, APP_VERSION);
 
 const SEEN_KEY = 'verda.seenVersion';
 

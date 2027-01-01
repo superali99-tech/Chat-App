@@ -4,6 +4,7 @@ import { storage } from './lib/storage.js';
 import { mediaIdFromUrl, deleteMedia } from './modules/media.js';
 import { expireRingingCalls } from './modules/calls.js';
 import { expireSpaceFiles } from './modules/spaceMessages.js';
+import { sendDueMessages } from './modules/scheduled.js';
 
 type Log = { info: (...a: any[]) => void; error: (...a: any[]) => void };
 
@@ -23,6 +24,7 @@ export function startJobs(log: Log) {
     }),
     every('expire-calls', 10_000, expireRingingCalls),
     every('expire-space-files', 60_000, expireSpaceFiles),
+    every('scheduled-messages', 5_000, () => sendDueMessages()),
     every('expire-media', 60_000, async () => {
       const rows = await q(`SELECT id, storage_key, thumb_key FROM media WHERE expires_at < now() LIMIT 500`);
       for (const r of rows) {
@@ -51,6 +53,8 @@ export function startJobs(log: Log) {
       );
       // undelivered ciphertext is kept at most 30 days (offline devices)
       await q(`DELETE FROM message_deliveries WHERE delivered_at IS NULL AND message_id IN (SELECT id FROM messages WHERE created_at < now() - interval '30 days')`);
+      // outcomes the sender's device never picked up
+      await q(`DELETE FROM scheduled_messages WHERE status<>'waiting' AND send_at < now() - interval '60 days'`);
       await q(`DELETE FROM security_events WHERE created_at < now() - interval '365 days'`);
     }),
     every('purge-deleted-accounts', 3600_000, async () => {

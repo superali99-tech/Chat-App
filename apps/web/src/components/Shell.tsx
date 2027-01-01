@@ -11,6 +11,8 @@ import { CallLayer } from '../features/calls/CallLayer';
 import { updateAppBadge } from '../lib/notify';
 import { useUpdate } from '../lib/update';
 import { PlusUpsellHost } from '../features/plus/Plus';
+import { AiAccessHost } from '../features/ai/AiAccess';
+import { EffectLayer } from './EffectLayer';
 import { StartSheets } from './StartSheets';
 import { featureOn } from '../lib/features';
 import { AnnouncementBanner } from './Announcements';
@@ -204,7 +206,7 @@ export default function Shell() {
       </main>
 
       <nav className="bottom-nav" aria-label="Navigation">
-        {[...mainTabs, { key: 'settings', path: '/settings', label: t('Du'), icon: you, badge: 0, dot: false }].map((x) => {
+        {[...mainTabs, { key: 'settings', path: '/settings', label: t('Du'), icon: you, badge: 0, dot: !!update }].map((x) => {
           const active = (tab === 'ai' ? 'chats' : tab === 'admin' || tab === 'business' ? 'settings' : tab) === x.key;
           return (
             <button key={x.key} className={active ? 'active' : ''} onClick={() => nav(x.path)} aria-label={x.label} aria-current={active ? 'page' : undefined}>
@@ -222,6 +224,8 @@ export default function Shell() {
       </ErrorBoundary>
       <ErrorBoundary variant="overlay" resetKey={loc.pathname}>
         <PlusUpsellHost />
+        <AiAccessHost />
+        <EffectLayer />
         <StartSheets />
       </ErrorBoundary>
     </div>

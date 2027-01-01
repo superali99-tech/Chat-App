@@ -79,8 +79,9 @@ export function FamilySection() {
           </span>
           <span className="txt">
             <div>Begleitperson einladen</div>
-            <div className="row" style={{ marginTop: 6 }}>
-              <input className="input" type="tel" placeholder="Telefonnummer der Begleitperson (+49…)" value={phone} onChange={(e) => setPhone(e.target.value)} style={{ flex: 1 }} />
+            <div className="sub">Gib ihre Telefonnummer ein.</div>
+            <div className="row" style={{ marginTop: 8, gap: 8, flexWrap: 'wrap' }}>
+              <input className="input" type="tel" placeholder="+49 …" aria-label="Telefonnummer der Begleitperson" value={phone} onChange={(e) => setPhone(e.target.value)} style={{ flex: '1 1 150px', minWidth: 0 }} />
               <button className="btn small" disabled={busy || phone.replace(/\D/g, '').length < 6} onClick={() => void invite()}>
                 Einladen
               </button>

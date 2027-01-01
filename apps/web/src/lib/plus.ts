@@ -28,7 +28,7 @@ export function usePlus() {
 }
 
 /** Why the upsell sheet is open: tells the person what they tried to use. */
-export type PlusReason = 'stickers' | 'colors' | 'pins' | 'reactions' | 'tones' | 'ai' | 'crown';
+export type PlusReason = 'stickers' | 'colors' | 'wallpapers' | 'bubbles' | 'effects' | 'schedule' | 'ghost' | 'badge' | 'stats' | 'pins' | 'reactions' | 'tones' | 'ai';
 
 export const usePlusUpsell = create<{ reason: PlusReason | null }>(() => ({ reason: null }));
 
@@ -46,7 +46,7 @@ export function requirePlus(reason: PlusReason) {
 
 function applyState(r: PlusState) {
   const me = useApp.getState().me;
-  if (me) useApp.getState().set({ me: { ...me, plus: { active: r.active, until: r.until, source: r.source, cancelAtPeriodEnd: r.cancelAtPeriodEnd, trialAvailable: r.trialAvailable } } });
+  if (me) useApp.getState().set({ me: { ...me, plus: { active: r.active, until: r.until, source: r.source, cancelAtPeriodEnd: r.cancelAtPeriodEnd, trialAvailable: r.trialAvailable, plan: r.plan } } });
 }
 
 /** Ends the free trial now; a server before this update doesn't know it yet. */
@@ -119,9 +119,9 @@ function watchCheckout() {
  * Opens Stripe's payment page in the browser and waits for the payment: the server looks it up at Stripe, so Plus is
  * there as soon as the person comes back. 'active': a payment made earlier has just been found.
  */
-export async function subscribePlus(): Promise<'opened' | 'active' | false> {
+export async function subscribePlus(plan: 'month' | 'year' = 'month'): Promise<'opened' | 'active' | false> {
   try {
-    const r = await api<{ url: string | null; plus?: PlusState }>('/plus/checkout', { method: 'POST' });
+    const r = await api<{ url: string | null; plus?: PlusState }>('/plus/checkout', { body: { plan } });
     if (!r.url) {
       if (r.plus) applyState(r.plus);
       return 'active';
@@ -156,6 +156,12 @@ export const ACCENTS: { id: string; name: string; swatch: [string, string] }[] =
   { id: 'sunset', name: 'Sonnen\u00aduntergang', swatch: ['#ea6a12', '#c2410c'] },
   { id: 'gold', name: 'Gold', swatch: ['#c9971a', '#946508'] },
   { id: 'graphite', name: 'Graphit', swatch: ['#5b6b82', '#1e293b'] },
+  { id: 'turquoise', name: 'Türkis', swatch: ['#0e93a8', '#155e75'] },
+  { id: 'cherry', name: 'Kirsche', swatch: ['#e11d48', '#9f1239'] },
+  { id: 'indigo', name: 'Nachtblau', swatch: ['#5b5bea', '#3730a3'] },
+  { id: 'lavender', name: 'Lavendel', swatch: ['#b04ad8', '#86198f'] },
+  { id: 'olive', name: 'Olive', swatch: ['#6b8e1a', '#3f6212'] },
+  { id: 'mocha', name: 'Mokka', swatch: ['#a0673f', '#6b3f22'] },
 ];
 
 const ACCENT_KEY = 'verda.accent';
@@ -185,10 +191,109 @@ export function applyAccent(id: string) {
   }
 }
 
-export function restoreAccent() {
+export function restoreLook() {
   const id = localStorage.getItem(ACCENT_KEY);
   if (id && ACCENTS.some((x) => x.id === id)) document.documentElement.dataset.accent = id;
+  const bubbles = localStorage.getItem(BUBBLES_KEY);
+  if (bubbles && BUBBLES.some((x) => x.id === bubbles)) document.documentElement.dataset.bubbles = bubbles;
 }
+
+/* Looks of the message bubbles (CSS: :root[data-bubbles]); the default is free. */
+export const BUBBLES: { id: string; name: string }[] = [
+  { id: 'verda', name: 'Verda' },
+  { id: 'round', name: 'Rund' },
+  { id: 'tail', name: 'Klassisch' },
+  { id: 'edge', name: 'Kantig' },
+  { id: 'glass', name: 'Glas' },
+  { id: 'outline', name: 'Kontur' },
+];
+
+const BUBBLES_KEY = 'verda.bubbles';
+
+export function useBubbles(): string {
+  return useApp((s) => {
+    const b = s.me?.settings?.bubbles as string | undefined;
+    return b && s.me?.plus?.active && BUBBLES.some((x) => x.id === b) ? b : 'verda';
+  });
+}
+
+export const bubblesName = (id: string) => BUBBLES.find((b) => b.id === id)?.name;
+
+export function applyBubbles(id: string) {
+  const root = document.documentElement;
+  if (id === 'verda') {
+    delete root.dataset.bubbles;
+    localStorage.removeItem(BUBBLES_KEY);
+  } else {
+    root.dataset.bubbles = id;
+    localStorage.setItem(BUBBLES_KEY, id);
+  }
+}
+
+/** Chat backgrounds that come with Plus. Saved as "plus:<id>"; app versions that don't know one show the default. */
+export const PLUS_WALLPAPERS: { id: string; name: string; background: string }[] = [
+  {
+    id: 'plus:aurora',
+    name: 'Nordlicht',
+    background:
+      'radial-gradient(90% 45% at 18% 12%, rgba(52,211,153,.55), transparent 70%), radial-gradient(80% 50% at 88% 30%, rgba(56,189,248,.4), transparent 70%), radial-gradient(90% 45% at 40% 62%, rgba(139,92,246,.38), transparent 72%), linear-gradient(180deg,#04131c,#06231f 55%,#020a10)',
+  },
+  {
+    id: 'plus:galaxy',
+    name: 'Galaxie',
+    background:
+      'radial-gradient(1.4px 1.4px at 12% 18%,#fff,transparent), radial-gradient(1.2px 1.2px at 28% 64%,#dbeafe,transparent), radial-gradient(1.6px 1.6px at 44% 30%,#fff,transparent), radial-gradient(1.2px 1.2px at 58% 78%,#fde68a,transparent), radial-gradient(1.5px 1.5px at 72% 14%,#fff,transparent), radial-gradient(1.2px 1.2px at 84% 52%,#e9d5ff,transparent), radial-gradient(1.4px 1.4px at 92% 84%,#fff,transparent), radial-gradient(1.2px 1.2px at 20% 90%,#fff,transparent), radial-gradient(1.2px 1.2px at 66% 46%,#fff,transparent), radial-gradient(80% 50% at 75% 20%, rgba(217,70,239,.4), transparent 70%), radial-gradient(90% 55% at 15% 70%, rgba(59,130,246,.42), transparent 70%), linear-gradient(160deg,#0b0720,#1b0f3b 55%,#05030f)',
+  },
+  {
+    id: 'plus:sunset',
+    name: 'Abendrot',
+    background: 'radial-gradient(70% 34% at 50% 74%, rgba(254,215,120,.85), transparent 72%), linear-gradient(180deg,#2b1055 0%,#7a2a6b 34%,#e0576a 62%,#f9a35c 82%,#fcd48a 100%)',
+  },
+  {
+    id: 'plus:ocean',
+    name: 'Tiefsee',
+    background: 'radial-gradient(120% 40% at 50% -6%, rgba(165,243,252,.6), transparent 70%), radial-gradient(60% 30% at 80% 60%, rgba(34,211,238,.25), transparent 70%), linear-gradient(180deg,#0e7490,#075985 42%,#0c2f55 76%,#071a33)',
+  },
+  {
+    id: 'plus:blossom',
+    name: 'Kirschblüte',
+    background:
+      'radial-gradient(9px 7px at 14% 22%,rgba(244,114,182,.5) 60%,transparent 62%), radial-gradient(7px 9px at 78% 16%,rgba(251,113,133,.42) 60%,transparent 62%), radial-gradient(8px 6px at 62% 48%,rgba(244,114,182,.4) 60%,transparent 62%), radial-gradient(7px 8px at 26% 68%,rgba(251,113,133,.42) 60%,transparent 62%), radial-gradient(9px 7px at 88% 78%,rgba(244,114,182,.45) 60%,transparent 62%), linear-gradient(165deg,#fff1f5,#fbd5e3 55%,#f5c6dd)',
+  },
+  {
+    id: 'plus:meadow',
+    name: 'Frühling',
+    background: 'radial-gradient(70% 36% at 84% 8%, rgba(255,250,205,.95), transparent 70%), linear-gradient(180deg,#cfeefb 0%,#e6f8ef 46%,#b9e6b6 78%,#8fd19a 100%)',
+  },
+  {
+    id: 'plus:marble',
+    name: 'Marmor',
+    background:
+      'linear-gradient(118deg, transparent 40%, rgba(120,130,145,.28) 41%, transparent 43%), linear-gradient(104deg, transparent 62%, rgba(212,175,55,.4) 62.6%, transparent 64%), linear-gradient(132deg, transparent 18%, rgba(120,130,145,.2) 19%, transparent 22%), linear-gradient(160deg,#fbfbfa,#eceff1 60%,#f7f5f0)',
+  },
+  {
+    id: 'plus:gold',
+    name: 'Schwarzgold',
+    background:
+      'radial-gradient(60% 30% at 85% 6%, rgba(251,191,36,.34), transparent 70%), radial-gradient(60% 34% at 8% 96%, rgba(217,119,6,.34), transparent 70%), repeating-linear-gradient(135deg, rgba(251,191,36,.07) 0 1px, transparent 1px 22px), linear-gradient(180deg,#12100b,#0a0907)',
+  },
+];
+
+/** Symbols to show next to the name instead of the crown (the server keeps the same list). */
+export const PLUS_BADGES: { id: string; name: string }[] = [
+  { id: 'crown', name: 'Krone' },
+  { id: 'star', name: 'Stern' },
+  { id: 'gem', name: 'Diamant' },
+  { id: 'heart', name: 'Herz' },
+  { id: 'flame', name: 'Flamme' },
+  { id: 'bolt', name: 'Blitz' },
+  { id: 'clover', name: 'Kleeblatt' },
+  { id: 'rocket', name: 'Rakete' },
+];
+
+/** Invisible mode: nobody sees you typing, or that you watched their status. */
+export const ghostTyping = (s = useApp.getState()) => hasPlus(s) && s.me?.settings?.ghostTyping === true;
+export const ghostStatus = (s = useApp.getState()) => hasPlus(s) && s.me?.settings?.ghostStatus === true;
 
 export const DEFAULT_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 

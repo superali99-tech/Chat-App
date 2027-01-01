@@ -355,6 +355,8 @@ summary { cursor: pointer; }
 .list-item .time { font-size: 12px; color: var(--text-3); flex: none; font-variant-numeric: tabular-nums; }
 .list-item .time.unread { color: var(--brand); font-weight: 700; }
 .list-item .preview { flex: 1; min-width: 0; font-size: 14.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
+/* a flex box does not end its own text with “…”: rows that hold nothing but text are plain blocks */
+.list-item .preview:not(:has(*)) { display: block; }
 .list-item .preview.live { color: var(--brand); }
 .list-item .meta { display: flex; align-items: center; gap: 4px; color: var(--text-3); flex: none; }
 /* phones: the lists run from edge to edge */
@@ -376,6 +378,7 @@ button.setting:active { background-color: var(--bg-active); }
 .setting .ic > svg { width: 24px; height: 24px; stroke-width: 1.9; }
 .setting .txt { flex: 1; min-width: 0; font-size: 16px; line-height: 1.35; overflow-wrap: break-word; }
 .setting .txt .segmented { margin-top: 8px; }
+@media (max-width: 340px) { .setting { gap: 14px; padding-left: 16px; padding-right: 16px; } }
 .setting .txt input[type='range'] { display: block; width: 100%; margin: 12px 0 8px; accent-color: var(--brand); }
 .setting .txt .sub { margin-top: 2px; font-size: 14px; color: var(--text-2); }
 .settings-group > .section-title { padding: 14px 22px 6px; }
@@ -555,7 +558,7 @@ button.setting:active { background-color: var(--bg-active); }
 .menu .sep { height: 1px; background: var(--border); margin: 4px 6px; }
 .menu .emoji-row { display: flex; gap: 2px; padding: 2px 2px 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
 .menu .emoji-row button { width: 38px; height: 38px; padding: 0; justify-content: center; font-size: 22px; border-radius: 50%; }
-.toast { position: fixed; left: 50%; bottom: calc(96px + var(--safe-bottom)); transform: translateX(-50%); z-index: 200; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 16px; background: rgba(18, 28, 24, 0.94); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #fff; box-shadow: var(--shadow-lg); font-size: 14px; font-weight: 500; animation: toast-in 0.3s var(--ease); }
+.toast { position: fixed; left: 50%; width: max-content; bottom: calc(96px + var(--safe-bottom)); transform: translateX(-50%); z-index: 200; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 16px; background: rgba(18, 28, 24, 0.94); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #fff; box-shadow: var(--shadow-lg); font-size: 14px; font-weight: 500; animation: toast-in 0.3s var(--ease); }
 @keyframes toast-in { from { transform: translate(-50%, 14px); opacity: 0; } }
 .toast.error { background: #8f1f1f; }
 

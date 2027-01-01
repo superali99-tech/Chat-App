@@ -8,6 +8,7 @@ import { toast } from '../../lib/store';
 import { emit, on } from '../../lib/bus';
 import { EmptyState, Menu, Modal, confirmDialog, useMenu, SkeletonList } from '../../components/ui';
 import { useT } from '../../i18n';
+import { AiAccessBanner } from './AiAccess';
 
 export interface AiConversation {
   id: string;
@@ -46,7 +47,7 @@ export function AiPrivacyModal({ onClose }: { onClose: () => void }) {
           <span>Stand der Hinweise: {s.privacyVersion}</span>
           <span>{s.consent ? `Zugestimmt am ${new Date(s.consent.at).toLocaleString('de-DE')}` : 'Noch nicht zugestimmt'}</span>
           <span>
-            Nutzung heute: {s.usedToday} von {s.dailyLimit} Anfragen
+            Nutzung heute: {s.usedToday} {s.access === 'own' ? 'Anfragen mit deinem Schlüssel' : `von ${s.dailyLimit} Anfragen`}
           </span>
         </div>
       )}
@@ -109,11 +110,12 @@ export default function AiTab() {
         </button>
       </div>
       <div className="pane-body scroll">
-        {status && !status.available && (
+        {status?.access === 'none' && <AiAccessBanner status={status} />}
+        {status && !status.available && !status.access && (
           <div className="banner" style={{ margin: 12, borderRadius: 10, alignItems: 'flex-start' }}>
             <Info size={18} style={{ flex: 'none', marginTop: 2 }} />
             <span>
-              <b>Nicht eingerichtet:</b> Auf diesem Server ist kein KI-Anbieter konfiguriert. Der Betreiber muss <code>ANTHROPIC_API_KEY</code> in der Server-Konfiguration setzen (siehe docs/INSTALL.md).
+              <b>Noch nicht verfügbar:</b> Der KI-Assistent startet, sobald er auf dem Verda-Server eingerichtet ist. Du selbst musst nichts tun.
             </span>
           </div>
         )}

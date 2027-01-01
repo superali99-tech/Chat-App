@@ -1,6 +1,8 @@
+import { create } from 'zustand';
 import { api, cachedGet } from './api';
 import { confirmDialog } from '../components/ui';
 import { toast, useApp } from './store';
+import { useAiKey } from './aiKey';
 
 export interface AiStatus {
   available: boolean;
@@ -12,12 +14,28 @@ export interface AiStatus {
   privacyVersion: string;
   dailyLimit: number;
   usedToday: number;
+  /* servers from 1.8 on */
+  /** how this person reaches the assistant: included in Plus, free requests, their own key, or not yet */
+  access?: 'plus' | 'free' | 'own' | 'none';
+  /** the operator has set up a key, so Plus includes the assistant */
+  serverKey?: boolean;
+  /** people without Plus can enter a key of their own */
+  ownKeys?: boolean;
+  plusDailyLimit?: number;
 }
+
+/** The sheet with the ways to the assistant (Plus, or a key of one's own). */
+export const useAiAccessSheet = create<{ open: boolean }>(() => ({ open: false }));
+export const openAiAccess = () => useAiAccessSheet.setState({ open: true });
+
+/** The server answered that this person cannot ask yet. */
+export const needsAiAccess = (code: string | undefined) => code === 'ai_plus_required' || code === 'ai_not_configured';
 
 export const AI_NOTICE =
   'Der KI-Assistent wird von einem externen Anbieter (Anthropic, Claude) betrieben. Ende-zu-Ende-verschlüsselte Chats sind für die KI grundsätzlich nicht sichtbar.\n\n' +
   '• An die KI wird nur übermittelt, was du im KI-Assistenten eingibst oder ausdrücklich freigibst (z. B. ausgewählte Nachrichten zum Zusammenfassen oder Übersetzen). Vor jeder Freigabe aus einem Chat wird dir der Inhalt angezeigt.\n' +
-  '• Der API-Schlüssel liegt ausschließlich auf dem Server. Deine Anfragen werden nicht zum Training verwendet.\n' +
+  '• Mit Verda Plus brauchst du keinen API-Schlüssel. Trägst du einen eigenen ein, bleibt er auf diesem Gerät: Der Server gibt ihn nur mit deinen Anfragen an Anthropic weiter und speichert ihn nicht.\n' +
+  '• Deine Anfragen werden nicht zum Training verwendet.\n' +
   '• KI-Verläufe kannst du jederzeit löschen. Die Zustimmung kannst du in Du → Datenschutz → KI-Assistent widerrufen.\n' +
   '• KI-Antworten können fehlerhaft sein. Prüfe wichtige Informationen.';
 
@@ -44,6 +62,10 @@ export async function ensureAiConsent(): Promise<boolean> {
     s = await aiStatus(true);
   } catch {
     toast('KI-Assistent nicht erreichbar', 'error');
+    return false;
+  }
+  if (s.access === 'none') {
+    openAiAccess();
     return false;
   }
   if (!s.available) {
@@ -86,7 +108,7 @@ export async function aiAssist(
   return api('/ai/assist', { body: { task, ...input, consentConfirmed: true } });
 }
 
-/** AI helpers inside chats are shown only if the server has a provider, the account is not restricted and the user did not hide them. */
+/** AI helpers inside chats are shown only if the server has a provider (or the person a key of their own), the account is not restricted and the user did not hide them. */
 export function aiInChatsAllowed(st: { config: { integrations: { ai: boolean } } | null; me: { settings: Record<string, any>; restrictions: { aiDisabled: boolean } | null } | null } = useApp.getState()) {
-  return !!st.config?.integrations.ai && (st.config as { features?: Record<string, boolean> }).features?.ai !== false && !st.me?.restrictions?.aiDisabled && st.me?.settings?.aiInChats !== false;
+  return !!(st.config?.integrations.ai || useAiKey.getState().key) && (st.config as { features?: Record<string, boolean> }).features?.ai !== false && !st.me?.restrictions?.aiDisabled && st.me?.settings?.aiInChats !== false;
 }

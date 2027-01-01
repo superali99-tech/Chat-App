@@ -46,8 +46,8 @@ import { Avatar, Menu, confirmDialog, useMenu } from '../../components/ui';
 import { useT } from '../../i18n';
 import { MyQrModal } from './sections/Profile';
 import { PlusCrown } from '../plus/Plus';
-import { UpdateCard, WhatsNewSheet } from '../../components/UpdateCard';
-import { RELEASE_NOTES, useUpdate } from '../../lib/update';
+import { UpdateCard } from '../../components/UpdateCard';
+import { newsUnread, useUpdate } from '../../lib/update';
 import { usePlus } from '../../lib/plus';
 
 const STAFF = ['support', 'moderator', 'admin', 'superadmin'];
@@ -55,6 +55,7 @@ const STAFF = ['support', 'moderator', 'admin', 'superadmin'];
 /** The settings in the order of the list. A new group (`gap`) starts below a thin line. */
 export const SECTIONS: { key: string; title: string; sub: string; icon: ReactNode; words?: string; gap?: boolean }[] = [
   { key: 'subscriptions', title: 'Abos', sub: 'Premium-Vorteile ansehen', icon: <Gem />, words: 'plus premium abo abonnement sticker farben krone' },
+  { key: 'updates', title: 'App-Updates', sub: 'Neues Update und Neuerungen', icon: <RefreshCw />, words: 'update version neuerungen neu' },
   { key: 'devices', title: 'Verknüpfte Geräte', sub: 'Verda auf anderen Geräten verwenden', icon: <MonitorSmartphone />, words: 'gerät qr verknüpfen abmelden computer tablet browser' },
   { key: 'account', title: 'Konto', sub: 'Zwei-Schritt-Verifizierung, Passkeys, Nummer ändern', icon: <KeyRound />, words: 'pin passkey nummer löschen export daten' },
   { key: 'privacy', title: 'Datenschutz', sub: 'Blockierte Konten, zuletzt online, Lesebestätigungen', icon: <Lock />, words: 'online gelesen blockiert status gruppen anrufe profilbild selbstlöschend' },
@@ -79,7 +80,6 @@ export const SECTIONS: { key: string; title: string; sub: string; icon: ReactNod
   { key: 'inbox', title: 'Mitteilungen', sub: 'Hinweise vom Verda-Team', icon: <Inbox />, words: 'mitteilungen hinweise', gap: true },
   { key: 'help', title: 'Hilfe und Feedback', sub: 'Hilfebereich, Kontakt, Nutzungsbedingungen', icon: <HelpCircle />, words: 'hilfe support fehler feedback datenschutz impressum version' },
   { key: 'invite', title: 'App empfehlen', sub: 'Freunde zu Verda einladen', icon: <UserPlus />, words: 'einladen teilen freunde empfehlen' },
-  { key: 'updates', title: 'App-Updates', sub: 'Das ist neu', icon: <RefreshCw />, words: 'update version neuerungen neu' },
   { key: 'admin', title: 'Administration', sub: '', icon: <Shield />, words: 'admin verwaltung nutzer push firebase' },
 ];
 
@@ -105,7 +105,6 @@ export default function SettingsTab() {
   const userId = useApp((s) => s.userId);
   const [q, setQ] = useState<string | null>(null);
   const [qr, setQr] = useState(false);
-  const [news, setNews] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const photoMenu = useMenu();
   const accountMenu = useMenu();
@@ -128,12 +127,11 @@ export default function SettingsTab() {
   const subOf = (s: (typeof SECTIONS)[number]) => {
     if (s.key === 'business' && me?.isBusiness) return 'Unternehmensprofil, Katalog, Schnellantworten, Statistiken';
     if (s.key === 'admin') return `Nutzer, Ankündigungen, Push & Anrufe · Rolle: ${me?.role}`;
-    if (s.key === 'updates') return update ? `Version ${update.version} ist da` : `Version ${APP_VERSION} – das ist neu`;
+    if (s.key === 'updates') return update ? `Neues Update: Version ${update.version}` : `Version ${APP_VERSION} · Neuerungen ansehen`;
     return s.sub;
   };
   const open = (key: string) => {
     if (key === 'invite') void recommend();
-    else if (key === 'updates') setNews(true);
     else nav(key === 'business' || key === 'admin' ? `/${key}` : `/settings/${key}`);
   };
 
@@ -188,7 +186,7 @@ export default function SettingsTab() {
               </div>
               <button className="you-name" onClick={(e) => accountMenu.openAt(e.currentTarget, undefined)} aria-label={`${name} – Konto wechseln`}>
                 <span className="ellipsis">{name}</span>
-                {plus.active && <PlusCrown size={16} />}
+                {plus.active && <PlusCrown size={16} badge={me?.settings?.plusBadge as string | undefined} />}
                 <ChevronDown size={22} />
               </button>
               <div className="you-handle">{me?.username ? `@${me.username}` : me?.phone}</div>
@@ -205,6 +203,7 @@ export default function SettingsTab() {
                 <div>{t(s.title)}</div>
                 <div className="sub">{subOf(s)}</div>
               </span>
+              {s.key === 'updates' && (update || newsUnread()) && <span className="new-pill">{update ? 'Update' : 'Neu'}</span>}
             </button>
           ))}
           {!list.length && <p className="muted small center" style={{ padding: '30px 18px' }}>Keine passende Einstellung gefunden.</p>}
@@ -281,7 +280,6 @@ export default function SettingsTab() {
         />
       )}
       {qr && <MyQrModal onClose={() => setQr(false)} />}
-      {news && (update ? <WhatsNewSheet version={update.version} notes={update.notes} update={update} onClose={() => setNews(false)} /> : <WhatsNewSheet version={APP_VERSION} notes={RELEASE_NOTES[APP_VERSION] ?? []} onClose={() => setNews(false)} />)}
     </>
   );
 }

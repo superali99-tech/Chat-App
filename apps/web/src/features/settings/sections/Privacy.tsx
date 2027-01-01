@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ban, Clock, Eye, Image as ImageIcon, Info, Lock, PhoneOff, CircleDashed, Users, CheckCheck, ShieldCheck, Sparkles, UserPlus } from 'lucide-react';
+import { Ban, Clock, Eye, Ghost, Image as ImageIcon, Info, Lock, PhoneOff, CircleDashed, Users, CheckCheck, ShieldCheck, Sparkles, UserPlus } from 'lucide-react';
 import { api, ApiError, cachedGet, errorText } from '../../../lib/api';
 import { blockUser } from '../../../lib/chatActions';
 import { disappearingLabel, listTime, profileName } from '../../../lib/format';
@@ -9,6 +9,9 @@ import type { Me, PublicProfile } from '../../../lib/types';
 import { Avatar, Modal, SettingRow, SkeletonList, Spinner, Toggle } from '../../../components/ui';
 import { PeoplePicker } from '../../chats/NewChat';
 import { Note, RadioList, savePrivacy } from './common';
+import { usePlus } from '../../../lib/plus';
+import { PlusCrown } from '../../plus/Plus';
+import { GhostModal } from '../../plus/Looks';
 
 type Vis = 'everyone' | 'contacts' | 'contacts_except' | 'nobody';
 type ListKey = 'last_seen' | 'profile_photo' | 'about' | 'groups_add' | 'status_except' | 'status_only';
@@ -206,6 +209,9 @@ export default function PrivacySection() {
   const me = useApp((s) => s.me);
   const nav = useNavigate();
   const [edit, setEdit] = useState<null | 'lastSeen' | 'profilePhoto' | 'about' | 'groupsAdd' | 'status' | 'disappearing' | 'blocked'>(null);
+  const plus = usePlus();
+  const settings = useApp((s) => s.me?.settings);
+  const [ghost, setGhost] = useState(false);
   const [blockedCount, setBlockedCount] = useState<number | null>(() => cachedGet<unknown[]>('/blocks')?.length ?? null);
   useEffect(() => {
     if (edit === null)
@@ -231,6 +237,22 @@ export default function PrivacySection() {
           right={<Toggle on={p.readReceipts} onChange={(v) => void savePrivacy({ readReceipts: v })} label="Lesebestätigungen" />}
         />
       </div>
+
+      {plus.offered && (
+        <div className="settings-group">
+          <SettingRow
+            icon={<Ghost size={20} />}
+            title={
+              <span className="row" style={{ gap: 6 }}>
+                Unsichtbar-Modus {!plus.active && <PlusCrown size={13} />}
+              </span>
+            }
+            sub={plus.active && (settings?.ghostTyping || settings?.ghostStatus) ? [settings.ghostTyping && 'Tippen verborgen', settings.ghostStatus && 'Status unerkannt'].filter(Boolean).join(' · ') : 'Tippen verbergen, Status unerkannt ansehen'}
+            onClick={() => setGhost(true)}
+          />
+        </div>
+      )}
+      {ghost && <GhostModal onClose={() => setGhost(false)} />}
 
       <div className="settings-group">
         <div className="section-title">Nachrichten und Gruppen</div>

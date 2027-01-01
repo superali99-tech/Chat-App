@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDownToLine, Bell, Briefcase, Contact, Crown, Download, LayoutGrid, RefreshCw, ShieldCheck, Sparkles, Wifi, Wrench, X, Zap } from 'lucide-react';
+import { ArrowDownToLine, Bell, Briefcase, CalendarClock, Contact, Crown, Download, Layers, LayoutGrid, PartyPopper, RefreshCw, ShieldCheck, Sparkles, Wifi, Wrench, X, Zap } from 'lucide-react';
 import { Modal } from './ui';
 import { toast } from '../lib/store';
 import { dismissUpdate, reloadForUpdate, splitNote, updateDismissed, useUpdate, type UpdateInfo } from '../lib/update';
@@ -8,6 +8,10 @@ import { usePlus } from '../lib/plus';
 
 function noteIcon(s: string): ReactNode {
   const t = s.toLowerCase();
+  if (t.includes('effekt')) return <PartyPopper size={19} />;
+  if (t.includes('später')) return <CalendarClock size={19} />;
+  if (t.includes('ki ') || t.includes('ki-')) return <Sparkles size={19} />;
+  if (t.includes('weich')) return <Layers size={19} />;
   if (t.includes('plus') || t.includes('premium')) return <Crown size={19} />;
   if (t.includes('widget')) return <LayoutGrid size={19} />;
   if (t.includes('business')) return <Briefcase size={19} />;
@@ -45,14 +49,14 @@ export function UpdateCard({ place }: { place: 'home' | 'settings' }) {
   const titles = u.notes.map((n) => splitNote(n).title ?? splitNote(n).text);
   return (
     <>
-      <div className={`update-card${place === 'home' ? ' compact' : ''}`} role="region" aria-label={`Neue Version ${u.version}`}>
+      <div className={`update-card${place === 'home' ? ' compact' : ''}`} role="region" aria-label={`Neues Update ${u.version}`}>
         <div className="head">
           <span className="orb">
             <ArrowDownToLine size={22} />
           </span>
           <div className="titles">
             <div className="t">
-              Neue Version {u.version} <span className="new">NEU</span>
+              Neues Update <span className="new">{u.version}</span>
             </div>
             <div className="s">{place === 'home' && titles.length ? titles.join(' · ') : u.url ? 'Deine Chats bleiben beim Update erhalten' : 'Tippe auf Aktualisieren, um sie zu laden'}</div>
           </div>
@@ -85,6 +89,26 @@ export function UpdateCard({ place }: { place: 'home' | 'settings' }) {
   );
 }
 
+/** The news of a version, each with its symbol. */
+export function NoteList({ notes }: { notes: string[] }) {
+  return (
+    <ul className="note-list">
+      {notes.map((n, i) => {
+        const { title, text } = splitNote(n);
+        return (
+          <li key={i}>
+            <span className="ic">{noteIcon(title ?? n)}</span>
+            <span>
+              {title && <b>{title}</b>}
+              <span>{text}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** What is new: before updating (with the download) or once after it ("Neu in Verda"). */
 export function WhatsNewSheet({ version, notes, update, onClose }: { version: string; notes: string[]; update?: UpdateInfo; onClose: () => void }) {
   const nav = useNavigate();
@@ -98,20 +122,7 @@ export function WhatsNewSheet({ version, notes, update, onClose }: { version: st
           <h3>{installed ? `Neu in Verda ${version}` : 'Das ist neu'}</h3>
           <p>{installed ? 'Schön, dass du wieder da bist! Das hat sich geändert:' : 'Das bringt dir die neue Version:'}</p>
         </div>
-        <ul>
-          {notes.map((n, i) => {
-            const { title, text } = splitNote(n);
-            return (
-              <li key={i}>
-                <span className="ic">{noteIcon(title ?? n)}</span>
-                <span>
-                  {title && <b>{title}</b>}
-                  <span>{text}</span>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        <NoteList notes={notes} />
         <div className="actions">
           {update ? (
             <UpdateButton u={update} className="btn large block" label={`Version ${update.version} herunterladen`} />

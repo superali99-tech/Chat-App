@@ -2,7 +2,8 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Copy, Forward, Globe, ImagePlus, Pencil, Send, Sparkles, Square, Trash2, User, X, EllipsisVertical } from 'lucide-react';
 import { accessToken, api, baseFor, errorText, cachedGet } from '../../lib/api';
-import { ensureAiConsent } from '../../lib/ai';
+import { ensureAiConsent, needsAiAccess, openAiAccess } from '../../lib/ai';
+import { aiKeyHeaders } from '../../lib/aiKey';
 import { emit } from '../../lib/bus';
 import { toast, useChats } from '../../lib/store';
 import { sendContent } from '../../lib/messaging';
@@ -150,7 +151,7 @@ async function streamAsk(
   const tok = await accessToken();
   const res = await fetch(`${baseFor()}/ai/conversations/${convId}/messages`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}), ...aiKeyHeaders() },
     body: JSON.stringify(body),
     signal,
   });
@@ -307,7 +308,10 @@ export default function AiChat() {
             if (d.title) setTitle(d.title);
             emit('ai:conversations');
           },
-          error: (msg) => patchAi((m) => ({ ...m, pending: false, error: msg })),
+          error: (msg, code) => {
+            patchAi((m) => ({ ...m, pending: false, error: msg }));
+            if (needsAiAccess(code)) openAiAccess();
+          },
         },
         ctrl.signal,
       );

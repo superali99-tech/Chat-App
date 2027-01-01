@@ -12,6 +12,7 @@ import { AccessibilitySection, AiSection, ChatsSection, DesignSection, LanguageS
 import { BroadcastsSection, ContactsSection, StarredSection } from './sections/Lists';
 import { FamilySection, HelpSection, InboxSection } from './sections/Help';
 import { MyOrders as OrdersSection } from '../business/shop';
+import { UpdatesSection } from './sections/Updates';
 import { PlusSection, SubscriptionsSection } from '../plus/Plus';
 
 const DevicesSection = lazy(() => import('./sections/Devices'));
@@ -40,6 +41,7 @@ const PAGES: Record<string, ComponentType> = {
   help: HelpSection,
   subscriptions: SubscriptionsSection,
   plus: PlusSection,
+  updates: UpdatesSection,
 };
 
 export default function SettingsPage() {

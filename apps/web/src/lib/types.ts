@@ -13,6 +13,8 @@ export interface PublicProfile {
   verified: boolean;
   /** has Verda Plus: a small crown next to the name */
   plus?: boolean;
+  /** the symbol they chose instead of the crown (see PLUS_BADGES) */
+  plusBadge?: string | null;
   contactName: string | null;
   isContact: boolean;
   blocked: boolean;
@@ -114,6 +116,8 @@ export interface PlusState {
   source: string | null;
   cancelAtPeriodEnd: boolean;
   trialAvailable: boolean;
+  /** how a subscription is paid (servers from 1.8 on) */
+  plan?: 'month' | 'year' | null;
 }
 
 export interface Me {
@@ -252,6 +256,8 @@ export interface Content {
   transcript?: string;
   /** broadcast list id (shown to the sender only) */
   broadcast?: string;
+  /** animation played when the message arrives (Verda Plus, see lib/effects.ts) */
+  effect?: string;
 }
 
 export type MsgStatus = 'pending' | 'sent' | 'delivered' | 'read' | 'played' | 'failed';
@@ -286,6 +292,8 @@ export interface LocalMessage extends Content {
   /** live location updates */
   live?: { lat: number; lng: number; at: number; stopped?: boolean };
   outgoingRetryCount?: number;
+  /** the message's effect has been shown on this device */
+  effectSeen?: boolean;
 }
 
 export type WireMessage =

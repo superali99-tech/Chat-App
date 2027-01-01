@@ -415,6 +415,98 @@ describe('status, channels and communities', () => {
   });
 });
 
+describe('Verda Plus: sending later and invisible mode', () => {
+  /** gives the account Plus through the one-time trial, or directly when that was used in an earlier run */
+  const withPlus = async (c: Client) => {
+    const { setPlus } = await import('../src/lib/plus.js');
+    await setPlus(c.userId, new Date(Date.now() + 86_400_000), 'admin');
+  };
+  const withoutPlus = async (c: Client) => {
+    const { setPlus } = await import('../src/lib/plus.js');
+    await setPlus(c.userId, null, 'admin');
+  };
+  const sendDue = async () => (await import('../src/modules/scheduled.js')).sendDueMessages();
+  const plan = (id: string, envelopes: unknown[], ms: number) => ({
+    packet: { id, chatId: directChatId, kind: 'pairwise', envelopes },
+    sendAt: new Date(Date.now() + ms).toISOString(),
+  });
+
+  it('keeps a planned message and sends it at its time, even though newer ones went out before it', async () => {
+    await withoutPlus(A);
+    const id = randomUUID();
+    const planned = await sealFor(A, [B.deviceId], { type: 'text', text: 'Alles Gute!' });
+    await expect(api(A.token, 'POST', '/messages/scheduled', plan(id, planned, 1000))).rejects.toMatchObject({ status: 403, body: { error: 'plus_required' } });
+    await withPlus(A);
+    expect(await api(A.token, 'POST', '/messages/scheduled', plan(id, planned, 700))).toMatchObject({ id, status: 'waiting' });
+    await expect(api(A.token, 'POST', '/messages/scheduled', plan(randomUUID(), planned, 60 * 86_400_000))).rejects.toMatchObject({ status: 400, body: { error: 'too_far' } });
+
+    // not due yet; a message written meanwhile overtakes it
+    await sendDue();
+    const newer = randomUUID();
+    const first = waitFor(B.socket, 'msg:new', (d) => d.id === newer);
+    await emit(A.socket, 'msg:send', { id: newer, chatId: directChatId, kind: 'pairwise', envelopes: await sealFor(A, [B.deviceId], { type: 'text', text: 'Vorher' }) });
+    expect(open(B, A.deviceId, (await first).envelope).text).toBe('Vorher');
+
+    // Plus ending does not hold back what is already planned
+    await withoutPlus(A);
+    const incoming = waitFor(B.socket, 'msg:new', (d) => d.id === id);
+    const done = waitFor(A.socket, 'scheduled:done', (d) => d.id === id);
+    await new Promise((r) => setTimeout(r, 750));
+    await sendDue();
+    expect(open(B, A.deviceId, (await incoming).envelope).text).toBe('Alles Gute!');
+    const outcome = await done;
+    expect(outcome).toMatchObject({ status: 'sent', error: null });
+    expect(outcome.seq).toBeGreaterThan(0);
+
+    // the phone was off: it reads the outcome later, clears it, and nothing is sent twice
+    expect(await api(A.token, 'GET', '/messages/scheduled')).toMatchObject([{ id, status: 'sent', seq: outcome.seq }]);
+    await sendDue();
+    expect(await api(A.token, 'DELETE', `/messages/scheduled/${id}`)).toMatchObject({ status: 'sent' });
+    expect(await api(A.token, 'GET', '/messages/scheduled')).toEqual([]);
+    await emit(B.socket, 'msg:ack', { ids: [id, newer] });
+  });
+
+  it('takes a planned message back, and keeps others from seeing or touching it', async () => {
+    await withPlus(A);
+    const id = randomUUID();
+    await api(A.token, 'POST', '/messages/scheduled', plan(id, await sealFor(A, [B.deviceId], { type: 'text', text: 'Doch nicht' }), 300));
+    expect(await api(B.token, 'GET', '/messages/scheduled')).toEqual([]);
+    await expect(api(B.token, 'DELETE', `/messages/scheduled/${id}`)).rejects.toMatchObject({ status: 404 });
+    expect(await api(A.token, 'DELETE', `/messages/scheduled/${id}`)).toMatchObject({ status: 'waiting' });
+    await new Promise((r) => setTimeout(r, 350));
+    await sendDue();
+    const { one } = await import('../src/db.js');
+    expect(await one('SELECT 1 FROM messages WHERE id=$1', [id])).toBeUndefined();
+  });
+
+  it('still reaches a device the packet was not encrypted for: it gets the message without a key and can ask for it', async () => {
+    const id = randomUUID();
+    const incoming = waitFor(B.socket, 'msg:new', (d) => d.id === id);
+    await api(A.token, 'POST', '/messages/scheduled', plan(id, [], 0));
+    await sendDue();
+    expect(await incoming).toMatchObject({ id, envelope: null });
+    await api(A.token, 'DELETE', `/messages/scheduled/${id}`);
+    await emit(B.socket, 'msg:ack', { ids: [id] });
+  });
+
+  it('watches a status without appearing among its viewers', async () => {
+    const s = await api(A.token, 'POST', '/status', { type: 'text', text: 'Wer schaut?', background: '#1f8a5b' });
+    await withoutPlus(B);
+    await expect(api(B.token, 'POST', `/status/${s.id}/peek`, {})).rejects.toMatchObject({ status: 403, body: { error: 'plus_required' } });
+    await withPlus(B);
+    await api(B.token, 'POST', `/status/${s.id}/peek`, {});
+    const seen = async (c: Client) => (await api(c.token, 'GET', '/status')).flatMap((g: any) => g.items).find((i: any) => i.id === s.id);
+    expect((await seen(B)).viewed).toBe(true);
+    expect((await seen(A)).viewCount).toBe(0);
+    expect(await api(A.token, 'GET', `/status/${s.id}/viewers`)).toEqual([]);
+    // liking it is a choice to be seen
+    await api(B.token, 'POST', `/status/${s.id}/like`, { liked: true });
+    expect((await api(A.token, 'GET', `/status/${s.id}/viewers`)).map((v: any) => v.userId)).toEqual([B.userId]);
+    await withoutPlus(A);
+    await withoutPlus(B);
+  });
+});
+
 describe('community servers', () => {
   it('scopes history, activities, notifications and voice to channel permissions', async () => {
     const space = await api(A.token, 'POST', '/spaces', { name: 'Community API test' });

@@ -43,10 +43,10 @@ function glide(from: number, to: number, start: number, dur: number, gain = 0.1,
   o.stop(a.currentTime + start + dur + 0.1);
 }
 
-export type ToneName = 'verda' | 'chime' | 'pop' | 'soft' | 'crystal' | 'aurora' | 'harp' | 'bubble' | 'none';
+export type ToneName = 'verda' | 'chime' | 'pop' | 'soft' | 'crystal' | 'aurora' | 'harp' | 'bubble' | 'marimba' | 'drop' | 'galaxy' | 'arcade' | 'none';
 
 /** tones that come with Verda Plus */
-export const PREMIUM_TONES: ToneName[] = ['crystal', 'aurora', 'harp', 'bubble'];
+export const PREMIUM_TONES: ToneName[] = ['crystal', 'aurora', 'harp', 'bubble', 'marimba', 'drop', 'galaxy', 'arcade'];
 
 export function playMessageTone(name: ToneName = 'verda') {
   switch (name) {
@@ -77,6 +77,25 @@ export function playMessageTone(name: ToneName = 'verda') {
     case 'bubble':
       glide(300, 900, 0, 0.12, 0.12);
       glide(420, 1250, 0.14, 0.12, 0.1);
+      return;
+    case 'marimba':
+      // a short knock with its overtone, three notes up
+      [523.25, 659.25, 880].forEach((f, i) => {
+        tone(f, i * 0.11, 0.28, 0.13);
+        tone(f * 4, i * 0.11, 0.06, 0.03);
+      });
+      return;
+    case 'drop':
+      glide(1400, 620, 0, 0.09, 0.11);
+      glide(1100, 480, 0.16, 0.11, 0.07);
+      return;
+    case 'galaxy':
+      glide(220, 880, 0, 0.55, 0.05);
+      tone(1318.5, 0.42, 0.9, 0.045);
+      tone(1975.5, 0.52, 0.9, 0.03);
+      return;
+    case 'arcade':
+      [523.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.075, 0.09, 0.035, 'square'));
       return;
     default:
       tone(784, 0, 0.12, 0.12, 'triangle');

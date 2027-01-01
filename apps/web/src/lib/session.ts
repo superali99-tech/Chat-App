@@ -5,6 +5,8 @@ import { closeAccountDb, deleteAccountDb, kv, openAccountDb, allMessages, delete
 import { ensureRegistered, initKeystore, maybeRotateSignedPreKey, replenishPreKeys, forgetChatKeys } from './e2ee';
 import { connectSocket, disconnectSocket } from './socket';
 import { emit, on } from './bus';
+import { loadAiKey } from './aiKey';
+import { startPlanned } from './schedule';
 import { useApp, useChats, useLive, toast, type ServerConfig } from './store';
 import { wireMessaging, loadPreviews, refreshPreview, invalidateDevices, flushOutbox } from './messaging';
 import { enablePush } from './push';
@@ -119,6 +121,7 @@ export async function startSession(userId: string, opts: { steal?: boolean } = {
   await openAccountDb(userId);
   await initKeystore(userId, acc.deviceId);
   await loadApiCache(userId);
+  await loadAiKey();
   prefetchedAt = 0;
 
   // cached state first (offline start), then network
@@ -152,6 +155,7 @@ export async function startSession(userId: string, opts: { steal?: boolean } = {
     }
   }
   wire(userId);
+  unwire.push(await startPlanned(userId));
   connectSocket(userId);
   try {
     const list = await refreshChats();

@@ -27,9 +27,10 @@ import {
 } from 'lucide-react';
 import { Avatar, EmptyState, Menu, Modal, Spinner, choiceDialog, confirmDialog, type MenuItem } from '../../components/ui';
 import { EmojiPicker } from '../../components/EmojiPicker';
-import { useQuickReactions } from '../../lib/plus';
+import { PLUS_WALLPAPERS, useQuickReactions } from '../../lib/plus';
+import { playEffect } from '../../lib/effects';
 import { MediaViewer } from '../../components/MediaViewer';
-import { allMessages, getMessage, loadMessages, searchMessages } from '../../lib/db';
+import { allMessages, getMessage, loadMessages, searchMessages, updateMessage } from '../../lib/db';
 import { emit, on } from '../../lib/bus';
 import { fetchChat, markViewed, react, refreshReceipts, resendFailed, setStarred } from '../../lib/messaging';
 import { retryUpload } from '../../lib/media';
@@ -62,8 +63,12 @@ function upsertSorted(list: LocalMessage[], m: LocalMessage) {
 
 const isMediaMsg = (m: LocalMessage) => !m.viewOnce && !m.deletedForEveryone && (((m.type === 'image' || m.type === 'video') && !!m.media) || (m.type === 'gif' && !!(m.media || m.gif)));
 
-function wallpaperStyle(w: string | null | undefined, key: string): React.CSSProperties | undefined {
+function wallpaperStyle(w: string | null | undefined, key: string, plus: boolean): React.CSSProperties | undefined {
   if (!w) return undefined;
+  if (w.startsWith('plus:')) {
+    const p = plus ? PLUS_WALLPAPERS.find((x) => x.id === w) : undefined;
+    return p && { background: p.background, opacity: 1 };
+  }
   if (w === 'local') {
     const d = localStorage.getItem(`verda.wp.${key}`);
     return d ? { backgroundImage: `url(${d})`, opacity: 1 } : undefined;
@@ -172,7 +177,17 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
     setHasMore(list.length >= 60);
     setLoading(false);
     void refreshReceipts(chatId, list);
+    // an effect that arrived while the chat was closed plays now (the newest one, if there are several)
+    const fresh = list.filter((m) => m.effect && !m.effectSeen && m.senderId !== myId);
+    if (fresh.length) setTimeout(() => showEffect(fresh[fresh.length - 1]), 450);
+    for (const m of fresh.slice(0, -1)) void updateMessage(m.id, (x) => ({ ...x, effectSeen: true }));
   }, [chatId]);
+
+  const showEffect = (m: LocalMessage) => {
+    if (useChats.getState().activeChatId !== m.chatId) return;
+    playEffect(m.effect);
+    void updateMessage(m.id, (x) => ({ ...x, effectSeen: true }));
+  };
 
   const loadPinned = useCallback(async () => {
     const all = await allMessages(chatId);
@@ -197,6 +212,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
         const known = msgsRef.current.some((x) => x.id === m.id);
         stickBottom.current = atBottomRef.current || (m.senderId === myId && !known);
         setMsgs((prev) => upsertSorted(prev, m));
+        if (!known && m.effect && !m.effectSeen && !m.deletedForEveryone && document.visibilityState === 'visible') showEffect(m);
         if (!known && m.senderId !== myId && !atBottomRef.current) setNewBelow((n) => n + 1);
         if (m.pinned !== undefined || pinnedRef.current.some((p) => p.id === m.id)) void loadPinned();
       }),
@@ -414,7 +430,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
     chat.type === 'direct' && chat.peer && !chat.peer.isContact && !chat.peer.blocked && !chat.peer.isBusiness && msgs.length > 0 && !msgs.some((m) => m.senderId === myId);
   const muted = !!chat.me.mutedUntil && Date.parse(chat.me.mutedUntil) > Date.now();
   const isAdmin = chat.me.role !== 'member';
-  const wallpaper = wallpaperStyle(chat.me.wallpaper ?? me?.settings?.wallpaper, chat.me.wallpaper ? chatId : 'default');
+  const wallpaper = wallpaperStyle(chat.me.wallpaper ?? me?.settings?.wallpaper, chat.me.wallpaper ? chatId : 'default', !!me?.plus?.active);
 
   const readOnly: ReactNode = chat.me.left ? (
     'Du kannst keine Nachrichten senden, da du kein Mitglied mehr bist.'
@@ -609,8 +625,8 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
             <button className="row grow header-title" onClick={() => showPanel(panel ? null : {})} style={{ minWidth: 0 }}>
               <Avatar name={title} url={avatar} id={chat.peer?.id ?? chatId} size={40} online={chat.type === 'direct' && !!presence?.online} />
               <div style={{ minWidth: 0, textAlign: 'left' }}>
-                <div className="name ellipsis" style={{ fontWeight: 600 }}>
-                  {title} {chat.peer?.verified && <ShieldCheck size={14} color="var(--brand)" />} {chat.type === 'direct' && chat.peer?.plus && <PlusCrown size={13} />}
+                <div className="name row" style={{ fontWeight: 600, gap: 5 }}>
+                  <span className="ellipsis">{title}</span> {chat.peer?.verified && <ShieldCheck size={14} color="var(--brand)" />} {chat.type === 'direct' && chat.peer?.plus && <PlusCrown size={13} badge={chat.peer.plusBadge} />}
                 </div>
                 <div className={`tiny ellipsis ${typingUsers.length ? 'brand-text' : 'muted'}`}>{subtitle}</div>
               </div>
@@ -635,7 +651,7 @@ function ChatScreen({ chat }: { chat: ChatSummary }) {
                 <ShoppingBag size={20} />
               </button>
             )}
-            <button className="icon-btn" title="Suchen" onClick={() => setSearchOpen(!searchOpen)}>
+            <button className="icon-btn head-search" title="Suchen" onClick={() => setSearchOpen(!searchOpen)}>
               <Search size={20} />
             </button>
             <button className="icon-btn" onClick={(e) => setHeaderMenu({ x: e.clientX - 220, y: e.clientY + 10 })} aria-label="Menü">

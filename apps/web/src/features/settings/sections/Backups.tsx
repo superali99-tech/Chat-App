@@ -286,7 +286,7 @@ export default function BackupsSection() {
         {enabled && (
           <SettingRow
             icon={<Repeat size={20} />}
-            title="Automatisch sichern"
+            title={'Auto\u00admatisch sichern'}
             sub={auto ? { daily: 'Täglich', weekly: 'Wöchentlich', monthly: 'Monatlich', off: 'Aus' }[auto.frequency] + (auto.lastRun ? ` · zuletzt ${listTime(auto.lastRun)}` : '') : 'Aus'}
             right={
               <select className="input small-select" value={auto?.frequency ?? 'off'} onChange={(e) => void changeAuto(e.target.value as AutoBackupConfig['frequency'])} aria-label="Automatisch sichern">

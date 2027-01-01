@@ -29,6 +29,7 @@ import supportRoutes from './modules/support.js';
 import utilRoutes from './modules/util.js';
 import backupRoutes from './modules/backups.js';
 import plusRoutes from './modules/plus.js';
+import scheduledRoutes from './modules/scheduled.js';
 import adventRoutes from './modules/advent.js';
 import spacesRoutes from './modules/spaces.js';
 import spaceMessageRoutes from './modules/spaceMessages.js';
@@ -160,6 +161,7 @@ export async function buildApp() {
   await app.register(utilRoutes);
   await app.register(backupRoutes);
   await app.register(plusRoutes);
+  await app.register(scheduledRoutes);
   await app.register(adventRoutes);
   await app.register(spacesRoutes);
   await app.register(spaceMessageRoutes);

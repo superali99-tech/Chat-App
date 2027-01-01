@@ -8,6 +8,7 @@ let socket: Socket | null = null;
 
 /** Server → client events that are forwarded onto the bus as `ws:<event>` */
 const FORWARD = [
+  'scheduled:done',
   'ready',
   'msg:new',
   'receipt',

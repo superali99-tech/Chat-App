@@ -582,7 +582,7 @@ function PostComposer({ c, onPosted }: { c: Channel; onPosted: (p: Post) => void
         <button className="icon-btn" style={{ color: question ? 'var(--brand)' : undefined }} onClick={() => setQuestion((q) => !q)} aria-label="Frage an Follower" title="Frage an Follower (anonyme Antworten)">
           <HelpCircle size={20} />
         </button>
-        <textarea className="textarea" rows={1} style={{ resize: 'none', maxHeight: 160 }} placeholder={question ? 'Frage an deine Follower …' : 'Beitrag schreiben …'} maxLength={4096} value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea className="textarea" rows={1} style={{ resize: 'none', maxHeight: 160 }} placeholder={question ? 'Frage stellen …' : 'Beitrag …'} aria-label={question ? 'Frage an deine Follower' : 'Beitrag schreiben'} maxLength={4096} value={text} onChange={(e) => setText(e.target.value)} />
         <button className="icon-btn solid" disabled={progress !== null || !pollValid || (!text.trim() && !file && !poll)} onClick={() => void post()} aria-label="Veröffentlichen">
           {progress !== null ? <Spinner size={16} /> : <Send size={18} />}
         </button>
@@ -715,7 +715,7 @@ export default function ChannelView() {
         <Avatar name={c.name} url={c.avatarUrl} id={c.id} size={40} onClick={() => setModal('info')} />
         <div className="titles" onClick={() => setModal('info')}>
           <div className="t row" style={{ gap: 4 }}>
-            {c.name} {c.verified && <BadgeCheck size={16} color="var(--brand)" />}
+            <span className="ellipsis">{c.name}</span> {c.verified && <BadgeCheck size={16} color="var(--brand)" />}
           </div>
           <div className="s">
             Kanal · {compact(c.followerCount)} Follower

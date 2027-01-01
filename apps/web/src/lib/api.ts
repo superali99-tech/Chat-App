@@ -26,8 +26,15 @@ export interface ApiOptions {
   raw?: boolean;
   /** server to talk to when not authenticated (login on a custom server) */
   base?: string;
+  headers?: Record<string, string>;
   /** remember the answer of this GET request, so a page can show it at once next time (see cachedGet) */
   cache?: boolean;
+}
+
+/** Headers a part of the app adds to its own requests (the person's AI key, see lib/aiKey.ts). */
+let pathHeaders: (path: string, userId: string | null) => Record<string, string> = () => ({});
+export function addPathHeaders(fn: typeof pathHeaders) {
+  pathHeaders = fn;
 }
 
 const refreshing = new Map<string, Promise<Tokens | null>>();
@@ -91,7 +98,7 @@ export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise
   const base = opts.base ?? (auth ? baseFor(userId) : apiBase());
   const url = buildUrl(base, path, opts.query);
   const attempt = async (forceRefresh: boolean): Promise<Response> => {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...(auth ? pathHeaders(path, userId) : {}), ...opts.headers };
     if (auth) {
       const tok = await accessToken(userId, forceRefresh);
       if (tok) headers.Authorization = `Bearer ${tok}`;

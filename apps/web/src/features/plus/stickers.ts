@@ -53,6 +53,20 @@ export const STICKER_PACKS: StickerPack[] = [
     premium: true,
     stickers: ['cool', 'mind-blown', 'pleading', 'eye-roll', 'zany', 'nerd', 'hug', 'shush', 'melting', 'salute', 'scream', 'upside-down'],
   },
+  {
+    id: 'travel',
+    name: 'Unterwegs',
+    description: 'Strand, Berge und große Reisen',
+    premium: true,
+    stickers: ['airplane', 'sunny-beach', 'palm', 'camping', 'mountain', 'car', 'globe', 'suitcase', 'ship', 'sun', 'camera', 'ferris-wheel'],
+  },
+  {
+    id: 'fun',
+    name: 'Sport & Spiel',
+    description: 'Fußball, Musik, Zocken und Training',
+    premium: true,
+    stickers: ['soccer', 'basketball', 'medal', 'gamepad', 'guitar', 'headphones', 'dart', 'bicycle', 'microphone', 'dice', 'skateboard', 'muscle'],
+  },
 ];
 
 export const stickerUrl = (pack: string, name: string) => `/stickers/${pack}/${name}.webp`;

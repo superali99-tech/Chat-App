@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Lock, Mic, Pause, Play, Send, Trash2, ChevronLeft } from 'lucide-react';
 import { duration } from '../../lib/format';
 import { send as socketSend } from '../../lib/socket';
+import { ghostTyping } from '../../lib/plus';
 import { toast, useApp } from '../../lib/store';
 
 export interface VoiceResult {
@@ -109,8 +110,8 @@ export function VoiceRecorder({ chatId, onSend, onCancel, holdMode }: { chatId: 
             if (elapsedRef.current >= 30 * 60) stop(false);
           }
         }, 250);
-        chatId && socketSend('typing', { chatId, state: 'recording' });
-        typing = setInterval(() => chatId && rec.current?.state === 'recording' && socketSend('typing', { chatId, state: 'recording' }), 4000);
+        if (chatId && !ghostTyping()) socketSend('typing', { chatId, state: 'recording' });
+        typing = setInterval(() => chatId && !ghostTyping() && rec.current?.state === 'recording' && socketSend('typing', { chatId, state: 'recording' }), 4000);
         const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
         if (transcribe && SR) {
           const sr = new SR();

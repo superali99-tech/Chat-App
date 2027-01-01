@@ -1,11 +1,40 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Check, ChevronRight, Crown, Music, Palette, Pin, SmilePlus, Sparkles, Sticker } from 'lucide-react';
+import {
+  BadgeCheck,
+  Bell,
+  CalendarClock,
+  ChartColumn,
+  Check,
+  ChevronRight,
+  Clover,
+  Crown,
+  Flame,
+  Gem,
+  Ghost,
+  Heart,
+  MessageCircle,
+  Minus,
+  Music,
+  Palette,
+  PartyPopper,
+  Pin,
+  Rocket,
+  SmilePlus,
+  Sparkles,
+  Star,
+  Sticker,
+  Wallpaper,
+  Zap,
+} from 'lucide-react';
 import { useApp, toast } from '../../lib/store';
 import { fmtDate } from '../../lib/format';
 import {
   ACCENTS,
+  BUBBLES,
   DEFAULT_REACTIONS,
+  PLUS_BADGES,
+  PLUS_WALLPAPERS,
   applyAccent,
   endPlusTrial,
   openPlusUpsell,
@@ -23,24 +52,32 @@ import {
 import { Modal, Spinner, confirmDialog } from '../../components/ui';
 import { EmojiPicker } from '../../components/EmojiPicker';
 import { saveSettings } from '../settings/sections/common';
+import { EFFECTS, playEffect } from '../../lib/effects';
+import { PREMIUM_TONES } from '../../lib/sound';
+import { BadgeModal, BubblesModal, GhostModal } from './Looks';
 import { PREMIUM_STICKER_COUNT, SHOWCASE, STICKER_PACKS, stickerUrl } from './stickers';
 
-/** The small golden crown next to the names of people with Verda Plus. */
-export function PlusCrown({ size, title = 'Verda Plus' }: { size?: number; title?: string }) {
+const BADGE_ICONS: Record<string, typeof Crown> = { crown: Crown, star: Star, gem: Gem, heart: Heart, flame: Flame, bolt: Zap, clover: Clover, rocket: Rocket };
+
+/** The small golden symbol next to the names of people with Verda Plus: a crown, or the one they chose. */
+export function PlusCrown({ size, title = 'Verda Plus', badge }: { size?: number; title?: string; badge?: string | null }) {
+  const Icon = BADGE_ICONS[badge ?? 'crown'] ?? Crown;
   return (
     <span className="plus-crown" style={size ? { fontSize: size } : undefined} title={title} aria-label={title} role="img">
-      <Crown strokeWidth={2.6} />
+      <Icon strokeWidth={2.6} />
     </span>
   );
 }
 
 const SOURCE: Record<string, string> = { trial: 'Testzeitraum', stripe: 'Abo', admin: 'Geschenk vom Verda-Team', advent: 'Geschenk' };
 
-function trialLabel(days: number) {
+export function trialLabel(days: number) {
   if (days === 30 || days === 31) return '1 Monat kostenlos testen';
   if (days % 7 === 0 && days <= 28) return `${days / 7} ${days === 7 ? 'Woche' : 'Wochen'} kostenlos testen`;
   return `${days} Tage kostenlos testen`;
 }
+
+type FeatureWindow = 'accent' | 'reactions' | 'bubbles' | 'badge' | 'ghost';
 
 interface Feature {
   key: string;
@@ -49,20 +86,59 @@ interface Feature {
   title: string;
   text: string;
   extra?: ReactNode;
-  /** with Plus: where tapping the feature leads */
+  /** large tiles at the top, the rest in a list */
+  size?: 'wide' | 'half';
+  /** where tapping the feature leads */
   open?: () => void;
 }
 
-function useFeatures(open: { accent: () => void; reactions: () => void }): Feature[] {
+const premiumPacks = STICKER_PACKS.filter((p) => p.premium);
+
+function useFeatures(show: (w: FeatureWindow) => void): Feature[] {
   const nav = useNavigate();
-  const ai = useApp((s) => !!s.config?.integrations.ai && s.config.features?.ai !== false);
+  const config = useApp((s) => s.config);
+  const aiOn = config?.features?.ai !== false;
+  const aiReady = !!config?.integrations.ai;
+  const pins = config?.plus?.pins ?? 20;
   return [
+    ...(aiOn
+      ? [
+          {
+            key: 'ai',
+            size: 'wide' as const,
+            icon: <Sparkles />,
+            tint: 'linear-gradient(135deg, #8b5cf6, #5b21b6)',
+            title: 'KI ohne API-Schlüssel',
+            text: aiReady ? 'Der KI-Assistent ist inklusive: fragen, schreiben, übersetzen und zusammenfassen – sofort und ohne Einrichtung.' : 'Der KI-Assistent ist inklusive. Er startet, sobald dein Verda-Server den KI-Zugang eingerichtet hat.',
+            open: () => nav('/ai'),
+          },
+        ]
+      : []),
+    {
+      key: 'effects',
+      size: 'half',
+      icon: <PartyPopper />,
+      tint: 'linear-gradient(135deg, #f43f5e, #be185d)',
+      title: 'Nachrichten-Effekte',
+      text: 'Konfetti, Feuerwerk, Herzen … Tippe zum Ansehen!',
+      open: () => playEffect(EFFECTS[Math.floor(Math.random() * EFFECTS.length)].id, true),
+    },
+    {
+      key: 'schedule',
+      size: 'half',
+      icon: <CalendarClock />,
+      tint: 'linear-gradient(135deg, #f59e0b, #c2410c)',
+      title: 'Später senden',
+      text: 'Kommt pünktlich an – auch wenn dein Handy aus ist.',
+      open: () => toast('Schreibe im Chat eine Nachricht und halte den Senden-Knopf gedrückt.'),
+    },
     {
       key: 'stickers',
+      size: 'wide',
       icon: <Sticker />,
-      tint: '#f59e0b',
-      title: 'Premium-Sticker',
-      text: `${STICKER_PACKS.filter((p) => p.premium).length} exklusive 3D-Pakete mit ${PREMIUM_STICKER_COUNT} Stickern: Tiere, Party, Liebe, Essen und Gefühle.`,
+      tint: 'linear-gradient(135deg, #10b981, #0f766e)',
+      title: `${PREMIUM_STICKER_COUNT} Premium-Sticker`,
+      text: `${premiumPacks.length} exklusive 3D-Pakete – von Tieren bis Sport & Spiel.`,
       extra: (
         <span className="peek">
           {SHOWCASE.map((src) => (
@@ -70,14 +146,15 @@ function useFeatures(open: { accent: () => void; reactions: () => void }): Featu
           ))}
         </span>
       ),
-      open: () => toast('Öffne einen Chat und tippe auf ＋ → Sticker.'),
+      open: () => toast('Öffne einen Chat und tippe auf die Büroklammer → Sticker.'),
     },
     {
       key: 'colors',
+      size: 'half',
       icon: <Palette />,
-      tint: '#8b5cf6',
-      title: 'App-Farben',
-      text: `${ACCENTS.length - 1} exklusive Farben für Buttons, Sprechblasen und Navigation.`,
+      tint: 'linear-gradient(135deg, #3b82f6, #4338ca)',
+      title: `${ACCENTS.length - 1} App-Farben`,
+      text: 'Für Buttons, Sprechblasen und Navigation.',
       extra: (
         <span className="plus-swatches">
           {ACCENTS.slice(1).map((a) => (
@@ -85,14 +162,87 @@ function useFeatures(open: { accent: () => void; reactions: () => void }): Featu
           ))}
         </span>
       ),
-      open: open.accent,
+      open: () => show('accent'),
     },
-    { key: 'pins', icon: <Pin />, tint: '#0ea5e9', title: 'Mehr angeheftete Chats', text: 'Hefte bis zu 20 statt 5 Chats oben in deiner Liste an.' },
-    { key: 'reactions', icon: <SmilePlus />, tint: '#ec4899', title: 'Eigene Schnellreaktionen', text: 'Lege deine sechs Lieblings-Emojis für Reaktionen fest.', open: open.reactions },
-    { key: 'tones', icon: <Music />, tint: '#ef4444', title: 'Exklusive Töne', text: 'Vier besondere Benachrichtigungstöne: Kristall, Aurora, Harfe und Blubb.', open: () => nav('/settings/notifications') },
-    ...(ai ? [{ key: 'ai', icon: <Sparkles />, tint: '#a855f7', title: '3× mehr KI', text: 'Dreimal so viele Anfragen an den KI-Assistenten pro Tag.', open: () => nav('/ai') }] : []),
-    { key: 'crown', icon: <Crown />, tint: '#d97706', title: 'Plus-Krone', text: 'Eine kleine Krone neben deinem Namen zeigt, dass du Verda unterstützt.', open: () => nav('/settings/profile') },
+    {
+      key: 'wallpapers',
+      size: 'half',
+      icon: <Wallpaper />,
+      tint: 'linear-gradient(135deg, #06b6d4, #0e7490)',
+      title: `${PLUS_WALLPAPERS.length} Hintergründe`,
+      text: 'Nordlicht, Galaxie, Abendrot und mehr.',
+      extra: (
+        <span className="plus-papers">
+          {PLUS_WALLPAPERS.slice(0, 4).map((w) => (
+            <i key={w.id} style={{ background: w.background }} />
+          ))}
+        </span>
+      ),
+      open: () => nav('/settings/design'),
+    },
+    { key: 'ghost', icon: <Ghost />, tint: '#64748b', title: 'Unsichtbar-Modus', text: 'Tippen verbergen und Status unerkannt ansehen.', open: () => show('ghost') },
+    { key: 'bubbles', icon: <MessageCircle />, tint: '#0ea5e9', title: 'Sprechblasen', text: `${BUBBLES.length - 1} besondere Formen: ${BUBBLES.slice(1).map((b) => b.name).join(', ')}.`, open: () => show('bubbles') },
+    { key: 'badge', icon: <BadgeCheck />, tint: '#d97706', title: 'Profil-Symbol', text: `Krone, Diamant, Rakete … ${PLUS_BADGES.length} goldene Symbole neben deinem Namen.`, open: () => show('badge') },
+    { key: 'stats', icon: <ChartColumn />, tint: '#14b8a6', title: 'Chat-Statistik', text: 'Wer schreibt am meisten, wann ist am meisten los? Nur auf deinem Gerät gezählt.', open: () => toast('Öffne einen Chat und tippe oben auf den Namen → Chat-Statistik.') },
+    { key: 'pins', icon: <Pin />, tint: '#6366f1', title: 'Mehr angeheftete Chats', text: `Hefte bis zu ${pins} statt 5 Chats oben in deiner Liste an.` },
+    { key: 'reactions', icon: <SmilePlus />, tint: '#ec4899', title: 'Eigene Schnellreaktionen', text: 'Lege deine sechs Lieblings-Emojis für Reaktionen fest.', open: () => show('reactions') },
+    { key: 'tones', icon: <Music />, tint: '#ef4444', title: 'Exklusive Töne', text: `${PREMIUM_TONES.length} besondere Töne: Kristall, Harfe, Marimba, Galaxie …`, open: () => nav('/settings/notifications') },
   ];
+}
+
+/** The large tiles and the list below them. */
+function FeatureList({ features }: { features: Feature[] }) {
+  const row = (f: Feature, cls: string) => {
+    const Comp: any = f.open ? 'button' : 'div';
+    return (
+      <Comp key={f.key} className={cls} style={{ '--tile': f.tint } as CSSProperties} onClick={f.open}>
+        <span className="ic">{f.icon}</span>
+        <span className="tx">
+          <b>{f.title}</b>
+          <span className="d">{f.text}</span>
+          {f.extra}
+        </span>
+        {!f.size && f.open && <ChevronRight size={18} className="go" />}
+      </Comp>
+    );
+  };
+  return (
+    <>
+      <div className="plus-tiles">{features.filter((f) => f.size).map((f) => row(f, `plus-tile ${f.size}`))}</div>
+      <div className="plus-section-title">Und noch mehr</div>
+      <div className="plus-more">{features.filter((f) => !f.size).map((f) => row(f, 'plus-feature'))}</div>
+    </>
+  );
+}
+
+/** What people have without Plus, next to what they get. */
+function Compare() {
+  const config = useApp((s) => s.config);
+  const rows: [string, ReactNode, ReactNode][] = [
+    ...(config?.features?.ai !== false ? ([['KI-Assistent', config?.integrations.aiOwnKey ? 'eigener Schlüssel' : <Minus key="n" size={17} />, 'inklusive']] as [string, ReactNode, ReactNode][]) : []),
+    ['Sticker-Pakete', STICKER_PACKS.length - premiumPacks.length, STICKER_PACKS.length],
+    ['App-Farben', 1, ACCENTS.length],
+    ['Angeheftete Chats', 5, config?.plus?.pins ?? 20],
+    ['Effekte & Später senden', <Minus key="n" size={17} />, <Check key="y" size={18} strokeWidth={3} />],
+    ['Unsichtbar-Modus', <Minus key="n" size={17} />, <Check key="y" size={18} strokeWidth={3} />],
+    ['Nachrichten, Anrufe, Gruppen', <Check key="f" size={18} strokeWidth={3} />, <Check key="y" size={18} strokeWidth={3} />],
+  ];
+  return (
+    <div className="plus-compare" role="table" aria-label="Vergleich">
+      <div role="row" className="h">
+        <span role="columnheader" />
+        <span role="columnheader">Gratis</span>
+        <span role="columnheader">Plus</span>
+      </div>
+      {rows.map(([l, a, b]) => (
+        <div role="row" key={l}>
+          <span role="cell">{l}</span>
+          <span role="cell">{a}</span>
+          <span role="cell">{b}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** Settings → Verda Plus: the offer, or the membership with what it unlocks. */
@@ -102,8 +252,11 @@ export function PlusSection() {
   const [busy, setBusy] = useState<null | 'trial' | 'pay' | 'renew' | 'end'>(null);
   const [welcome, setWelcome] = useState(false);
   const { waiting, welcome: paid } = usePlusCheckout();
-  const [modal, setModal] = useState<null | 'accent' | 'reactions'>(null);
-  const features = useFeatures({ accent: () => setModal('accent'), reactions: () => setModal('reactions') });
+  const [modal, setModal] = useState<null | FeatureWindow>(null);
+  const features = useFeatures(setModal);
+  const [chosen, setPlan] = useState<'month' | 'year'>('year');
+  const plan = offer?.year ? chosen : 'month';
+  const [choose, setChoose] = useState(false);
 
   if (!me) return null;
   if (hidden)
@@ -112,24 +265,30 @@ export function PlusSection() {
         <p className="setting-note">Verda Plus ist auf diesem Server nicht verfügbar.</p>
       </div>
     );
-  if (!offered || !offer || !state) return <PlusPreview features={features} />;
+  if (!offered || !offer || !state)
+    return (
+      <>
+        <PlusPreview features={features} />
+        <FeatureWindows open={modal} onClose={() => setModal(null)} />
+      </>
+    );
 
   const trial = async () => {
     setBusy('trial');
     if (await startPlusTrial()) setWelcome(true);
     setBusy(null);
   };
-  const pay = async () => {
+  const pay = async (p: 'month' | 'year' = plan) => {
     setBusy('pay');
     // once the payment page is open, "Warte auf deine Zahlung …" shows under the buttons
-    if ((await subscribePlus()) === 'active') setWelcome(true);
+    if ((await subscribePlus(p)) === 'active') setWelcome(true);
     setBusy(null);
   };
   const endTrial = async () => {
     if (
       !(await confirmDialog(
         'Testzeitraum beenden?',
-        'Verda Plus endet sofort: Premium-Sticker, App-Farben und deine eigenen Schnellreaktionen sind dann wieder gesperrt. Einen zweiten Testzeitraum gibt es nicht – abonnieren kannst du jederzeit.',
+        'Verda Plus endet sofort: KI ohne Schlüssel, Effekte, Premium-Sticker, App-Farben und alle anderen Vorteile sind dann wieder gesperrt. Einen zweiten Testzeitraum gibt es nicht – abonnieren kannst du jederzeit.',
         { confirmLabel: 'Jetzt beenden', danger: true },
       ))
     )
@@ -156,29 +315,24 @@ export function PlusSection() {
         )}
       </PlusHero>
 
-      {!active && <PlusPrice offer={offer} />}
+      {!active && <PlusPrice offer={offer} plan={plan} onPlan={setPlan} />}
 
       <div className="plus-section-title">{active ? 'Deine Vorteile' : 'Das bekommst du'}</div>
-      <div className="plus-features">
-        {features.map((f) => (
-          <button key={f.key} className="plus-feature" style={{ '--tile': f.tint } as CSSProperties} onClick={() => (active ? f.open?.() : undefined)} tabIndex={active && f.open ? 0 : -1}>
-            <span className="ic">{f.icon}</span>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <b>{f.title}</b>
-              <span className="d">{f.text}</span>
-              {f.extra}
-            </span>
-            {active && f.open && <ChevronRight size={18} className="go" />}
-          </button>
-        ))}
-      </div>
+      <FeatureList features={features} />
+
+      {!active && (
+        <>
+          <div className="plus-section-title">Vergleich</div>
+          <Compare />
+        </>
+      )}
 
       {active && (
         <div className="settings-group plus-manage">
           <div className="section-title">Mitgliedschaft</div>
           <div className="setting">
             <span className="txt">
-              <div>{state.source === 'trial' ? 'Kostenloser Testzeitraum' : state.source === 'stripe' ? 'Monatsabo' : state.source === 'advent' ? 'Geschenk' : 'Verda Plus'}</div>
+              <div>{state.source === 'trial' ? 'Kostenloser Testzeitraum' : state.source === 'stripe' ? subName(state.plan) : state.source === 'advent' ? 'Geschenk' : 'Verda Plus'}</div>
               <div className="sub">
                 {state.cancelAtPeriodEnd
                   ? `Gekündigt – endet am ${fmtDate(state.until)}`
@@ -196,10 +350,10 @@ export function PlusSection() {
                   {waiting
                     ? 'Warte auf deine Zahlung …'
                     : // the server lets the first payment wait for the end of the trial when that is two days or more away
-                      `${state.until && new Date(state.until).getTime() > Date.now() + 49 * 3_600_000 ? `Ab ${fmtDate(state.until)} ` : ''}${offer.price} pro Monat · jederzeit kündbar`}
+                      `${state.until && new Date(state.until).getTime() > Date.now() + 49 * 3_600_000 ? `Ab ${fmtDate(state.until)} ` : ''}${offer.price} pro Monat${offer.year ? ` oder ${offer.year.price} im Jahr` : ''}`}
                 </div>
               </span>
-              <button className="btn small gold" disabled={!!busy} onClick={() => void pay()}>
+              <button className="btn small gold" disabled={!!busy} onClick={() => (offer.year ? setChoose(true) : void pay('month'))}>
                 {busy === 'pay' ? <Spinner size={14} /> : 'Abonnieren'}
               </button>
             </div>
@@ -219,7 +373,7 @@ export function PlusSection() {
             <div className="setting">
               <span className="txt">
                 <div>{state.cancelAtPeriodEnd ? 'Kündigung zurücknehmen' : 'Abo kündigen'}</div>
-                <div className="sub">{state.cancelAtPeriodEnd ? 'Dein Abo läuft dann einfach weiter.' : 'Plus bleibt bis zum Ende des bezahlten Monats aktiv.'}</div>
+                <div className="sub">{state.cancelAtPeriodEnd ? 'Dein Abo läuft dann einfach weiter.' : `Plus bleibt bis zum Ende des bezahlten ${state.plan === 'year' ? 'Jahres' : 'Monats'} aktiv.`}</div>
               </span>
               <button className={`btn small ${state.cancelAtPeriodEnd ? '' : 'secondary'}`} disabled={!!busy} onClick={() => void renewal(state.cancelAtPeriodEnd)}>
                 {busy === 'renew' ? <Spinner size={14} /> : state.cancelAtPeriodEnd ? 'Weiterlaufen lassen' : 'Kündigen'}
@@ -233,9 +387,9 @@ export function PlusSection() {
         {offer.payments
           ? `${
               promoOf(offer)
-                ? `Im ${offer.promo!.label} kostet das Abo ${offer.price} statt ${offer.regularPrice} pro Monat – wer bis ${lastDay(offer.promo!.until)} abonniert, behält diesen Preis, solange das Abo läuft. `
-                : `Das Abo kostet ${offer.price} pro Monat. `
-            }Es verlängert sich jeden Monat automatisch, bis du es kündigst. Du kannst jederzeit zum Ende des bezahlten Monats kündigen. Bezahlt wird sicher über Stripe. `
+                ? `${offer.promo!.label}: Das Monatsabo kostet ${offer.price} statt ${offer.regularPrice} pro Monat – wer bis ${lastDay(offer.promo!.until)} abonniert, behält diesen Preis, solange das Abo läuft. `
+                : `Das Monatsabo kostet ${offer.price} pro Monat${offer.year ? `, das Jahresabo ${offer.year.price} pro Jahr` : ''}. `
+            }Das Abo verlängert sich automatisch um ${offer.year ? 'denselben Zeitraum' : 'einen Monat'}, bis du es kündigst. Du kannst jederzeit zum Ende des bezahlten Zeitraums kündigen. Bezahlt wird sicher über Stripe. `
           : ''}
         {state.trialAvailable ? `Der kostenlose Testzeitraum (${offer.trialDays} Tage) endet von selbst – es wird nichts berechnet und kein Zahlungsmittel benötigt. ` : ''}
         Premium-Sticker: Fluent Emoji von Microsoft (MIT-Lizenz).
@@ -267,7 +421,9 @@ export function PlusSection() {
               {state.trialAvailable
                 ? 'Ohne Zahlungsmittel · endet automatisch'
                 : offer.payments
-                  ? `${promoOf(offer) ? `Nur ${offer.price} statt ${offer.regularPrice}` : offer.price} pro Monat · jederzeit kündbar`
+                  ? plan === 'year'
+                    ? `${offer.year!.price} für ein ganzes Jahr · jederzeit kündbar`
+                    : `${promoOf(offer) ? `Nur ${offer.price} statt ${offer.regularPrice}` : offer.price} pro Monat · jederzeit kündbar`
                   : 'Bezahlen ist auf diesem Server noch nicht eingerichtet.'}
             </div>
           )}
@@ -282,13 +438,44 @@ export function PlusSection() {
           }}
         />
       )}
-      {modal === 'accent' && <AccentModal onClose={() => setModal(null)} />}
-      {modal === 'reactions' && <ReactionsModal onClose={() => setModal(null)} />}
+      <FeatureWindows open={modal} onClose={() => setModal(null)} />
+      {choose && (
+        <Modal
+          title="Abo wählen"
+          onClose={() => setChoose(false)}
+          footer={
+            <button
+              className="btn gold"
+              disabled={!!busy}
+              onClick={() => {
+                setChoose(false);
+                void pay();
+              }}
+            >
+              Zahlungspflichtig abonnieren
+            </button>
+          }
+        >
+          <PlusPrice offer={offer} plan={plan} onPlan={setPlan} plain />
+        </Modal>
+      )}
     </div>
   );
 }
 
-const PITCH = 'Mehr Ausdruck, mehr Farbe, mehr Möglichkeiten – und du unterstützt einen sicheren Messenger ohne Werbung.';
+/** What the features open from this page: to choose with Plus, to look around without. */
+function FeatureWindows({ open, onClose }: { open: FeatureWindow | null; onClose: () => void }) {
+  if (open === 'accent') return <AccentModal onClose={onClose} />;
+  if (open === 'reactions') return <ReactionsModal onClose={onClose} />;
+  if (open === 'bubbles') return <BubblesModal onClose={onClose} />;
+  if (open === 'badge') return <BadgeModal onClose={onClose} />;
+  if (open === 'ghost') return <GhostModal onClose={onClose} />;
+  return null;
+}
+
+const PITCH = 'KI ohne Schlüssel, Effekte, Später senden und vieles mehr – und du unterstützt einen sicheren Messenger ohne Werbung.';
+
+const subName = (plan: string | null | undefined) => (plan === 'year' ? 'Jahresabo' : 'Monatsabo');
 
 type Offer = NonNullable<ReturnType<typeof usePlus>['offer']>;
 
@@ -298,22 +485,42 @@ const promoOf = (offer: Offer | null) => (offer?.promo && offer.regularPrice && 
 /** The last day of an offer that ends at `until` (e.g. midnight after 31 December): "31.12." */
 const lastDay = (until: string) => new Date(Date.parse(until) - 1).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
 
-/** The price of Plus: during an offer the offer's price, the regular one crossed out, and until when it runs. */
-function PlusPrice({ offer }: { offer: Offer }) {
+/** The price of Plus. With a yearly plan: the two to choose from; during an offer also the regular price crossed out. */
+function PlusPrice({ offer, plan, onPlan, plain }: { offer: Offer; plan: 'month' | 'year'; onPlan: (p: 'month' | 'year') => void; plain?: boolean }) {
   const promo = promoOf(offer);
-  return (
-    <div className={`plus-price${promo ? ' promo' : ''}`}>
-      {promo && (
-        <div className="tag">
-          {promo.label} · nur bis {lastDay(promo.until)}
+  const y = offer.year;
+  if (!y)
+    return (
+      <div className={`plus-price${promo ? ' promo' : ''}`}>
+        {promo && (
+          <div className="tag">
+            {promo.label} · nur bis {lastDay(promo.until)}
+          </div>
+        )}
+        <div className="amount">
+          <b>{offer.price}</b>
+          {promo && <s aria-label={`statt ${offer.regularPrice}`}>{offer.regularPrice}</s>}
+          <span>pro Monat</span>
         </div>
-      )}
-      <div className="amount">
-        <b>{offer.price}</b>
-        {promo && <s aria-label={`statt ${offer.regularPrice}`}>{offer.regularPrice}</s>}
-        <span>pro Monat</span>
+        <div className="note">{promo ? 'Wer jetzt abonniert, behält den Angebotspreis.' : 'Jederzeit kündbar.'}</div>
       </div>
-      <div className="note">{promo ? 'Wer jetzt abonniert, behält den Angebotspreis.' : 'Jederzeit kündbar.'}</div>
+    );
+  return (
+    <div className={`plus-plans${plain ? ' plain' : ''}`} role="radiogroup" aria-label="Abo wählen">
+      <button role="radio" aria-checked={plan === 'year'} className={plan === 'year' ? 'on' : ''} onClick={() => onPlan('year')}>
+        {y.savePercent > 0 && <span className="save">Spare {y.savePercent} %</span>}
+        <span className="mark">{plan === 'year' && <Check size={14} strokeWidth={3.4} />}</span>
+        <span className="nm">Ein Jahr</span>
+        <span className="pr">{y.price}</span>
+        <span className="per">nur {y.perMonth} im Monat</span>
+      </button>
+      <button role="radio" aria-checked={plan === 'month'} className={plan === 'month' ? 'on' : ''} onClick={() => onPlan('month')}>
+        {promo && <span className="save">{promo.label}</span>}
+        <span className="mark">{plan === 'month' && <Check size={14} strokeWidth={3.4} />}</span>
+        <span className="nm">Ein Monat</span>
+        <span className="pr">{offer.price}</span>
+        <span className="per">{promo ? <s>{offer.regularPrice}</s> : 'jeden Monat kündbar'}</span>
+      </button>
     </div>
   );
 }
@@ -325,8 +532,9 @@ function PlusHero({ text, children }: { text: string; children?: ReactNode }) {
       <img className="floater f2" src={stickerUrl('party', 'partying')} alt="" />
       <img className="floater f3" src={stickerUrl('love', 'heart-fire')} alt="" />
       <img className="floater f4" src={stickerUrl('food', 'donut')} alt="" />
+      <div className="rays" aria-hidden="true" />
       <div className="orb">
-        <Crown size={44} strokeWidth={2.2} />
+        <Crown size={42} strokeWidth={2.2} />
       </div>
       <h1>
         Verda <em>Plus</em>
@@ -343,18 +551,7 @@ function PlusPreview({ features }: { features: Feature[] }) {
     <div className="plus-page">
       <PlusHero text={PITCH} />
       <div className="plus-section-title">Das bekommst du</div>
-      <div className="plus-features">
-        {features.map((f) => (
-          <div key={f.key} className="plus-feature" style={{ '--tile': f.tint } as CSSProperties}>
-            <span className="ic">{f.icon}</span>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <b>{f.title}</b>
-              <span className="d">{f.text}</span>
-              {f.extra}
-            </span>
-          </div>
-        ))}
-      </div>
+      <FeatureList features={features} />
       <div className="plus-cta">
         <button className="btn large block unavailable" disabled>
           <Crown size={19} strokeWidth={2.4} /> Wartet auf das Server-Update
@@ -374,7 +571,7 @@ function PlusWelcome({ onClose }: { onClose: () => void }) {
           <Crown size={36} strokeWidth={2.2} />
         </div>
         <h3>Willkommen bei Verda Plus!</h3>
-        <p>Alle Premium-Funktionen sind jetzt freigeschaltet{until ? ` – bis ${fmtDate(until)}` : ''}. Probier gleich die neuen Sticker und App-Farben aus.</p>
+        <p>Alle Premium-Funktionen sind jetzt freigeschaltet{until ? ` – bis ${fmtDate(until)}` : ''}. Halte im Chat den Senden-Knopf gedrückt und verschicke deine erste Nachricht mit Konfetti.</p>
         <div className="peek">
           {SHOWCASE.slice(0, 4).map((src) => (
             <img key={src} src={src} alt="" />
@@ -433,7 +630,7 @@ export function SubscriptionsSection() {
             <div>Verda Plus</div>
             <div className="sub">
               {active
-                ? `${state.source === 'trial' ? 'Testzeitraum' : state.source === 'stripe' ? 'Monatsabo' : 'Geschenk'} · ${state.cancelAtPeriodEnd ? 'endet' : 'aktiv bis'} ${fmtDate(state.until)}`
+                ? `${state.source === 'trial' ? 'Testzeitraum' : state.source === 'stripe' ? subName(state.plan) : 'Geschenk'} · ${state.cancelAtPeriodEnd ? 'endet' : 'aktiv bis'} ${fmtDate(state.until)}`
                 : state.trialAvailable
                   ? `Nicht abonniert · ${offer.trialDays} Tage kostenlos testen`
                   : 'Nicht abonniert'}
@@ -460,7 +657,7 @@ export function PlusPromo() {
         </span>
         <span className="txt">
           <div className="t">Verda Plus</div>
-          <div className="s">Premium-Sticker, App-Farben und mehr</div>
+          <div className="s">KI ohne Schlüssel, Effekte, Sticker und mehr</div>
         </span>
         <span className="pill">Neu</span>
       </button>
@@ -476,24 +673,30 @@ export function PlusPromo() {
           {active
             ? `Aktiv bis ${fmtDate(state.until)} · Vorteile ansehen`
             : promoOf(offer)
-              ? `🎄 ${offer.promo!.label}: ${offer.price} statt ${offer.regularPrice}`
-              : 'Premium-Sticker, App-Farben und mehr'}
+              ? `${offer.promo!.label}: ${offer.price} statt ${offer.regularPrice}`
+              : 'KI ohne Schlüssel, Effekte, Sticker und mehr'}
         </div>
       </span>
-      {!active && <span className="pill">{state.trialAvailable ? (offer.trialDays >= 28 && offer.trialDays <= 31 ? '1 Monat gratis' : `${offer.trialDays} Tage gratis`) : offer.price}</span>}
+      {!active && <span className="pill">{state.trialAvailable ? (offer.trialDays >= 28 && offer.trialDays <= 31 ? '1 Monat gratis' : `${offer.trialDays} Tage gratis`) : offer.year ? `ab ${offer.year.perMonth}` : offer.price}</span>}
       {active && <ChevronRight size={20} />}
     </button>
   );
 }
 
 const UPSELL: Record<PlusReason, { title: string; text: string; icon: ReactNode }> = {
-  stickers: { title: 'Premium-Sticker', text: `Diese Sticker gibt es mit Verda Plus – zusammen mit ${PREMIUM_STICKER_COUNT} weiteren in 5 exklusiven Paketen.`, icon: <Sticker size={34} /> },
-  colors: { title: 'App-Farben', text: 'Gib Verda deine Lieblingsfarbe: exklusive Farben für Buttons, Sprechblasen und Navigation.', icon: <Palette size={34} /> },
-  pins: { title: 'Mehr angeheftete Chats', text: 'Ohne Plus kannst du 5 Chats anheften – mit Verda Plus bis zu 20.', icon: <Pin size={34} /> },
+  stickers: { title: 'Premium-Sticker', text: `Diese Sticker gibt es mit Verda Plus – insgesamt ${PREMIUM_STICKER_COUNT} in ${premiumPacks.length} exklusiven Paketen.`, icon: <Sticker size={34} /> },
+  colors: { title: 'App-Farben', text: `Gib Verda deine Lieblingsfarbe: ${ACCENTS.length - 1} exklusive Farben für Buttons, Sprechblasen und Navigation.`, icon: <Palette size={34} /> },
+  wallpapers: { title: 'Premium-Hintergründe', text: `Nordlicht, Galaxie, Abendrot und mehr: ${PLUS_WALLPAPERS.length} besondere Hintergründe für deine Chats.`, icon: <Wallpaper size={34} /> },
+  bubbles: { title: 'Sprechblasen', text: 'Rund, klassisch, kantig oder aus Glas: Gib deinen Chats mit Verda Plus deine Form.', icon: <MessageCircle size={34} /> },
+  effects: { title: 'Nachrichten-Effekte', text: 'Verschicke Nachrichten mit Konfetti, Feuerwerk, Herzen und mehr. Alle im Chat sehen den Effekt.', icon: <PartyPopper size={34} /> },
+  schedule: { title: 'Später senden', text: 'Schreibe jetzt, sende später: Deine Nachricht kommt pünktlich an – auch wenn dein Handy aus ist.', icon: <CalendarClock size={34} /> },
+  ghost: { title: 'Unsichtbar-Modus', text: 'Verbirg, dass du gerade tippst, und sieh dir Status an, ohne in der Liste zu erscheinen.', icon: <Ghost size={34} /> },
+  badge: { title: 'Profil-Symbol', text: `Krone, Diamant oder Rakete: Mit Verda Plus steht eins von ${PLUS_BADGES.length} goldenen Symbolen neben deinem Namen.`, icon: <Crown size={34} /> },
+  stats: { title: 'Chat-Statistik', text: 'Wer schreibt am meisten, und wann ist am meisten los? Gezählt wird nur auf deinem Gerät.', icon: <ChartColumn size={34} /> },
+  pins: { title: 'Mehr angeheftete Chats', text: 'Ohne Plus kannst du 5 Chats anheften – mit Verda Plus noch viel mehr.', icon: <Pin size={34} /> },
   reactions: { title: 'Eigene Schnellreaktionen', text: 'Lege mit Verda Plus deine sechs Lieblings-Emojis für Reaktionen fest.', icon: <SmilePlus size={34} /> },
-  tones: { title: 'Exklusive Töne', text: 'Kristall, Aurora, Harfe und Blubb – besondere Benachrichtigungstöne mit Verda Plus.', icon: <Bell size={34} /> },
-  ai: { title: 'Mehr KI', text: 'Mit Verda Plus hast du dreimal so viele Anfragen an den KI-Assistenten pro Tag.', icon: <Sparkles size={34} /> },
-  crown: { title: 'Plus-Krone', text: 'Mit Verda Plus zeigt eine kleine Krone neben deinem Namen, dass du Verda unterstützt.', icon: <Crown size={34} /> },
+  tones: { title: 'Exklusive Töne', text: `Kristall, Harfe, Marimba, Galaxie: ${PREMIUM_TONES.length} besondere Benachrichtigungstöne mit Verda Plus.`, icon: <Bell size={34} /> },
+  ai: { title: 'KI-Assistent inklusive', text: 'Mit Verda Plus nutzt du den KI-Assistenten ohne eigenen API-Schlüssel.', icon: <Sparkles size={34} /> },
 };
 
 /** "Mit Verda Plus freischalten": opened by openPlusUpsell when someone taps a premium feature. */

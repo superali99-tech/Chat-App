@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
+  CalendarClock,
   CalendarDays,
   Camera,
   Contact as ContactIcon,
@@ -9,6 +10,7 @@ import {
   MapPin,
   Mic,
   Paperclip,
+  PartyPopper,
   Pencil,
   Reply,
   Send,
@@ -35,6 +37,10 @@ import { VoiceRecorder, type VoiceResult } from './VoiceRecorder';
 import { CameraModal, ContactPickModal, EventModal, GifModal, LocationModal, MediaSendModal, PollModal, StickerModal, VideoNoteModal } from './attachments';
 import type { ChatSummary, Content, LinkPreview, LocalMessage } from '../../lib/types';
 import { featureOn } from '../../lib/features';
+import type { EffectId } from '../../lib/effects';
+import { planMessage } from '../../lib/schedule';
+import { ghostTyping, usePlus } from '../../lib/plus';
+import { PlannedBar, SendOptions, whenLabel } from './SendOptions';
 
 type Modal = null | 'camera' | 'videonote' | 'contact' | 'location' | 'poll' | 'event' | 'gif' | 'sticker';
 
@@ -88,6 +94,11 @@ export default function Composer({
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const draftTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pressStart = useRef(0);
+  const [options, setOptions] = useState<null | 'all' | 'later'>(null);
+  const held = useRef(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // effects and sending later belong to Verda Plus; where it is not offered (an older server), they are not shown
+  const canPlan = usePlus().offered && !editing;
   const coarse = useMemo(() => window.matchMedia?.('(pointer: coarse)').matches, []);
 
   /* drafts */
@@ -110,10 +121,9 @@ export default function Composer({
   const saveDraft = (v: string) => {
     useChats.setState((s) => ({ drafts: { ...s.drafts, [chatId]: v } }));
     clearTimeout(draftTimer.current);
-    draftTimer.current = setTimeout(() => {
-      if (v.trim()) void adb().put('drafts', { chatId, text: v, at: Date.now() });
-      else void adb().delete('drafts', chatId);
-    }, 400);
+    // what has been sent must not come back as a draft when the app closes right away
+    if (!v.trim()) return void adb().delete('drafts', chatId);
+    draftTimer.current = setTimeout(() => void adb().put('drafts', { chatId, text: v, at: Date.now() }), 400);
   };
 
   /* editing: show tokens as @Name */
@@ -226,6 +236,7 @@ export default function Composer({
   };
 
   const typing = () => {
+    if (ghostTyping()) return;
     const now = Date.now();
     if (now - lastTyping.current > 3000) {
       lastTyping.current = now;
@@ -258,7 +269,8 @@ export default function Composer({
     return { text: out, mentions: [...mentions] };
   }, [text, canMentionAll, details, me?.id]);
 
-  const send = async () => {
+  /** `effect` and `at` (send later) come from holding the send button. */
+  const send = async (opts: { effect?: EffectId; at?: number } = {}) => {
     const { text: body, mentions } = encode();
     if (!body) return;
     if (body.length > 65536) return toast('Nachricht ist zu lang (max. 65.536 Zeichen)', 'error');
@@ -274,10 +286,17 @@ export default function Composer({
         onClearEdit();
       } else {
         const lp = preview && !preview.blocked && preview.url === firstUrl(body) ? { url: preview.url, title: preview.title, description: preview.description, siteName: preview.siteName, image: preview.image } : undefined;
-        await sendContent(chatId, { type: 'text', text: body, mentions: mentions.length ? mentions : undefined, replyTo: replyTo ? replyRef(replyTo) : undefined, linkPreview: lp });
-        onClearReply();
-        playSentTone();
-        onSent();
+        const content: Content = { type: 'text', text: body, mentions: mentions.length ? mentions : undefined, replyTo: replyTo ? replyRef(replyTo) : undefined, linkPreview: lp, effect: opts.effect };
+        if (opts.at) {
+          const by = await planMessage(chatId, content, opts.at);
+          onClearReply();
+          toast(by === 'server' ? `Geplant für ${whenLabel(opts.at)}` : `Geplant für ${whenLabel(opts.at)}. Öffne Verda um diese Zeit – dein Server kann es noch nicht allein senden.`, 'success');
+        } else {
+          await sendContent(chatId, content);
+          onClearReply();
+          playSentTone();
+          onSent();
+        }
       }
       mentionMap.current.clear();
       setPreview(null);
@@ -318,6 +337,8 @@ export default function Composer({
   };
 
   const attachItems: MenuItem[] = [
+    { label: 'Mit Effekt senden', icon: <PartyPopper size={20} color="#ec4899" />, onClick: () => setOptions('all'), hidden: !text.trim() || !canPlan },
+    { label: 'Später senden', icon: <CalendarClock size={20} color="#f59e0b" />, onClick: () => setOptions('later'), hidden: !text.trim() || !canPlan || chat.type === 'self' },
     { label: 'Dokument', icon: <FileText size={20} color="#7f66ff" />, onClick: () => docInput.current?.click() },
     { label: 'Fotos & Videos', icon: <ImageIcon size={20} color="#007bfc" />, onClick: () => photoInput.current?.click() },
     { label: 'Kamera', icon: <Camera size={20} color="#ff2e74" />, onClick: () => setModal('camera') },
@@ -336,6 +357,14 @@ export default function Composer({
   const hasText = !!text.trim();
   return (
     <>
+      <PlannedBar
+        chatId={chatId}
+        onEdit={(v) => {
+          setText(v);
+          saveDraft(v);
+          setTimeout(() => ta.current?.focus(), 0);
+        }}
+      />
       {quickCandidates.length > 0 && (
         <div className="mention-list card" role="listbox" aria-label="Schnellantworten">
           {quickCandidates.map((r, i) => (
@@ -490,7 +519,35 @@ export default function Composer({
           </div>
         </div>
         {hasText || editing ? (
-          <button className="send" onClick={() => void send()} aria-label="Senden">
+          <button
+            className="send"
+            aria-label="Senden"
+            title={canPlan ? 'Senden – gedrückt halten für Effekte und „Später senden“' : undefined}
+            onPointerDown={() => {
+              held.current = false;
+              if (!canPlan) return;
+              holdTimer.current = setTimeout(() => {
+                held.current = true;
+                navigator.vibrate?.(15);
+                setOptions('all');
+              }, 420);
+            }}
+            onPointerUp={() => clearTimeout(holdTimer.current)}
+            onPointerLeave={() => clearTimeout(holdTimer.current)}
+            onPointerCancel={() => clearTimeout(holdTimer.current)}
+            onContextMenu={(e) => {
+              if (!canPlan) return;
+              e.preventDefault();
+              clearTimeout(holdTimer.current);
+              held.current = true;
+              setOptions('all');
+            }}
+            onClick={() => {
+              // the release after holding is not a tap
+              if (held.current) return void (held.current = false);
+              void send();
+            }}
+          >
             <Send size={20} />
           </button>
         ) : (
@@ -515,6 +572,18 @@ export default function Composer({
           </button>
         )}
       </div>
+      {options && (
+        <SendOptions
+          start={options === 'later' ? 'later' : undefined}
+          noLater={chat.type === 'self'}
+          onClose={() => setOptions(null)}
+          onEffect={(effect) => void send({ effect })}
+          onLater={async (at) => {
+            await send({ at });
+            setOptions(null);
+          }}
+        />
+      )}
       {attach && <Menu x={attach.x} y={attach.y} flip={attach.flip} items={attachItems} onClose={() => setAttach(null)} />}
       {aiMenu && (
         <Menu

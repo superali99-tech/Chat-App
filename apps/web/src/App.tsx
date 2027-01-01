@@ -10,7 +10,7 @@ import { AppLock, useAppLock } from './features/settings/AppLock';
 import { unlockAudio } from './lib/sound';
 import { useSoftExit } from './lib/motion';
 import { isNativeApp } from './lib/config';
-import { applyAccent, restoreAccent, useAccent } from './lib/plus';
+import { applyAccent, applyBubbles, restoreLook, useAccent, useBubbles } from './lib/plus';
 import { wireSpaceNotices } from './features/spaces/model';
 
 const GuestCall = lazy(() => import('./features/calls/GuestCall'));
@@ -22,7 +22,7 @@ const smallScreen = () => isNativeApp() || window.matchMedia('(max-width: 760px)
 
 let booted = false;
 // the app colour of Verda Plus, before the account has loaded
-restoreAccent();
+restoreLook();
 
 function useThemeEffect() {
   const theme = useUi((s) => s.theme);
@@ -44,10 +44,13 @@ function useThemeEffect() {
   }, [fontScale]);
   // Verda Plus app colour: follows the account once it has loaded (and goes back to green when Plus ends)
   const accent = useAccent();
+  const bubbles = useBubbles();
   const meLoaded = useApp((s) => !!s.me);
   useEffect(() => {
-    if (meLoaded) applyAccent(accent);
-  }, [accent, meLoaded]);
+    if (!meLoaded) return;
+    applyAccent(accent);
+    applyBubbles(bubbles);
+  }, [accent, bubbles, meLoaded]);
   const contrast = useUi((s) => s.contrast);
   const reduceMotion = useUi((s) => s.reduceMotion);
   const lang = useUi((s) => s.lang);

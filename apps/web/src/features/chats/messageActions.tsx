@@ -61,6 +61,7 @@ export function textOf(m: LocalMessage) {
 /** Forward a message as a new, separately encrypted message. */
 export async function forwardTo(chatId: string, m: LocalMessage) {
   const c = contentOf(m);
+  delete c.effect;
   delete c.replyTo;
   delete c.mentions;
   delete c.album;

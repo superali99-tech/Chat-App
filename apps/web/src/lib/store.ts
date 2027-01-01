@@ -25,6 +25,10 @@ export interface ServerConfig {
     promo?: { label: string; until: string } | null;
     trialDays: number;
     payments: boolean;
+    /** a whole year, paid at once (servers from 1.8 on) */
+    year?: { price: string; perMonth: string; savePercent: number } | null;
+    /** chats a member can pin */
+    pins?: number;
   };
   publicUrl: string;
   maintenance: { enabled: boolean; message?: string };
@@ -40,6 +44,8 @@ export interface ServerConfig {
     loginCodeInApp?: boolean;
     ai: boolean;
     aiWebSearch: boolean;
+    /** people without Plus can use the assistant with an API key of their own (servers from 1.8 on) */
+    aiOwnKey?: boolean;
     gifs: boolean;
     turn: boolean;
     push: { web: boolean; fcm: boolean; apns: boolean };

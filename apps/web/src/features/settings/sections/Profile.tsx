@@ -8,6 +8,8 @@ import { Avatar, Menu, Modal, QR, Spinner, confirmDialog, promptDialog, useMenu 
 import { QrScanner } from '../../../components/QrScanner';
 import { ImageEditor } from '../../media/ImageEditor';
 import { Note } from './common';
+import { PlusCrown } from '../../plus/Plus';
+import { BadgeModal } from '../../plus/Looks';
 
 const ABOUT_PRESETS = ['Verfügbar', 'Beschäftigt', 'In der Schule', 'Bei der Arbeit', 'Im Kino', 'Akku fast leer', 'Kann gerade nicht reden', 'Schlafe', 'Nur dringende Anrufe', 'Hallo! Ich nutze Verda.'];
 
@@ -92,6 +94,7 @@ export default function ProfileSection() {
   const [uploading, setUploading] = useState(false);
   const [qr, setQr] = useState(false);
   const [view, setView] = useState(false);
+  const [badgeOpen, setBadgeOpen] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const menu = useMenu();
 
@@ -181,7 +184,11 @@ export default function ProfileSection() {
             <span className="tag plus-tag" style={{ padding: '4px 11px', fontSize: 12.5 }}>
               <Crown size={13} strokeWidth={2.5} /> Verda Plus
             </span>
-            <span className="tiny muted">Deine Kontakte sehen eine Krone neben deinem Namen.</span>
+            <span className="tiny muted">Deine Kontakte sehen dein Symbol neben deinem Namen.</span>
+            <button className="btn small secondary" onClick={() => setBadgeOpen(true)}>
+              <PlusCrown size={16} badge={me.settings?.plusBadge as string | undefined} /> Symbol ändern
+            </button>
+            {badgeOpen && <BadgeModal onClose={() => setBadgeOpen(false)} />}
           </div>
         )}
       </div>
@@ -192,7 +199,7 @@ export default function ProfileSection() {
             <User size={16} /> Name
           </span>
           <input className="input" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
-          <span className="tiny muted">Dieser Name ist für deine Kontakte sichtbar. {60 - name.length}</span>
+          <span className="tiny muted">Dieser Name ist für deine Kontakte sichtbar. Noch {60 - name.length} Zeichen.</span>
         </label>
         <label className="field">
           <span className="field-label">

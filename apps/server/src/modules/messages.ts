@@ -98,7 +98,11 @@ export type SendResult =
   | { ok: false; error: 'device_mismatch'; missing: DeviceKeyInfo[]; extra: string[] }
   | { ok: false; error: string; message?: string };
 
-export async function sendMessage(sender: { userId: string; deviceId: string }, input: SendInput): Promise<SendResult> {
+/**
+ * `scheduled`: a message encrypted earlier and sent now by the server. Devices that joined the chat since get it without
+ * a key and ask the sender's device for it (the usual retry); devices that are gone are left out.
+ */
+export async function sendMessage(sender: { userId: string; deviceId: string }, input: SendInput, opts: { scheduled?: boolean } = {}): Promise<SendResult> {
   const m = await membership(input.chatId, sender.userId);
   if (!m || m.left_at) return { ok: false, error: 'not_member', message: 'Du bist kein Mitglied dieses Chats' };
   if (m.type === 'group' && input.class === 'content' && (m.settings?.onlyAdminsSend || m.is_announcement) && m.role === 'member')
@@ -126,7 +130,7 @@ export async function sendMessage(sender: { userId: string; deviceId: string }, 
   if (input.targeted && !targeted) return { ok: false, error: 'targeted_control_only' };
   const missing = targeted ? [] : expected.filter((d) => !provided.has(d.deviceId));
   const extra = [...provided].filter((id) => !expectedIds.has(id));
-  if (missing.length || extra.length) return { ok: false, error: 'device_mismatch', missing, extra };
+  if (!opts.scheduled && (missing.length || extra.length)) return { ok: false, error: 'device_mismatch', missing, extra };
 
   // direct chat: a peer who blocked the sender silently receives nothing (sender sees a single tick)
   let excludedUsers = new Set<string>();

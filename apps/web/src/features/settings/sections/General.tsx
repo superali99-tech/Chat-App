@@ -10,7 +10,9 @@ import {
   LayoutGrid,
   HardDrive,
   Image as ImageIcon,
+  CalendarClock,
   Keyboard,
+  MessageCircle,
   Link2,
   Mic,
   Moon,
@@ -41,7 +43,11 @@ import { defaultNotificationSettings, notificationSettings, type NotificationSet
 import { disablePush, enablePush, pushSupported, type PushResult } from '../../../lib/push';
 import type { NativePushState } from '../../../lib/nativePush';
 import { PREMIUM_TONES, playMessageTone, type ToneName } from '../../../lib/sound';
-import { accentName, openPlusUpsell, useAccent, usePlus, useQuickReactions } from '../../../lib/plus';
+import { accentName, bubblesName, openPlusUpsell, useAccent, useBubbles, usePlus, useQuickReactions } from '../../../lib/plus';
+import { BubblesModal } from '../../plus/Looks';
+import { AiAccessRows } from '../../ai/AiAccess';
+import { PlannedModal } from '../../chats/SendOptions';
+import { usePlanned } from '../../../lib/schedule';
 import { isNativeApp } from '../../../lib/config';
 import { AccentModal, PlusCrown, ReactionsModal } from '../../plus/Plus';
 import { toast, useApp, useChats, useUi } from '../../../lib/store';
@@ -81,14 +87,15 @@ export function AiSection() {
   if (!s) return <SkeletonList rows={3} />;
   return (
     <div className="settings-page">
-      {!s.available && (
+      {!s.available && !s.access && (
         <div className="banner" style={{ margin: 12, borderRadius: 10 }}>
           <span>
-            Auf diesem Server ist kein KI-Anbieter eingerichtet. Der Betreiber muss <code>ANTHROPIC_API_KEY</code> setzen.
+            Der KI-Assistent startet, sobald er auf dem Verda-Server eingerichtet ist. Du selbst musst nichts tun.
           </span>
         </div>
       )}
       {s.available && s.blockedReason && <div className="banner error" style={{ margin: 12, borderRadius: 10 }}>{s.blockedReason}</div>}
+      <AiAccessRows status={s} onChange={load} />
       <div className="settings-group">
         <SettingRow icon={<ShieldCheck size={20} />} title="Einwilligung zur KI-Nutzung" sub={s.consent ? `Erteilt am ${new Date(s.consent.at).toLocaleString('de-DE')}` : 'Nicht erteilt – KI-Funktionen sind deaktiviert'} right={<Toggle on={!!s.consent} onChange={(v) => void toggleConsent(v)} label="Einwilligung" />} />
         <SettingRow icon={<FileText size={20} />} title="Datenschutzhinweise zum KI-Assistenten" sub={`Version ${s.privacyVersion}`} onClick={() => setNotice(true)} />
@@ -104,7 +111,7 @@ export function AiSection() {
         <SettingRow title="Anbieter" sub={s.provider} />
         <SettingRow title="Modell" sub={s.model} />
         <SettingRow title="Websuche" sub={s.webSearch ? 'Aktiviert – Suchanfragen werden an den Anbieter übermittelt' : 'Deaktiviert'} />
-        <SettingRow title="Nutzung heute" sub={`${s.usedToday} von ${s.dailyLimit} Anfragen`} />
+        <SettingRow title="Nutzung heute" sub={s.access === 'own' ? `${s.usedToday} Anfragen mit deinem Schlüssel` : `${s.usedToday} von ${s.dailyLimit} Anfragen`} />
         <SettingRow icon={<Trash2 size={20} />} title="Alle KI-Unterhaltungen löschen" danger onClick={() => void clearAll()} />
         <SettingRow icon={<Sparkles size={20} />} title="Zum KI-Assistenten" onClick={() => nav('/ai')} />
       </div>
@@ -146,6 +153,8 @@ export function DesignSection() {
   const [colors, setColors] = useState(false);
   const plus = usePlus();
   const accent = useAccent();
+  const bubbles = useBubbles();
+  const [bubblesOpen, setBubblesOpen] = useState(false);
   if (!me) return null;
   return (
     <div className="settings-page">
@@ -183,6 +192,18 @@ export function DesignSection() {
             onClick={() => setColors(true)}
           />
         )}
+        {plus.offered && (
+          <SettingRow
+            icon={<MessageCircle size={20} />}
+            title={
+              <span className="row" style={{ gap: 6 }}>
+                Sprechblasen {!plus.active && <PlusCrown size={13} />}
+              </span>
+            }
+            sub={bubblesName(bubbles)}
+            onClick={() => setBubblesOpen(true)}
+          />
+        )}
         <SettingRow icon={<Wallpaper size={20} />} title="Standard-Chathintergrund" sub={me.settings?.wallpaper ? 'Eigene Auswahl' : 'Standard'} onClick={() => setWp(true)} />
         <SettingRow
           icon={<PartyPopper size={20} />}
@@ -209,6 +230,7 @@ export function DesignSection() {
         </Modal>
       )}
       {colors && <AccentModal onClose={() => setColors(false)} />}
+      {bubblesOpen && <BubblesModal onClose={() => setBubblesOpen(false)} />}
     </div>
   );
 }
@@ -240,6 +262,8 @@ export function ChatsSection() {
   const ui = useUi();
   const nav = useNavigate();
   const [reactionsOpen, setReactionsOpen] = useState(false);
+  const planned = usePlanned((s) => s.items);
+  const [plannedOpen, setPlannedOpen] = useState(false);
   const chats = useChats((s) => s.chats);
   const plus = usePlus();
   const reactions = useQuickReactions();
@@ -267,6 +291,9 @@ export function ChatsSection() {
             sub={reactions.join(' ')}
             onClick={() => (plus.active ? setReactionsOpen(true) : openPlusUpsell('reactions'))}
           />
+        )}
+        {(plus.active || planned.length > 0) && (
+          <SettingRow icon={<CalendarClock size={20} />} title="Geplante Nachrichten" sub={planned.length ? `${planned.length} ${planned.length === 1 ? 'Nachricht wartet' : 'Nachrichten warten'}` : 'Halte beim Schreiben den Senden-Knopf gedrückt'} onClick={() => setPlannedOpen(true)} />
         )}
         <SettingRow icon={<Keyboard size={20} />} title="Eingabetaste sendet" sub="Mit der Eingabetaste senden, Umschalt+Eingabe für neue Zeile" right={<Toggle on={ui.enterToSend} onChange={(v) => ui.set({ enterToSend: v })} label="Eingabetaste sendet" />} />
         <SettingRow
@@ -296,6 +323,7 @@ export function ChatsSection() {
       </div>
 
       {reactionsOpen && <ReactionsModal onClose={() => setReactionsOpen(false)} />}
+      {plannedOpen && <PlannedModal items={planned} chatNames onClose={() => setPlannedOpen(false)} />}
     </div>
   );
 }
@@ -353,7 +381,7 @@ function AppNotificationsGroup() {
       <div className="section-title">Benachrichtigungen (dieses Gerät)</div>
       <SettingRow
         icon={<BellRing size={20} />}
-        title="Benachrichtigungen erlauben"
+        title={'Benach\u00adrichtigungen erlauben'}
         sub={perm === 'granted' ? 'Aktiv – für Nachrichten und Anrufe' : perm === 'denied' ? 'Blockiert – in den Android-Einstellungen erlauben' : 'Nicht erlaubt'}
         right={
           perm === 'granted' ? (
@@ -403,6 +431,10 @@ const TONES: { value: ToneName; label: string }[] = [
   { value: 'aurora', label: 'Aurora' },
   { value: 'harp', label: 'Harfe' },
   { value: 'bubble', label: 'Blubb' },
+  { value: 'marimba', label: 'Marimba' },
+  { value: 'drop', label: 'Tropfen' },
+  { value: 'galaxy', label: 'Galaxie' },
+  { value: 'arcade', label: 'Arcade' },
   { value: 'none', label: 'Kein Ton' },
 ];
 
@@ -453,7 +485,7 @@ export function NotificationsSection() {
         ) : (
           <SettingRow
             icon={<BellRing size={20} />}
-            title="Benachrichtigungen erlauben"
+            title={'Benach\u00adrichtigungen erlauben'}
             sub={perm === 'granted' ? 'Aktiv' : perm === 'denied' ? 'Im Browser blockiert' : 'Nicht aktiviert'}
             right={
               perm === 'granted' ? (

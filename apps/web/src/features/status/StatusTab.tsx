@@ -29,6 +29,7 @@ import {
 import { absMedia, api, errorText, upload, cachedGet, ApiError } from '../../lib/api';
 import { on } from '../../lib/bus';
 import { listTime, profileName, timeShort } from '../../lib/format';
+import { ghostStatus } from '../../lib/plus';
 import { toast, useApp, useChats } from '../../lib/store';
 import type { PublicProfile } from '../../lib/types';
 import { openDirectChat, report } from '../../lib/chatActions';
@@ -324,7 +325,8 @@ export function StatusViewer({ groups, startUserId, onClose, onChanged }: { grou
   useEffect(() => {
     if (!item || mine || item.viewed) return;
     item.viewed = true;
-    void api(`/status/${item.id}/view`, { method: 'POST' }).then(onChanged).catch(() => {});
+    // invisible mode (Plus); an older server does not know it and then simply notes nothing
+    void api(`/status/${item.id}/${ghostStatus() ? 'peek' : 'view'}`, { method: 'POST' }).then(onChanged).catch(() => {});
   }, [item?.id]);
 
   // progress timer (videos/voice use their real duration)
@@ -426,7 +428,7 @@ export function StatusViewer({ groups, startUserId, onClose, onChanged }: { grou
           <Avatar name={name} url={mine ? useApp.getState().me?.avatarThumbUrl : group.profile?.avatarThumbUrl} id={group.userId} size={38} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 600 }}>{name}</div>
-            <div className="small" style={{ opacity: 0.8 }}>{listTime(item.createdAt)} {timeShort(item.createdAt)}</div>
+            <div className="small" style={{ opacity: 0.8 }}>{listTime(item.createdAt) === timeShort(item.createdAt) ? timeShort(item.createdAt) : `${listTime(item.createdAt)}, ${timeShort(item.createdAt)}`}</div>
           </div>
           <button className="icon-btn" style={{ color: '#fff' }} onClick={(e) => menu.openAt(e.currentTarget, undefined)} aria-label="Menü">
             <EllipsisVertical size={20} />

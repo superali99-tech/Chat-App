@@ -13,6 +13,7 @@ import { rateLimited } from '../lib/redis.js';
 import { toUser } from '../realtime/io.js';
 import { deleteMedia, mediaIdFromUrl, readUpload, storePublicFile, storePublicImage } from './media.js';
 import { requireFeature } from '../lib/features.js';
+import { hasPlus } from '../lib/plus.js';
 
 /** Users who may see `posterId`'s status according to the audience snapshot. */
 async function audienceOf(posterId: string, audience: { mode: string; list: string[] }): Promise<string[]> {
@@ -64,7 +65,7 @@ export default async function statusRoutes(app: FastifyInstance) {
     // candidates: people who have me in their contacts and posted something live
     const rows = await q(
       `SELECT s.*, v.viewed_at IS NOT NULL AS viewed, coalesce(v.liked,false) AS liked,
-              (SELECT count(*) FROM status_views x WHERE x.status_id=s.id)::int AS view_count,
+              (SELECT count(*) FROM status_views x WHERE x.status_id=s.id AND NOT x.hidden)::int AS view_count,
               (SELECT count(*) FROM status_views x WHERE x.status_id=s.id AND x.liked)::int AS like_count
          FROM statuses s LEFT JOIN status_views v ON v.status_id=s.id AND v.viewer_id=$1
         WHERE s.expires_at > now()
@@ -162,13 +163,25 @@ export default async function statusRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
+  // a route of its own, not a flag on /view: a server that does not know it must never announce the viewer instead
+  app.post('/status/:id/peek', { config: { summary: 'Mark status viewed without appearing in the viewer list (Verda Plus)' } }, async (req) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    if (!(await hasPlus(req.auth!.sub))) throw forbidden('plus_required', 'Den Unsichtbar-Modus gibt es mit Verda Plus.');
+    const s = await one(`SELECT * FROM statuses WHERE id=$1 AND expires_at > now()`, [id]);
+    if (!s) throw notFound();
+    if (s.user_id === req.auth!.sub) return { ok: true };
+    if (!(await canView(req.auth!.sub, s))) throw forbidden();
+    await q(`INSERT INTO status_views (status_id, viewer_id, hidden) VALUES ($1,$2,true) ON CONFLICT DO NOTHING`, [id, req.auth!.sub]);
+    return { ok: true };
+  });
+
   app.post('/status/:id/like', async (req) => {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     const { liked } = parse(z.object({ liked: z.boolean() }), req.body);
     const s = await one(`SELECT * FROM statuses WHERE id=$1 AND expires_at > now()`, [id]);
     if (!s || !(await canView(req.auth!.sub, s))) throw notFound();
     await q(
-      `INSERT INTO status_views (status_id, viewer_id, liked) VALUES ($1,$2,$3) ON CONFLICT (status_id, viewer_id) DO UPDATE SET liked=$3`,
+      `INSERT INTO status_views (status_id, viewer_id, liked) VALUES ($1,$2,$3) ON CONFLICT (status_id, viewer_id) DO UPDATE SET liked=$3, hidden = status_views.hidden AND NOT $3`,
       [id, req.auth!.sub, liked],
     );
     if (liked) toUser(s.user_id, 'status:liked', { statusId: id, userId: req.auth!.sub });
@@ -181,7 +194,7 @@ export default async function statusRoutes(app: FastifyInstance) {
     const s = await one(`SELECT * FROM statuses WHERE id=$1 AND expires_at > now() AND type='question'`, [id]);
     if (!s || !(await canView(req.auth!.sub, s))) throw notFound();
     await q(
-      `INSERT INTO status_views (status_id, viewer_id, answer) VALUES ($1,$2,$3) ON CONFLICT (status_id, viewer_id) DO UPDATE SET answer=$3`,
+      `INSERT INTO status_views (status_id, viewer_id, answer) VALUES ($1,$2,$3) ON CONFLICT (status_id, viewer_id) DO UPDATE SET answer=$3, hidden=false`,
       [id, req.auth!.sub, answer],
     );
     toUser(s.user_id, 'status:answer', { statusId: id, userId: req.auth!.sub });
@@ -192,7 +205,7 @@ export default async function statusRoutes(app: FastifyInstance) {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     const s = await one(`SELECT user_id FROM statuses WHERE id=$1`, [id]);
     if (!s || s.user_id !== req.auth!.sub) throw notFound();
-    const rows = await q(`SELECT viewer_id, viewed_at, liked, answer FROM status_views WHERE status_id=$1 ORDER BY viewed_at DESC`, [id]);
+    const rows = await q(`SELECT viewer_id, viewed_at, liked, answer FROM status_views WHERE status_id=$1 AND NOT hidden ORDER BY viewed_at DESC`, [id]);
     const profiles = await profilesFor(req.auth!.sub, rows.map((r) => r.viewer_id));
     return rows.map((r) => ({ userId: r.viewer_id, viewedAt: r.viewed_at, liked: r.liked, answer: r.answer, profile: profiles.get(r.viewer_id) }));
   });
